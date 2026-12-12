@@ -44,6 +44,9 @@ object DiscoveryRules {
     const val KEY_NAME = "n"
     const val KEY_PATH = "p"
     const val KEY_SINCE = "t"
+
+    /** IP en la que escucha el servidor (R7-04): con dos redes a la vez, la que resuelve mDNS puede no ser. */
+    const val KEY_ADDR = "a"
     const val MAX_NAME = 32
 
     private val PATH = Regex("^/s/[A-Za-z0-9_-]{4,128}$")
@@ -55,6 +58,18 @@ object DiscoveryRules {
         if (!InterfaceResolver.isPrivate(address)) return null
         return "http://$ipv4:$port$path"
     }
+
+    /**
+     * Si [url] es la entrada de un servidor Sendo de la red local (`http://IP-privada:puerto/s/…`),
+     * con o sin fragmento. La app solo deja navegar a estos enlaces fuera de su propio servidor (R7-03).
+     */
+    fun isServerLink(url: String): Boolean {
+        val m = SERVER_LINK.matchEntire(url.substringBefore('#')) ?: return false
+        val port = m.groupValues[2].toIntOrNull() ?: return false
+        return link(m.groupValues[1], port, m.groupValues[3]) != null
+    }
+
+    private val SERVER_LINK = Regex("^http://([0-9.]{7,15}):([0-9]{1,5})(/s/[A-Za-z0-9_-]{4,128})$")
 
     /** Solo cuatro números de 0 a 255: nunca se resuelve un nombre por DNS. */
     private fun parseIpv4(text: String): Inet4Address? {

@@ -45,6 +45,9 @@ enum class EndReason {
 
     /** Nadie hizo nada durante 10 minutos. */
     IDLE,
+
+    /** La red del servidor se apagó o desapareció y no se pudo seguir en otra IP (R7-01). */
+    NETWORK_LOST,
 }
 
 sealed interface SessionError {

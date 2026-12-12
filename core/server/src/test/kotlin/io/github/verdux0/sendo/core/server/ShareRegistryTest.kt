@@ -37,4 +37,11 @@ class ShareRegistryTest {
         assertEquals(ShareRegistry.Lookup.Unknown, registry.lookup("nada"))
         assertEquals(ShareRegistry.Lookup.Unknown, registry.lookup(null))
     }
+
+    @Test
+    fun aRestartedServerKeepsItsToken() {
+        val first = registry.create().token
+        val again = ShareRegistry(60_000, { now }).create(first)
+        assertEquals(first, again.token)
+    }
 }

@@ -758,7 +758,11 @@ private fun ColumnScope.QrSection(state: SessionState.Sharing) {
 
 @Composable
 private fun FinishedContent(state: SessionState.Finished, actions: SendActions) {
-    val text = if (state.reason == EndReason.IDLE) R.string.finished_idle else R.string.error_expired
+    val text = when (state.reason) {
+        EndReason.IDLE -> R.string.finished_idle
+        EndReason.NETWORK_LOST -> R.string.finished_network_lost
+        EndReason.EXPIRED -> R.string.error_expired
+    }
     Text(stringResource(text))
     if (state.completedDownloads > 0) {
         Text(pluralStringResource(R.plurals.downloads_count, state.completedDownloads, state.completedDownloads))

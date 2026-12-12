@@ -2,9 +2,11 @@ package io.github.verdux0.sendo.core.session
 
 import io.github.verdux0.sendo.core.network.Announcement
 import io.github.verdux0.sendo.core.network.FoundServer
+import io.github.verdux0.sendo.core.network.InterfaceAddress
 import io.github.verdux0.sendo.core.network.LocalNetwork
 import io.github.verdux0.sendo.core.network.NetError
 import io.github.verdux0.sendo.core.network.NetMode
+import io.github.verdux0.sendo.core.network.NetWatch
 import io.github.verdux0.sendo.core.network.NetworkSource
 import io.github.verdux0.sendo.core.network.ServerDiscovery
 import io.github.verdux0.sendo.core.server.Owner
@@ -64,6 +66,7 @@ class SendSessionTest {
             library: SharedLibrary,
             ttlMillis: Long?,
             extras: ServerExtras,
+            token: String?,
         ): ServerHandle {
             servedLibrary = library
             servedExtras = extras
@@ -237,6 +240,7 @@ class SendSessionTest {
                 library: SharedLibrary,
                 ttlMillis: Long?,
                 extras: ServerExtras,
+                token: String?,
             ): ServerHandle = kotlinx.coroutines.awaitCancellation()
         }
         val session = SendSession(backgroundScope, network, stuck)
@@ -351,5 +355,89 @@ class SendSessionTest {
         advanceTimeBy(10 * 60_000L + 1)
         runCurrent()
         assertEquals(SessionState.Finished(EndReason.IDLE, 0), session.state.value)
+    }
+
+    // ---------------------------------------------------------------- R7-01: vigilar la red
+
+    private class MovingServer : TransferServer {
+        val started = mutableListOf<Pair<String, String?>>()
+        var stopped = 0
+
+        override suspend fun start(
+            host: Inet4Address,
+            library: SharedLibrary,
+            ttlMillis: Long?,
+            extras: ServerExtras,
+            token: String?,
+        ): ServerHandle {
+            started += host.hostAddress!! to token
+            val t = token ?: "tok"
+            return ServerHandle("http://${host.hostAddress}:8080/s/$t", t, MutableSharedFlow(), stop = { stopped++ })
+        }
+    }
+
+    private fun wlan(address: String) = InterfaceAddress("wlan0", InetAddress.getByName(address) as Inet4Address)
+
+    @Test
+    fun newAddressRestartsTheServerWithTheSameToken() = runTest {
+        var seen = listOf(wlan("192.168.1.20"))
+        val moving = MovingServer()
+        val session = SendSession(backgroundScope, network, moving, uploadDir, interfaces = { seen })
+        session.start(chat = ChatOptions(hostNick = "ana", serverName = "Bar"))
+        runCurrent()
+        val pass = session.hostChatUrl.value!!.substringAfter("#pase=")
+
+        seen = listOf(wlan("192.168.1.57"))
+        // Un solo vistazo raro no basta: hacen falta dos seguidos.
+        advanceTimeBy(NetWatch.INTERVAL_MILLIS + 1)
+        runCurrent()
+        assertEquals(1, moving.started.size)
+        advanceTimeBy(NetWatch.INTERVAL_MILLIS)
+        runCurrent()
+
+        assertEquals(listOf("192.168.1.20" to null, "192.168.1.57" to "tok"), moving.started)
+        assertEquals(1, moving.stopped)
+        val sharing = session.state.value as SessionState.Sharing
+        assertEquals("http://192.168.1.57:8080/s/tok", sharing.linkQr)
+        assertEquals("192.168.1.57", sharing.net.ipv4.hostAddress)
+        // El dueño sigue con el mismo pase en la nueva dirección.
+        assertEquals("http://192.168.1.57:8080/s/tok#pase=$pass", session.hostChatUrl.value)
+        assertFalse(netClosed)
+        session.stop()
+    }
+
+    @Test
+    fun lostNetworkEndsTheSessionInsteadOfHanging() = runTest {
+        var seen = listOf(wlan("192.168.1.20"))
+        val session = SendSession(backgroundScope, network, server, uploadDir, interfaces = { seen })
+        session.start(listOf(foto))
+        runCurrent()
+        seen = emptyList()
+        advanceTimeBy(2 * NetWatch.INTERVAL_MILLIS + 1)
+        runCurrent()
+        assertEquals(SessionState.Finished(EndReason.NETWORK_LOST, 0), session.state.value)
+        assertTrue(serverStopped)
+        assertTrue(netClosed)
+        assertNull(session.hostChatUrl.value)
+    }
+
+    @Test
+    fun hotspotStoppedBySystemEndsTheSession() = runTest {
+        val stopped = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+        val hotspot = object : NetworkSource {
+            override val mode = NetMode.HOTSPOT_LOCAL
+
+            override suspend fun acquire() = LocalNetwork(NetMode.HOTSPOT_LOCAL, "Sendo-1", "clave", ip, close = {
+                netClosed = true
+            }, stopped = stopped)
+        }
+        val session = SendSession(backgroundScope, hotspot, server, uploadDir)
+        session.start(listOf(foto))
+        runCurrent()
+        assertTrue(session.state.value is SessionState.Sharing)
+        stopped.tryEmit(Unit)
+        runCurrent()
+        assertEquals(SessionState.Finished(EndReason.NETWORK_LOST, 0), session.state.value)
+        assertTrue(netClosed)
     }
 }

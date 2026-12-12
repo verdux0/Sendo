@@ -47,11 +47,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import io.github.verdux0.sendo.core.network.DiscoveryRules
 
 /**
  * El chat dentro de la app (C5-05): la misma página web que ve quien entra con el navegador, para
- * que la app sea su reflejo. Solo navega dentro del servidor de [url]; cualquier otro enlace se
- * ignora, así la app no abre nunca internet.
+ * que la app sea su reflejo. Navega dentro del servidor de [url] y, desde la 1.6 (R7-03), a la
+ * entrada de otros servidores Sendo de la red local; cualquier otro enlace se ignora, así la app
+ * no abre nunca internet.
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -129,8 +131,11 @@ fun ChatWebScreen(
                     settings.setGeolocationEnabled(false)
                     settings.setSupportMultipleWindows(false)
                     webViewClient = object : WebViewClient() {
-                        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
-                            originOf(request.url.toString()) != origin
+                        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                            val target = request.url.toString()
+                            val here = view.url?.let(::originOf) ?: origin
+                            return originOf(target) != here && !DiscoveryRules.isServerLink(target)
+                        }
 
                         // En vez de la página de error de Android, se avisa y se vuelve atrás.
                         override fun onReceivedError(
@@ -157,7 +162,9 @@ fun ChatWebScreen(
                         }
                     }
                     setDownloadListener { link, _, disposition, mime, _ ->
-                        if (originOf(link) == origin) download(ctx, link, disposition, mime)
+                        // Solo del servidor que se está viendo (puede ser otro de la red, R7-03).
+                        val here = this@apply.url?.let(::originOf) ?: origin
+                        if (originOf(link) == here) download(ctx, link, disposition, mime)
                     }
                     loadUrl(url)
                     web = this

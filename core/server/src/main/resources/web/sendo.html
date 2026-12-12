@@ -375,13 +375,16 @@
   function helpHref(page) { return '/ayuda/' + TOKEN + '/' + encodeURIComponent(page); }
 
   // ---------------------------------------------------------------- Conexión
-  var ws = null, retry = 1000, helloSent = false, leaving = false;
+  var ws = null, retry = 1000, helloSent = false, leaving = false, fails = 0;
+  // Tras tantos intentos seguidos se explica qué puede pasar (R7-02), sin dejar de reintentar.
+  var FAILS_BEFORE_HELP = 6;
   function connect() {
     var proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
     ws = new WebSocket(proto + location.host + '/ws/' + TOKEN);
     helloSent = false;
     ws.onopen = function () {
       retry = 1000;
+      fails = 0;
       $('estado').hidden = true;
       var key = get(PASS_KEY);
       if (key) hello(null);
@@ -396,8 +399,11 @@
     ws.onclose = function (e) {
       if (leaving) return;
       if (e.code === 1008) { toast('Este enlace ya no vale. Escanea el QR de nuevo.', true); return; }
+      fails++;
       $('estado').hidden = false;
-      $('estado').textContent = T('Sin conexión con el servidor. Reintentando…');
+      $('estado').textContent = fails >= FAILS_BEFORE_HELP
+        ? T('El servidor no responde. Puede que su móvil haya cambiado de red o se haya ido. Sigue intentándolo; si tienes su QR, vuelve a escanearlo.')
+        : T('Sin conexión con el servidor. Reintentando…');
       setTimeout(connect, retry);
       retry = Math.min(retry * 2, 8000);
     };

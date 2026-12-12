@@ -4,8 +4,11 @@ import io.github.verdux0.sendo.core.data.Defaults
 import io.github.verdux0.sendo.core.network.Announcement
 import io.github.verdux0.sendo.core.network.BridgeTransport
 import io.github.verdux0.sendo.core.network.DiscoveryRules
+import io.github.verdux0.sendo.core.network.InterfaceAddress
 import io.github.verdux0.sendo.core.network.LocalNetwork
+import io.github.verdux0.sendo.core.network.NetCheck
 import io.github.verdux0.sendo.core.network.NetError
+import io.github.verdux0.sendo.core.network.NetWatch
 import io.github.verdux0.sendo.core.network.NetworkSource
 import io.github.verdux0.sendo.core.network.ServerDiscovery
 import io.github.verdux0.sendo.core.qr.QrSvg
@@ -22,6 +25,7 @@ import io.github.verdux0.sendo.core.server.SharedLibrary
 import io.github.verdux0.sendo.core.server.TransferServer
 import io.github.verdux0.sendo.core.server.UploadPolicy
 import java.io.File
+import java.net.Inet4Address
 import java.net.URI
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
@@ -40,11 +44,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.produceIn
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -71,6 +77,11 @@ class SendSession(
     /** Puente entre redes por Bluetooth LE (C5-09). */
     private val bridgeTransport: BridgeTransport = BridgeTransport.None,
     private val clock: () -> Long = System::currentTimeMillis,
+    /**
+     * Interfaces de red del móvil para vigilar la IP del servidor (R7-01). Null: no se vigila
+     * (pruebas); la app pasa `InterfaceResolver::systemCandidates`.
+     */
+    private val interfaces: (() -> List<InterfaceAddress>)? = null,
 ) {
     private val _state = MutableStateFlow<SessionState>(SessionState.Idle)
     val state: StateFlow<SessionState> = _state.asStateFlow()
@@ -159,7 +170,7 @@ class SendSession(
         _state.value = SessionState.StartingNetwork
         job = scope.launch {
             var net: LocalNetwork? = null
-            var handle: ServerHandle? = null
+            val live = AtomicReference<ServerHandle?>(null)
             try {
                 val acquired = try {
                     acquire(sources)
@@ -170,8 +181,11 @@ class SendSession(
                     return@launch fail(SessionError.NoNetwork(e), library)
                 }
                 net = acquired.net
+                // La red puede cambiar de IP mientras dura la sesión (R7-01): todo lo que depende de
+                // ella se lee de aquí, nunca de `acquired`.
+                var current: LocalNetwork = acquired.net
                 val wifi = acquired.net.ssid?.let { KnownWifi(it, acquired.net.passphrase) } ?: knownWifi
-                var link: String? = null
+                val link = AtomicReference<String?>(null)
                 val directory = AtomicReference(Directory())
                 val extras = if (rooms == null) {
                     ServerExtras()
@@ -179,13 +193,13 @@ class SendSession(
                     ServerExtras(
                         chat = rooms,
                         roomLibrary = { rooms.library(it) },
-                        joinInfo = { link?.let { joinInfo(wifi, it) } },
+                        joinInfo = { link.get()?.let { joinInfo(wifi, it) } },
                         qrSvg = { runCatching { QrSvg.render(it) }.getOrNull() },
                         directory = { directory.get() },
                     )
                 }
                 // Nunca quedarse en «Preparando…»: si el servidor no arranca a tiempo, se informa.
-                handle = try {
+                val first = try {
                     withTimeout(START_TIMEOUT_MILLIS) { server.start(acquired.net.ipv4, library, ttlMillis, extras) }
                 } catch (e: TimeoutCancellationException) {
                     return@launch fail(SessionError.ServerFailed(e), library)
@@ -194,12 +208,18 @@ class SendSession(
                 } catch (e: Throwable) {
                     return@launch fail(SessionError.ServerFailed(e), library)
                 }
-                link = handle.linkUrl
-                _hostChatUrl.value = rooms?.let { "${handle.linkUrl}#pase=${it.hostKey}" }
+                live.set(first)
+                link.set(first.linkUrl)
+                // Los eventos de todos los servidores de la sesión (uno, o varios si la IP cambia) van aquí.
+                val serverEvents = MutableSharedFlow<ServerEvent>(extraBufferCapacity = EVENT_BUFFER)
+                var forward = launch { first.events.collect { serverEvents.emit(it) } }
+                // Fin por la red: el sistema la apagó o desapareció (R7-01).
+                val netEnd = MutableStateFlow<EndReason?>(null)
+                _hostChatUrl.value = rooms?.let { "${first.linkUrl}#pase=${it.hostKey}" }
                 _state.value = SessionState.Sharing(
                     net = acquired.net,
                     wifiQr = wifi?.let { WifiQr.encode(it.ssid, it.passphrase) },
-                    linkQr = handle.linkUrl,
+                    linkQr = first.linkUrl,
                     fallbackFrom = acquired.fallbackFrom,
                     knownWifi = wifi,
                 )
@@ -214,33 +234,80 @@ class SendSession(
                 }
                 // Anuncio en la red y directorio de servidores (C5-18); solo con chat.
                 var announcement: AutoCloseable? = null
-                val browsing = rooms?.let { r ->
-                    val since = clock()
-                    val entry = runCatching { URI(handle.linkUrl) }.getOrNull()
-                    fun announce(name: String) {
-                        runCatching { announcement?.close() }
-                        announcement = entry?.let { u ->
-                            runCatching {
-                                discovery.announce(
-                                    Announcement(
-                                        DiscoveryRules.name(name),
-                                        acquired.net.ipv4.hostAddress.orEmpty(),
-                                        u.port,
-                                        u.rawPath,
-                                        since,
-                                    ),
-                                )
-                            }.getOrNull()
-                        }
+                var announcedName = chat?.serverName.orEmpty()
+                val since = clock()
+                fun announce(name: String) {
+                    announcedName = name
+                    runCatching { announcement?.close() }
+                    val entry = runCatching { URI(live.get()?.linkUrl.orEmpty()) }.getOrNull()
+                    announcement = entry?.let { u ->
+                        runCatching {
+                            discovery.announce(
+                                Announcement(
+                                    DiscoveryRules.name(name),
+                                    current.ipv4.hostAddress.orEmpty(),
+                                    u.port,
+                                    u.rawPath,
+                                    since,
+                                ),
+                            )
+                        }.getOrNull()
                     }
-                    announce(chat?.serverName.orEmpty())
+                }
+                val browsing = rooms?.let { r ->
+                    announce(announcedName)
                     reannounce = ::announce
                     launch {
                         discovery.browse().collect { found ->
-                            val dir = NetworkDirectory.of(handle.linkUrl, since, found)
+                            val dir = NetworkDirectory.of(link.get().orEmpty(), since, found)
                             directory.set(dir)
                             r.hub.setHelpHidden(dir.helpAt != null)
                         }
+                    }
+                }
+
+                /** Arranca el servidor en [ip] con el mismo token, chat y biblioteca. False si no puede. */
+                suspend fun moveTo(ip: Inet4Address): Boolean {
+                    val old = live.get() ?: return false
+                    forward.cancel()
+                    runCatching { old.stop() }
+                    val moved = try {
+                        withTimeout(START_TIMEOUT_MILLIS) { server.start(ip, library, ttlMillis, extras, old.token) }
+                    } catch (e: CancellationException) {
+                        if (e is TimeoutCancellationException) return false
+                        throw e
+                    } catch (e: Throwable) {
+                        return false
+                    }
+                    live.set(moved)
+                    link.set(moved.linkUrl)
+                    forward = launch { moved.events.collect { serverEvents.emit(it) } }
+                    current = current.copy(ipv4 = ip)
+                    _hostChatUrl.value = rooms?.let { "${moved.linkUrl}#pase=${it.hostKey}" }
+                    _state.update {
+                        if (it is SessionState.Sharing) it.copy(net = current, linkQr = moved.linkUrl) else it
+                    }
+                    if (rooms != null) announce(announcedName)
+                    ownerActivity.tryEmit(Unit)
+                    return true
+                }
+
+                val watch = launch {
+                    launch { acquired.net.stopped.collect { netEnd.value = EndReason.NETWORK_LOST } }
+                    val read = interfaces ?: return@launch
+                    var misses = 0
+                    while (true) {
+                        delay(NetWatch.INTERVAL_MILLIS)
+                        val seen = runCatching { read() }.getOrNull() ?: continue
+                        val check = NetWatch.check(current.ipv4, current.mode, seen)
+                        if (check == NetCheck.Same) {
+                            misses = 0
+                            continue
+                        }
+                        if (++misses < NetWatch.CONFIRMATIONS) continue
+                        misses = 0
+                        val ok = check is NetCheck.Moved && moveTo(check.ipv4)
+                        if (!ok) netEnd.value = EndReason.NETWORK_LOST
                     }
                 }
                 val bridgeJob = SupervisorJob(coroutineContext[Job])
@@ -248,8 +315,10 @@ class SendSession(
                     BridgeLinks(CoroutineScope(coroutineContext + bridgeJob), bridgeTransport, it.hub, _bridgeState)
                 }
                 val end = try {
-                    follow(handle.events)
+                    follow(serverEvents, netEnd.filterNotNull())
                 } finally {
+                    watch.cancel()
+                    forward.cancel()
                     bridges = null
                     bridgeJob.cancel()
                     _bridgeState.value = BridgeState.Off
@@ -264,7 +333,7 @@ class SendSession(
                     // El chat se olvida antes de cerrar nada: no queda ni un mensaje en memoria.
                     runCatching { rooms?.shutdown() }
                     if (currentChat.compareAndSet(rooms, null)) _hostChatUrl.value = null
-                    runCatching { handle?.stop?.invoke() }
+                    runCatching { live.get()?.stop?.invoke() }
                     runCatching { net?.close?.invoke() }
                     // Las subidas de visitantes no sobreviven a la sesión.
                     runCatching { library.clear() }
@@ -334,8 +403,8 @@ class SendSession(
      * Cuenta como actividad cualquier evento (abrir la galería, bytes enviados, subidas) y lo que
      * hace el dueño en la app.
      */
-    private suspend fun follow(events: Flow<ServerEvent>): EndReason = coroutineScope {
-        val ticks = merge(events, ownerActivity).produceIn(this)
+    private suspend fun follow(events: Flow<ServerEvent>, ends: Flow<EndReason>): EndReason = coroutineScope {
+        val ticks = merge(events, ownerActivity, ends).produceIn(this)
         try {
             val loop: suspend () -> EndReason = {
                 var end: EndReason? = null
@@ -345,6 +414,8 @@ class SendSession(
                         next == null -> EndReason.IDLE
 
                         next.isClosed -> EndReason.EXPIRED
+
+                        next.getOrNull() is EndReason -> next.getOrNull() as EndReason
 
                         else -> {
                             val event = next.getOrNull()
@@ -375,5 +446,6 @@ class SendSession(
         const val START_TIMEOUT_MILLIS = 15_000L
 
         private const val KEEPALIVE_MILLIS = 60_000L
+        private const val EVENT_BUFFER = 64
     }
 }

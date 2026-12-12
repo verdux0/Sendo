@@ -23,6 +23,7 @@
     'Descargar QR': 'Download QR', '[privado]': '[private]', 'Mensaje privado': 'Private message',
     'Este enlace ya no vale. Escanea el QR de nuevo.': 'This link is no longer valid. Scan the QR again.',
     'Sin conexión con el servidor. Reintentando…': 'No connection to the server. Retrying…',
+    'El servidor no responde. Puede que su móvil haya cambiado de red o se haya ido. Sigue intentándolo; si tienes su QR, vuelve a escanearlo.': 'The server is not answering. Its phone may have changed network or left. Still trying; if you have its QR, scan it again.',
     'Sin conexión: espera un momento.': 'No connection: wait a moment.',
     'Ese nickname no vale: de 2 a 20 letras o números, sin espacios.': 'That nickname is not valid: 2 to 20 letters or numbers, no spaces.',
     'dentro': 'in', 'subidas': 'uploads', 'privada': 'private', 'puente': 'bridge',

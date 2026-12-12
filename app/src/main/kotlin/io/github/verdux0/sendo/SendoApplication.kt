@@ -13,6 +13,7 @@ import io.github.verdux0.sendo.core.data.Profile
 import io.github.verdux0.sendo.core.data.ProfileStore
 import io.github.verdux0.sendo.core.network.BleBridgeTransport
 import io.github.verdux0.sendo.core.network.HotspotCredentialRules
+import io.github.verdux0.sendo.core.network.InterfaceResolver
 import io.github.verdux0.sendo.core.network.LocalOnlyHotspotSource
 import io.github.verdux0.sendo.core.network.NetworkSource
 import io.github.verdux0.sendo.core.network.NsdDiscovery
@@ -95,6 +96,7 @@ class SendoApplication : Application() {
             uploadDir = uploadDir,
             discovery = discovery,
             bridgeTransport = BleBridgeTransport(this),
+            interfaces = InterfaceResolver::systemCandidates,
         )
     }
 

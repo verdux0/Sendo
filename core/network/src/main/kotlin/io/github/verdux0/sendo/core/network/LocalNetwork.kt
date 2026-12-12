@@ -1,6 +1,8 @@
 package io.github.verdux0.sendo.core.network
 
 import java.net.Inet4Address
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 
 /** Cómo se ha conseguido la red local sobre la que se sirve el archivo. */
 enum class NetMode {
@@ -26,6 +28,8 @@ data class LocalNetwork(
     /** Cifrado de la red propia, si el sistema lo dice (Android 11+). null: no se sabe. */
     val security: WifiSecurity? = null,
     val close: suspend () -> Unit,
+    /** Emite si el sistema apaga la red por su cuenta (p. ej. Android para el hotspot) (R7-01). */
+    val stopped: Flow<Unit> = emptyFlow(),
 )
 
 /** Cifrado de la Wi-Fi propia (C5-06), para enseñarlo en la pantalla. */
