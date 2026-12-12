@@ -473,6 +473,8 @@ class SendSessionTest {
         runCurrent()
         assertEquals(SessionState.Finished(EndReason.YIELDED, 0), session.state.value)
         assertEquals("http://192.168.1.30:8080/s/carlos", session.yieldedTo.value)
+        // Antes de apagar, las páginas reciben el aviso de cierre (R7-12).
+        advanceTimeBy(1_000)
         assertTrue(serverStopped)
     }
 
