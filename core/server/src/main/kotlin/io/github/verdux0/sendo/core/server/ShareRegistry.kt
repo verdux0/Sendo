@@ -27,8 +27,9 @@ class ShareRegistry(
         data object Unknown : Lookup
     }
 
-    fun create(): Share {
-        val share = Share(newToken(), ttlMillis?.let { clock() + it } ?: Long.MAX_VALUE)
+    /** Crea un enlace; con [token] reutiliza uno anterior (el servidor se reinicia en otra IP, R7-01). */
+    fun create(token: String? = null): Share {
+        val share = Share(token ?: newToken(), ttlMillis?.let { clock() + it } ?: Long.MAX_VALUE)
         shares[share.token] = share
         return share
     }

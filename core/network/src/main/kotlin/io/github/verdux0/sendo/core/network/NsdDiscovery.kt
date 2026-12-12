@@ -31,6 +31,7 @@ class NsdDiscovery(context: Context) : ServerDiscovery {
             setAttribute(DiscoveryRules.KEY_NAME, announcement.name)
             setAttribute(DiscoveryRules.KEY_PATH, announcement.path)
             setAttribute(DiscoveryRules.KEY_SINCE, announcement.since.toString())
+            setAttribute(DiscoveryRules.KEY_ADDR, announcement.ipv4)
         }
         val listener = object : NsdManager.RegistrationListener {
             override fun onServiceRegistered(info: NsdServiceInfo) = Unit
@@ -116,11 +117,15 @@ class NsdDiscovery(context: Context) : ServerDiscovery {
 
     @Suppress("DEPRECATION")
     private fun toServer(info: NsdServiceInfo): FoundServer? {
-        val host = info.host as? Inet4Address ?: return null
         val attrs = info.attributes
         fun attr(key: String) = attrs[key]?.toString(Charsets.UTF_8)
-        val link =
-            DiscoveryRules.link(host.hostAddress.orEmpty(), info.port, attr(DiscoveryRules.KEY_PATH)) ?: return null
+        val path = attr(DiscoveryRules.KEY_PATH)
+        // Primero la IP que dice el propio servidor (R7-04); si no vale, la que resolvió mDNS.
+        val announced = attr(DiscoveryRules.KEY_ADDR)?.let { DiscoveryRules.link(it, info.port, path) }
+        val resolved = (info.host as? Inet4Address)?.let {
+            DiscoveryRules.link(it.hostAddress.orEmpty(), info.port, path)
+        }
+        val link = announced ?: resolved ?: return null
         val since = attr(DiscoveryRules.KEY_SINCE)?.toLongOrNull() ?: Long.MAX_VALUE
         return FoundServer(DiscoveryRules.name(attr(DiscoveryRules.KEY_NAME)), link, since)
     }

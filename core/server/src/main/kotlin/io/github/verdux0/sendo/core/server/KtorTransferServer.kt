@@ -28,13 +28,14 @@ class KtorTransferServer(
         library: SharedLibrary,
         ttlMillis: Long?,
         extras: ServerExtras,
+        token: String?,
     ): ServerHandle {
         val events = MutableSharedFlow<ServerEvent>(
             extraBufferCapacity = 64,
             onBufferOverflow = BufferOverflow.DROP_OLDEST,
         )
         val registry = ShareRegistry(ttlMillis, clock)
-        val share = registry.create()
+        val share = registry.create(token)
         val context = TransferContext(registry, library, extras = extras) { events.tryEmit(it) }
         val port = withContext(Dispatchers.IO) { freePort(host, firstPort) }
         val server = embeddedServer(CIO, host = host.hostAddress, port = port) {

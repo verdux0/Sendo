@@ -1,7 +1,9 @@
 package io.github.verdux0.sendo.core.network
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DiscoveryRulesTest {
@@ -23,5 +25,17 @@ class DiscoveryRulesTest {
         assertEquals("a b", DiscoveryRules.name("a‮b"))
         assertEquals("Sendo", DiscoveryRules.name("  "))
         assertEquals(32, DiscoveryRules.name("x".repeat(50)).length)
+    }
+
+    @Test
+    fun recognisesOnlySendoServerLinks() {
+        assertTrue(DiscoveryRules.isServerLink("http://192.168.1.34:8080/s/abcDEF_1"))
+        assertTrue(DiscoveryRules.isServerLink("http://10.0.0.7:8081/s/abcdef#nick=eva&sala=ayuda"))
+        assertFalse(DiscoveryRules.isServerLink("http://8.8.8.8:8080/s/abcdef"))
+        assertFalse(DiscoveryRules.isServerLink("https://192.168.1.34:8080/s/abcdef"))
+        assertFalse(DiscoveryRules.isServerLink("http://192.168.1.34:8080/admin"))
+        assertFalse(DiscoveryRules.isServerLink("http://192.168.1.34:8080/s/abcdef?x=1"))
+        assertFalse(DiscoveryRules.isServerLink("http://ejemplo.com:8080/s/abcdef"))
+        assertFalse(DiscoveryRules.isServerLink("javascript:alert(1)"))
     }
 }

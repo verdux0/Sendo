@@ -312,6 +312,39 @@ internal fun QrDialog(state: SessionState.Sharing, onClose: () -> Unit) {
     }
 }
 
+/**
+ * QR para que otro se una al servidor en el que estás de visita: el mismo enlace que abriste.
+ * La contraseña de la Wi-Fi no la sabe la app aquí; la página «¿Quieres que otro se una?» la da.
+ */
+@Composable
+internal fun VisitorQrDialog(link: String, onClose: () -> Unit) {
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .safeDrawingPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(R.string.qr_title),
+                    style = MaterialTheme.typography.headlineSmall,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = onClose, modifier = Modifier.heightIn(min = BigButton)) {
+                    Text(stringResource(R.string.qr_close))
+                }
+            }
+            FramedQr(text = link, size = 260.dp)
+            Text(stringResource(R.string.visitor_qr_hint), style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
 /** Nombre y contraseña de la red propia (N6-01). Solo Android 17 o superior deja elegirlos. */
 @Composable
 private fun NetworkCard(settings: NetworkSettings, onChange: (NetworkSettings) -> Unit) {
@@ -466,9 +499,22 @@ fun ColumnScope.ServerSettings(
     chatReady: Boolean,
     bridge: BridgeUi,
     actions: SendActions,
+    /** Red del local (router y repetidores): todos crean salas, sin interruptor (R7-08). */
+    local: Boolean,
     onStop: () -> Unit,
 ) {
-    AllowRoomsRow(profile, actions.onProfileChange)
+    if (!local) AllowRoomsRow(profile, actions.onProfileChange)
+    // Modo estación (R7-09): un móvil fijo junto al router.
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(stringResource(R.string.station), style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(R.string.station_hint), style = MaterialTheme.typography.bodySmall)
+        }
+        Switch(
+            checked = profile.station,
+            onCheckedChange = { actions.onProfileChange(profile.copy(station = it)) },
+        )
+    }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(modifier = Modifier.weight(1f)) {
             Text(stringResource(R.string.allow_uploads), style = MaterialTheme.typography.titleSmall)
@@ -502,7 +548,8 @@ fun HostRooms(
     profile: Profile,
     actions: SendActions,
 ) {
-    KeepScreenOn()
+    // En modo estación la pantalla se puede apagar: el servicio mantiene el servidor (R7-09).
+    if (!profile.station) KeepScreenOn()
     var showQr by rememberSaveable { mutableStateOf(false) }
     var showUploads by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
@@ -758,7 +805,12 @@ private fun ColumnScope.QrSection(state: SessionState.Sharing) {
 
 @Composable
 private fun FinishedContent(state: SessionState.Finished, actions: SendActions) {
-    val text = if (state.reason == EndReason.IDLE) R.string.finished_idle else R.string.error_expired
+    val text = when (state.reason) {
+        EndReason.IDLE -> R.string.finished_idle
+        EndReason.NETWORK_LOST -> R.string.finished_network_lost
+        EndReason.YIELDED -> R.string.local_yielded
+        EndReason.EXPIRED -> R.string.error_expired
+    }
     Text(stringResource(text))
     if (state.completedDownloads > 0) {
         Text(pluralStringResource(R.plurals.downloads_count, state.completedDownloads, state.completedDownloads))

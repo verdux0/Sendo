@@ -4,8 +4,15 @@ import java.security.SecureRandom
 import java.util.Base64
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 
 /** Límites del chat. Los valores por defecto sobran para una fiesta y frenan abusos. */
 data class ChatLimits(
@@ -63,7 +70,7 @@ class ChatHub(
     private val clock: () -> Long = System::currentTimeMillis,
     private val random: SecureRandom = SecureRandom(),
 ) {
-    private class Pass(val id: String, val key: String, var nick: String, val serverOwner: Boolean) {
+    private class Pass(val id: String, val key: String, var nick: String, var serverOwner: Boolean) {
         var color: String = Names.defaultColor(nick)
     }
 
@@ -222,6 +229,146 @@ class ChatHub(
     /** Personas distintas conectadas ahora mismo. */
     fun onlineCount(): Int = synchronized(lock) { conns.values.mapNotNull { it.pass?.id }.toSet().size }
 
+    /** Si [nick] está conectado ahora mismo (para aceptar a un sucesor del relevo, R7-12). */
+    fun isOnline(nick: String): Boolean = synchronized(lock) {
+        val pass = passesByNick[Names.key(nick)] ?: return false
+        connsOf(pass).isNotEmpty()
+    }
+
+    /** Avisa a todas las páginas de que el servidor se apaga (R7-12); ver [Out.serverEnd]. */
+    fun announceEnd(moving: Boolean) = synchronized(lock) {
+        val text = Out.serverEnd(if (moving) "moving" else "closed")
+        conns.values.toList().forEach { it.out(text) }
+    }
+
+    private var relayHosts: List<String> = emptyList()
+
+    /** Quién tomaría el relevo, para que las páginas sepan adónde ir si este servidor cae. */
+    fun setRelayHosts(hosts: List<String>) = synchronized(lock) {
+        if (hosts == relayHosts) return@synchronized
+        relayHosts = hosts.toList()
+        val text = Out.relay(relayHosts)
+        conns.values.filter { it.pass != null }.forEach { it.out(text) }
+    }
+
+    /**
+     * Copia del chat para el relevo (R7-12): pases, salas, roles e historial reciente. Solo viaja
+     * por la red local a los móviles con la app que tomarían el relevo; nunca va a disco.
+     */
+    fun snapshot(): String = synchronized(lock) {
+        buildJsonObject {
+            put("v", 1)
+            put("server", serverName)
+            put("allowRooms", allowRooms)
+            putJsonArray("passes") {
+                passesByKey.values.forEach { p ->
+                    addJsonObject {
+                        put("id", p.id)
+                        put("key", p.key)
+                        put("nick", p.nick)
+                        put("color", p.color)
+                    }
+                }
+            }
+            putJsonArray("rooms") {
+                rooms.values.filter { !it.help }.forEach { r ->
+                    addJsonObject {
+                        put("id", r.id)
+                        put("topic", r.topic)
+                        r.ownerPassId?.let { put("owner", it) }
+                        put("cap", r.capacity)
+                        put("uploads", r.uploads)
+                        put("private", r.private)
+                        r.invite?.let { put("invite", it) }
+                        put("bridged", r.bridged)
+                        putJsonArray("mods") { r.mods.forEach { add(JsonPrimitive(it)) } }
+                        putJsonArray("banned") { r.banned.forEach { add(JsonPrimitive(it)) } }
+                        putJsonArray("admitted") { r.admitted.forEach { add(JsonPrimitive(it)) } }
+                        putJsonArray("history") {
+                            r.history.toList().takeLast(SNAPSHOT_HISTORY).forEach { h ->
+                                addJsonObject {
+                                    put("from", h.from)
+                                    put("color", h.color)
+                                    put("text", h.text)
+                                    put("ts", h.ts)
+                                    put("me", h.action)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }.toString()
+    }
+
+    /**
+     * Carga una copia de [snapshot] en un hub recién creado: quien toma el relevo sigue con las
+     * mismas salas y los mismos pases, así cada página entra con su pase de siempre. El pase cuyo
+     * nickname es [ownerNick] pasa a ser el dueño del servidor. False si la copia no vale.
+     */
+    fun restore(json: String, ownerNick: String?): Boolean = synchronized(lock) {
+        val root = runCatching { Json.parseToJsonElement(json).jsonObject }.getOrNull() ?: return false
+        fun JsonObject.s(name: String): String? = runCatching { get(name)?.jsonPrimitive?.contentOrNull }.getOrNull()
+        fun JsonObject.b(name: String): Boolean = s(name) == "true"
+        fun JsonObject.list(name: String): List<String> =
+            runCatching { get(name)?.jsonArray?.mapNotNull { it.jsonPrimitive.contentOrNull } }.getOrNull().orEmpty()
+        root.s("server")?.let { serverName = Names.cleanLine(it, Names.SERVER_MAX).ifEmpty { DEFAULT_SERVER_NAME } }
+        allowRooms = root.s("allowRooms") != "false"
+        val ownerKey = ownerNick?.let { Names.key(it) }
+        val passes = runCatching { root["passes"]?.jsonArray }.getOrNull().orEmpty()
+        passes.take(limits.maxPasses).forEach { el ->
+            val o = runCatching { el.jsonObject }.getOrNull() ?: return@forEach
+            val id = o.s("id")?.takeIf { RESTORED_ID.matches(it) } ?: return@forEach
+            val key = o.s("key")?.takeIf { RESTORED_ID.matches(it) } ?: return@forEach
+            val nick = o.s("nick")?.let(Names::cleanNick) ?: return@forEach
+            if (key in passesByKey || Names.key(nick) in passesByNick) return@forEach
+            val pass = Pass(id, key, nick, serverOwner = false)
+            Names.cleanColor(o.s("color"))?.let { pass.color = it }
+            passesByKey[key] = pass
+            passesByNick[Names.key(nick)] = pass
+        }
+        passesByKey.values.forEach { it.serverOwner = false }
+        ownerKey?.let { passesByNick[it]?.serverOwner = true }
+        val ids = passesByKey.values.map { it.id }.toSet()
+        val list = runCatching { root["rooms"]?.jsonArray }.getOrNull().orEmpty()
+        list.take(limits.maxRooms).forEach { el ->
+            val o = runCatching { el.jsonObject }.getOrNull() ?: return@forEach
+            val id = o.s("id")?.let(Names::roomId) ?: return@forEach
+            if (id in rooms) return@forEach
+            val cap = o.s("cap")?.toIntOrNull()?.coerceIn(MIN_CAPACITY, limits.maxCapacity) ?: limits.defaultCapacity
+            val owner = o.s("owner")?.takeIf { it in ids }
+            val room = Room(id, Names.cleanLine(o.s("topic").orEmpty(), limits.maxTopic), owner, cap, help = false)
+            room.private = o.b("private")
+            room.invite = o.s("invite")?.takeIf { RESTORED_ID.matches(it) }
+            room.bridged = o.b("bridged")
+            room.mods += o.list("mods").filter { it in ids }
+            room.banned += o.list("banned").filter { it in ids }
+            room.admitted += o.list("admitted").filter { it in ids }
+            runCatching { o["history"]?.jsonArray }.getOrNull().orEmpty().takeLast(limits.historyPerRoom).forEach { h ->
+                val m = runCatching { h.jsonObject }.getOrNull() ?: return@forEach
+                val from = m.s("from") ?: return@forEach
+                val text = Names.cleanMessage(m.s("text").orEmpty(), limits.maxText).ifEmpty { return@forEach }
+                room.history.addLast(
+                    Said(
+                        from,
+                        Names.cleanColor(m.s("color")) ?: Names.defaultColor(from),
+                        text,
+                        m.s("ts")?.toLongOrNull() ?: 0L,
+                        m.b("me"),
+                    ),
+                )
+            }
+            rooms[id] = room
+            listener.roomCreated(id)
+            if (o.b("uploads")) {
+                room.uploads = true
+                listener.uploadsChanged(id, true)
+            }
+        }
+        broadcastRooms()
+        true
+    }
+
     /** Cierra todas las conexiones y lo olvida todo (al parar la sesión). */
     fun shutdown() = synchronized(lock) {
         conns.values.toList().forEach { runCatching { it.close() } }
@@ -280,6 +427,7 @@ class ChatHub(
         conn.pass = pass
         conn.out(welcome(pass))
         conn.out(Out.rooms(visibleRooms(pass), serverName, canCreate(pass)))
+        if (relayHosts.isNotEmpty()) conn.out(Out.relay(relayHosts))
         listener.activity()
     }
 
@@ -808,6 +956,10 @@ class ChatHub(
         private const val BRIDGE_BURST = 60
         private const val BRIDGE_REFILL = 20.0
         private const val SEEN_MAX = 2_000
+
+        /** Mensajes por sala que viajan en la copia del relevo. */
+        private const val SNAPSHOT_HISTORY = 50
+        private val RESTORED_ID = Regex("^[A-Za-z0-9_-]{4,64}$")
         private val BRIDGE_ID = Regex("^[A-Za-z0-9_-]{8,64}$")
 
         private const val ONLY_OWNER = "Solo el dueño de la sala puede hacer eso."

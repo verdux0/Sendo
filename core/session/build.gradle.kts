@@ -23,6 +23,7 @@ dependencies {
     api(project(":core:data"))
     api(project(":core:chat"))
     implementation(libs.kotlinx.coroutines.core)
+    implementation(libs.kotlinx.serialization.json)
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
 }

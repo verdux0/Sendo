@@ -28,7 +28,7 @@
   }
   [hidden] { display: none !important; }
   /* Dentro de la app (C5-23) el nickname y los ajustes van en la barra nativa: aquí sobran. */
-  html.in-app #yo, html.in-app #ajustes, html.in-app #ajustesSala { display: none !important; }
+  html.in-app #qrUnirse, html.in-app #yo, html.in-app #ajustes, html.in-app #ajustesSala { display: none !important; }
   .screen { max-width: 48rem; margin: 0 auto; padding: max(0.75rem, env(safe-area-inset-top)) 1rem 1rem; }
   header.top { display: flex; align-items: center; gap: 0.6rem; margin: 0.5rem 0 0.75rem; }
   .logo { width: 1.7rem; height: 1.7rem; flex: none; }
@@ -68,8 +68,7 @@
   .rooms.grid .room .meta { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
   .rooms.grid .room .badge { position: absolute; top: 0.6rem; right: 0.6rem; }
   .rooms.grid .room .body { width: 100%; }
-  .rooms.grid .room .name { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; }
-  .rooms.grid .room .name .tag { margin-left: 0; }
+
   .room { position: relative; }
   .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
   .seg button { font: inherit; font-size: 0.95rem; background: transparent; color: var(--muted); border: 0; padding: 0.55rem 1rem; min-height: 2.75rem; cursor: pointer; }
@@ -104,7 +103,17 @@
   .room.help { border-color: #2d5c3f; background: rgba(29, 58, 40, 0.35); }
   .room .hash { font-family: var(--mono); color: var(--accent); font-size: 1.3rem; width: 1.6rem; text-align: center; }
   .room .body { flex: 1; min-width: 0; }
-  .room .name { font-family: var(--mono); font-weight: 600; }
+  .room .name { font-family: var(--mono); font-weight: 600; display: flex; align-items: center; gap: 0.3rem; }
+  .room .name .nm { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* Etiquetas en una sola línea: si no caben, pasan en bucle de derecha a izquierda. */
+  .room .tags { flex: 1 1 0; min-width: 2.5rem; overflow: hidden; white-space: nowrap; }
+  .room .tags .track { display: inline-flex; gap: 0.3rem; }
+  .room .tags .tag { margin-left: 0; }
+  .room .tags.loop { mask-image: linear-gradient(90deg, transparent, #000 0.6rem, #000 calc(100% - 0.6rem), transparent); -webkit-mask-image: linear-gradient(90deg, transparent, #000 0.6rem, #000 calc(100% - 0.6rem), transparent); }
+  .room .tags.loop .track { padding-right: 0.3rem; animation: tagloop var(--loop, 8s) linear infinite; }
+  .room:hover .tags.loop .track, .room:focus-visible .tags.loop .track { animation-play-state: paused; }
+  @keyframes tagloop { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+  @media (prefers-reduced-motion: reduce) { .room .tags { overflow-x: auto; } .room .tags.loop .track { animation: none; } }
   .room .meta { color: var(--muted); font-size: 0.82rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tag { font-size: 0.72rem; border: 1px solid var(--line); border-radius: 999px; padding: 0.05rem 0.5rem; color: var(--muted); margin-left: 0.3rem; }
   .tag.on { border-color: #2d5c3f; color: var(--green-light); }
@@ -201,6 +210,7 @@
       <div class="sub" id="servidor"></div>
     </div>
     <span class="spacer"></span>
+    <a class="btn ghost small" id="qrUnirse" title="QR para que otro se una">QR</a>
     <button class="btn ghost small" id="yo" type="button" title="Ajustes"></button>
     <button class="btn ghost small gear" id="ajustes" type="button" aria-label="Ajustes" title="Ajustes">⚙</button>
   </header>
@@ -373,15 +383,20 @@
     return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
   }
   function helpHref(page) { return '/ayuda/' + TOKEN + '/' + encodeURIComponent(page); }
+  $('qrUnirse').href = helpHref('unirse');
 
   // ---------------------------------------------------------------- Conexión
-  var ws = null, retry = 1000, helloSent = false, leaving = false;
+  var ws = null, retry = 1000, helloSent = false, leaving = false, fails = 0;
+  // Tras tantos intentos seguidos se explica qué puede pasar (R7-02), sin dejar de reintentar.
+  var FAILS_BEFORE_HELP = 6;
   function connect() {
     var proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
     ws = new WebSocket(proto + location.host + '/ws/' + TOKEN);
     helloSent = false;
     ws.onopen = function () {
       retry = 1000;
+      fails = 0;
+      moving = false;
       $('estado').hidden = true;
       var key = get(PASS_KEY);
       if (key) hello(null);
@@ -396,12 +411,71 @@
     ws.onclose = function (e) {
       if (leaving) return;
       if (e.code === 1008) { toast('Este enlace ya no vale. Escanea el QR de nuevo.', true); return; }
+      fails++;
+      // Caída sin aviso (R7-12): mientras se reintenta, se busca a quien haya tomado el relevo.
+      if (fails === 2 && relayHosts.length && !moving) { moving = true; relayProbe(Date.now() + RELAY_SEARCH_MS); }
       $('estado').hidden = false;
-      $('estado').textContent = T('Sin conexión con el servidor. Reintentando…');
+      $('estado').textContent = fails >= FAILS_BEFORE_HELP
+        ? T('El servidor no responde. Puede que su móvil haya cambiado de red o se haya ido. Sigue intentándolo; si tienes su QR, vuelve a escanearlo.')
+        : T('Sin conexión con el servidor. Reintentando…');
       setTimeout(connect, retry);
       retry = Math.min(retry * 2, 8000);
     };
   }
+  // ---------------------------------------------------------------- Relevo (R7-12)
+  // El servidor manda la lista de móviles con la app que seguirían si él se va. Si se va, la página
+  // prueba sus direcciones y entra en el primero que responda, con el mismo pase y en la misma sala.
+  var relayHosts = [], moving = false;
+  var RELAY_SEARCH_MS = 40000, RELAY_PORTS = [8080, 8081, 8082];
+  function serverNotice(text) {
+    $('estado').hidden = false;
+    $('estado').textContent = text;
+    toast(text);
+  }
+  function relayProbe(deadline) {
+    var tries = [];
+    relayHosts.forEach(function (ip) {
+      RELAY_PORTS.forEach(function (port) { tries.push('http://' + ip + ':' + port); });
+    });
+    var i = 0;
+    function next() {
+      if (!moving) return;
+      if (i >= tries.length) {
+        if (Date.now() < deadline) { i = 0; setTimeout(next, 1500); return; }
+        moving = false;
+        if (leaving) {
+          leaving = false;
+          serverNotice(T('No encuentro al siguiente servidor. Si tienes su QR, escanéalo.'));
+          connect();
+        }
+        return;
+      }
+      var base = tries[i++];
+      var ctl = window.AbortController ? new AbortController() : null;
+      var timer = setTimeout(function () { if (ctl) ctl.abort(); }, 1200);
+      fetch(base + '/sendo', { cache: 'no-store', signal: ctl ? ctl.signal : undefined })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (b) {
+          clearTimeout(timer);
+          if (b && b.p === '/s/' + TOKEN) moveTo(base + b.p); else next();
+        })
+        .catch(function () { clearTimeout(timer); next(); });
+    }
+    next();
+  }
+  function moveTo(link) {
+    var extra = {};
+    var key = get(PASS_KEY);
+    if (key) extra.pase = key;
+    if (state.current) extra.sala = state.current;
+    if (document.documentElement.classList.contains('in-app')) extra.app = '1';
+    var href = carry(link, extra);
+    if (!href) return;
+    leaving = true;
+    try { if (ws) ws.close(); } catch (e) {}
+    location.replace(href);
+  }
+
   function send(obj) {
     if (ws && ws.readyState === 1) { ws.send(JSON.stringify(obj)); return true; }
     toast('Sin conexión: espera un momento.', true);
@@ -422,6 +496,23 @@
   // ---------------------------------------------------------------- Mensajes del servidor
   function handle(m) {
     switch (m.t) {
+      case 'relay':
+        relayHosts = (m.hosts || []).filter(function (h) { return /^[0-9]{1,3}(\.[0-9]{1,3}){3}$/.test(h); });
+        break;
+      case 'server':
+        // El anfitrión ha pulsado «Detener» (R7-12).
+        leaving = true;
+        if (m.state === 'moving' && relayHosts.length) {
+          moving = true;
+          serverNotice(T('El anfitrión se ha ido. Pasando al siguiente móvil…'));
+          relayProbe(Date.now() + RELAY_SEARCH_MS);
+        } else {
+          serverNotice(T('El servidor se ha cerrado: ya no queda nadie con Sendo para seguir.'));
+          show('indice');
+          $('listaSalas').textContent = '';
+          $('abrirCrear').hidden = true;
+        }
+        break;
       case 'need_nick':
         set(PASS_KEY, null);
         if (autoNick && m.reason === 'unknown') { var n = autoNick; autoNick = null; hello(n); break; }
@@ -524,7 +615,25 @@
   }
 
   // ---------------------------------------------------------------- Índice
+  // Etiquetas que no caben junto al nombre: se duplican y pasan en bucle (sin cortar nada).
+  function loopTags() {
+    var all = document.querySelectorAll('#listaSalas .tags');
+    for (var i = 0; i < all.length; i++) {
+      var box = all[i], track = box.firstChild;
+      if (!track || box.classList.contains('loop')) continue;
+      var w = track.scrollWidth;
+      if (w <= box.clientWidth + 1) continue;
+      var copy = track.cloneNode(true);
+      copy.setAttribute('aria-hidden', 'true');
+      while (copy.firstChild) track.appendChild(copy.firstChild);
+      box.style.setProperty('--loop', Math.max(4, Math.round(w / 30)) + 's');
+      box.classList.add('loop');
+    }
+  }
+  window.addEventListener('resize', function () { renderRooms(); });
+
   function renderRooms() {
+    setTimeout(loopTags, 0);
     var list = $('listaSalas');
     list.textContent = '';
     var grid = get(VIEW_KEY) === 'cuadros';
@@ -536,12 +645,17 @@
       b.type = 'button';
       b.appendChild(el('span', 'hash', r.help ? '?' : '#'));
       var body = el('span', 'body');
-      var name = el('div', 'name', '#' + r.id);
-      if (state.joined[r.id]) name.appendChild(el('span', 'tag on', T('dentro')));
-      if (!r.help) name.appendChild(el('span', 'tag', r.count + '/' + r.cap));
-      if (r.uploads) name.appendChild(el('span', 'tag', T('subidas')));
-      if (r.private) name.appendChild(el('span', 'tag', T('privada')));
-      if (r.bridged) name.appendChild(el('span', 'tag', T('puente')));
+      var name = el('div', 'name');
+      name.appendChild(el('span', 'nm', '#' + r.id));
+      var tags = el('span', 'tags');
+      var track = el('span', 'track');
+      if (state.joined[r.id]) track.appendChild(el('span', 'tag on', T('dentro')));
+      if (!r.help) track.appendChild(el('span', 'tag', r.count + '/' + r.cap));
+      if (r.uploads) track.appendChild(el('span', 'tag', T('subidas')));
+      if (r.private) track.appendChild(el('span', 'tag', T('privada')));
+      if (r.bridged) track.appendChild(el('span', 'tag', T('puente')));
+      tags.appendChild(track);
+      if (track.childNodes.length) name.appendChild(tags);
       body.appendChild(name);
       var meta = r.help ? T('Ayuda y velocidad') : (r.topic || (r.owner ? T('de ' + r.owner) : ''));
       body.appendChild(el('div', 'meta', meta));

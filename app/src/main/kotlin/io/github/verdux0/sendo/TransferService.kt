@@ -5,7 +5,10 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.wifi.WifiManager
+import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import io.github.verdux0.sendo.core.server.LibraryItem
@@ -28,6 +31,8 @@ import kotlinx.coroutines.launch
 class TransferService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var observer: Job? = null
+    private var wifiLock: WifiManager.WifiLock? = null
+    private var wakeLock: PowerManager.WakeLock? = null
     private val app: SendoApplication get() = application as SendoApplication
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -52,6 +57,12 @@ class TransferService : Service() {
                 }
                     .distinctUntilChanged()
                     .collect { model -> if (model == null) finish() else showForeground(model) }
+            }
+            // Con el servidor en marcha, el Wi-Fi no se duerme; en modo estación tampoco la CPU (R7-09).
+            scope.launch {
+                combine(session.state, app.profile) { state, profile -> state.isActive to (profile?.station == true) }
+                    .distinctUntilChanged()
+                    .collect { (active, station) -> if (active) holdLocks(station) else releaseLocks() }
             }
         }
         return START_NOT_STICKY
@@ -94,13 +105,55 @@ class TransferService : Service() {
             .build()
     }
 
+    @Suppress("DEPRECATION")
+    private fun holdLocks(station: Boolean) {
+        if (wifiLock == null) {
+            // HIGH_PERF deja de hacer efecto en Android 14; allí LOW_LATENCY solo vale con la pantalla encendida.
+            val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+            } else {
+                WifiManager.WIFI_MODE_FULL_HIGH_PERF
+            }
+            wifiLock = runCatching {
+                getSystemService(WifiManager::class.java)?.createWifiLock(mode, "sendo:servidor")?.apply {
+                    setReferenceCounted(false)
+                    acquire()
+                }
+            }.getOrNull()
+        }
+        if (station && wakeLock == null) {
+            wakeLock = runCatching {
+                getSystemService(
+                    PowerManager::class.java,
+                )?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "sendo:estacion")
+                    ?.apply {
+                        setReferenceCounted(false)
+                        acquire()
+                    }
+            }.getOrNull()
+        }
+        if (!station) {
+            runCatching { wakeLock?.release() }
+            wakeLock = null
+        }
+    }
+
+    private fun releaseLocks() {
+        runCatching { wifiLock?.release() }
+        runCatching { wakeLock?.release() }
+        wifiLock = null
+        wakeLock = null
+    }
+
     private fun finish() {
+        releaseLocks()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
 
     override fun onDestroy() {
         scope.cancel()
+        releaseLocks()
         // Si el sistema para el servicio, se cierran también red y servidor (S5-03).
         if (app.session.state.value.isActive) app.appScope.launch { app.session.stop() }
         super.onDestroy()

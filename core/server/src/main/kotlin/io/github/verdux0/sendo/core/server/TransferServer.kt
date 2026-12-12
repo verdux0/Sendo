@@ -25,13 +25,15 @@ interface TransferServer {
     /**
      * Arranca en [host], nunca en 0.0.0.0, y publica la [library] con un enlace que caduca
      * a los [ttlMillis] (null: no caduca; lo cierra la sesión). La biblioteca puede estar vacía:
-     * los archivos se añaden después.
+     * los archivos se añaden después. Con [token] se reutiliza el enlace de antes (R7-01: la red
+     * ha cambiado de IP y los pases siguen valiendo).
      */
     suspend fun start(
         host: Inet4Address,
         library: SharedLibrary,
         ttlMillis: Long? = null,
         extras: ServerExtras = ServerExtras(),
+        token: String? = null,
     ): ServerHandle
 }
 

@@ -13,6 +13,9 @@ import java.net.Inet4Address
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.suspendCancellableCoroutine
 
 /**
@@ -38,16 +41,19 @@ class LocalOnlyHotspotSource(
     @SuppressLint("MissingPermission")
     override suspend fun acquire(): LocalNetwork {
         val wanted = preferred().takeIf { customSupported }
+        // Android puede apagar el hotspot por su cuenta (sin clientes un rato, otra app, ahorro).
+        val stopped = MutableStateFlow(false)
+        val onStop = { stopped.value = true }
         val reservation = if (wanted == null) {
-            startReservation(null)
+            startReservation(null, onStop)
         } else {
             try {
-                startReservation(wanted)
+                startReservation(wanted, onStop)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: NetError) {
                 // El sistema no acepta la configuración: se sigue con una red aleatoria.
-                startReservation(null)
+                startReservation(null, onStop)
             }
         }
         try {
@@ -61,6 +67,7 @@ class LocalOnlyHotspotSource(
                 ipv4 = ip,
                 close = { reservation.close() },
                 security = security,
+                stopped = stopped.filter { it }.map { },
             )
         } catch (e: Throwable) {
             reservation.close()
@@ -69,36 +76,39 @@ class LocalOnlyHotspotSource(
     }
 
     @SuppressLint("MissingPermission")
-    private suspend fun startReservation(wanted: HotspotCredentials?): WifiManager.LocalOnlyHotspotReservation =
-        suspendCancellableCoroutine { cont ->
-            val callback = object : WifiManager.LocalOnlyHotspotCallback() {
-                override fun onStarted(reservation: WifiManager.LocalOnlyHotspotReservation) {
-                    if (cont.isActive) cont.resume(reservation) else reservation.close()
-                }
-
-                override fun onStopped() {
-                    // El sistema lo ha parado; la sesión lo verá al perder clientes.
-                }
-
-                override fun onFailed(reason: Int) {
-                    if (cont.isActive) cont.resumeWith(Result.failure(HotspotErrors.fromReason(reason)))
-                }
+    private suspend fun startReservation(
+        wanted: HotspotCredentials?,
+        onStop: () -> Unit,
+    ): WifiManager.LocalOnlyHotspotReservation = suspendCancellableCoroutine { cont ->
+        val callback = object : WifiManager.LocalOnlyHotspotCallback() {
+            override fun onStarted(reservation: WifiManager.LocalOnlyHotspotReservation) {
+                if (cont.isActive) cont.resume(reservation) else reservation.close()
             }
-            try {
-                if (wanted != null && Build.VERSION.SDK_INT >= HotspotCredentialRules.MIN_API) {
-                    startWithConfiguration(wanted, callback)
-                } else {
-                    wifi.startLocalOnlyHotspot(callback, Handler(Looper.getMainLooper()))
-                }
-            } catch (e: IllegalArgumentException) {
-                cont.resumeWith(Result.failure(NetError.Incompatible(e.message ?: "Configuración no válida")))
-            } catch (e: SecurityException) {
-                cont.resumeWith(Result.failure(NetError.Forbidden(e.message ?: "Falta un permiso")))
-            } catch (e: IllegalStateException) {
-                // Ya hay una petición en curso o el hotspot normal está encendido.
-                cont.resumeWith(Result.failure(NetError.Incompatible(e.message ?: "Hotspot no disponible")))
+
+            override fun onStopped() {
+                // El sistema lo ha parado: la sesión se cierra con aviso (R7-01).
+                onStop()
+            }
+
+            override fun onFailed(reason: Int) {
+                if (cont.isActive) cont.resumeWith(Result.failure(HotspotErrors.fromReason(reason)))
             }
         }
+        try {
+            if (wanted != null && Build.VERSION.SDK_INT >= HotspotCredentialRules.MIN_API) {
+                startWithConfiguration(wanted, callback)
+            } else {
+                wifi.startLocalOnlyHotspot(callback, Handler(Looper.getMainLooper()))
+            }
+        } catch (e: IllegalArgumentException) {
+            cont.resumeWith(Result.failure(NetError.Incompatible(e.message ?: "Configuración no válida")))
+        } catch (e: SecurityException) {
+            cont.resumeWith(Result.failure(NetError.Forbidden(e.message ?: "Falta un permiso")))
+        } catch (e: IllegalStateException) {
+            // Ya hay una petición en curso o el hotspot normal está encendido.
+            cont.resumeWith(Result.failure(NetError.Incompatible(e.message ?: "Hotspot no disponible")))
+        }
+    }
 
     @SuppressLint("MissingPermission")
     @TargetApi(HotspotCredentialRules.MIN_API)

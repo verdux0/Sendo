@@ -41,7 +41,20 @@ data class ServerExtras(
     val qrSvg: (String) -> String? = { null },
     /** Otros servidores Sendo de la misma red (C5-18), encontrados por la app. */
     val directory: () -> Directory = { Directory() },
+    /**
+     * Lo mínimo para que otra app Sendo encuentre este servidor sin mDNS (R7-06), en `GET /sendo`.
+     * Es lo mismo que ya va en el anuncio mDNS. Null: la ruta responde 404.
+     */
+    val beacon: () -> Beacon? = { null },
+    /**
+     * Relevo (R7-12), en `POST /relevo/{token}`: otra app de la red se apunta para tomar el relevo
+     * y recibe la copia del chat. Recibe el cuerpo (JSON corto) y la IP de quien llama. Null: 404.
+     */
+    val relay: (body: String, remoteIp: String) -> String? = { _, _ -> null },
 )
+
+/** Lo que dice `GET /sendo` (R7-06): nombre, ruta de entrada y cuándo arrancó. */
+data class Beacon(val name: String, val path: String, val since: Long)
 
 /** Otro servidor Sendo en la misma red. [link] es su enlace de entrada (`http://ip:puerto/s/…`). */
 data class PeerServer(val name: String, val link: String)

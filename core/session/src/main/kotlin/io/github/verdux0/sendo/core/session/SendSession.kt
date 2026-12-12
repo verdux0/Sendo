@@ -4,12 +4,17 @@ import io.github.verdux0.sendo.core.data.Defaults
 import io.github.verdux0.sendo.core.network.Announcement
 import io.github.verdux0.sendo.core.network.BridgeTransport
 import io.github.verdux0.sendo.core.network.DiscoveryRules
+import io.github.verdux0.sendo.core.network.InterfaceAddress
 import io.github.verdux0.sendo.core.network.LocalNetwork
+import io.github.verdux0.sendo.core.network.NetCheck
 import io.github.verdux0.sendo.core.network.NetError
+import io.github.verdux0.sendo.core.network.NetMode
+import io.github.verdux0.sendo.core.network.NetWatch
 import io.github.verdux0.sendo.core.network.NetworkSource
 import io.github.verdux0.sendo.core.network.ServerDiscovery
 import io.github.verdux0.sendo.core.qr.QrSvg
 import io.github.verdux0.sendo.core.qr.WifiQr
+import io.github.verdux0.sendo.core.server.Beacon
 import io.github.verdux0.sendo.core.server.Directory
 import io.github.verdux0.sendo.core.server.JoinInfo
 import io.github.verdux0.sendo.core.server.LibraryItem
@@ -22,6 +27,7 @@ import io.github.verdux0.sendo.core.server.SharedLibrary
 import io.github.verdux0.sendo.core.server.TransferServer
 import io.github.verdux0.sendo.core.server.UploadPolicy
 import java.io.File
+import java.net.Inet4Address
 import java.net.URI
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
@@ -40,11 +46,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.produceIn
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -71,6 +79,11 @@ class SendSession(
     /** Puente entre redes por Bluetooth LE (C5-09). */
     private val bridgeTransport: BridgeTransport = BridgeTransport.None,
     private val clock: () -> Long = System::currentTimeMillis,
+    /**
+     * Interfaces de red del móvil para vigilar la IP del servidor (R7-01). Null: no se vigila
+     * (pruebas); la app pasa `InterfaceResolver::systemCandidates`.
+     */
+    private val interfaces: (() -> List<InterfaceAddress>)? = null,
 ) {
     private val _state = MutableStateFlow<SessionState>(SessionState.Idle)
     val state: StateFlow<SessionState> = _state.asStateFlow()
@@ -113,7 +126,20 @@ class SendSession(
     @Volatile
     private var reannounce: ((String) -> Unit)? = null
 
-    fun setAllowRooms(allowed: Boolean) = currentChat.value?.hub?.setAllowRooms(allowed)
+    /** En la red del local se ignora: allí todos pueden crear salas (R7-08). */
+    fun setAllowRooms(allowed: Boolean) = currentChat.value?.hub?.setAllowRooms(allowed || localNetwork)
+
+    @Volatile
+    private var localNetwork = false
+
+    /** Modo estación (R7-09): un móvil fijo junto al router; la sesión no se apaga por inactividad. */
+    @Volatile
+    var station: Boolean = false
+
+    private val _yieldedTo = MutableStateFlow<String?>(null)
+
+    /** Enlace del servidor más antiguo al que esta sesión cedió el sitio (R7-07); null si no cedió. */
+    val yieldedTo: StateFlow<String?> = _yieldedTo.asStateFlow()
 
     private val _bridgeState = MutableStateFlow<BridgeState>(BridgeState.Off)
 
@@ -146,6 +172,8 @@ class SendSession(
         chat: ChatOptions? = null,
         /** Red del router, para enseñar su QR cuando el servidor va por una Wi-Fi existente (C5-12). */
         knownWifi: KnownWifi? = null,
+        /** Esta sesión toma el relevo de otro servidor (R7-12): mismo token y misma antigüedad. */
+        takeover: Takeover? = null,
     ) {
         require(sources.isNotEmpty()) { "Hace falta al menos una fuente de red" }
         job?.cancel()
@@ -157,9 +185,14 @@ class SendSession(
         currentChat.value = rooms
         // Síncrono: quien arranca la sesión (y el servicio) ya la ve activa.
         _state.value = SessionState.StartingNetwork
+        _yieldedTo.value = null
+        _handoff.value = null
+        localNetwork = false
         job = scope.launch {
             var net: LocalNetwork? = null
-            var handle: ServerHandle? = null
+            val live = AtomicReference<ServerHandle?>(null)
+            // Sucesores del relevo (R7-12); tras un relevo, los que iban detrás conservan su puesto.
+            val desk = RelayDesk(clock).also { d -> takeover?.let { d.seed(it.next) } }
             try {
                 val acquired = try {
                     acquire(sources)
@@ -170,23 +203,40 @@ class SendSession(
                     return@launch fail(SessionError.NoNetwork(e), library)
                 }
                 net = acquired.net
+                // La red puede cambiar de IP mientras dura la sesión (R7-01): todo lo que depende de
+                // ella se lee de aquí, nunca de `acquired`.
+                var current: LocalNetwork = acquired.net
                 val wifi = acquired.net.ssid?.let { KnownWifi(it, acquired.net.passphrase) } ?: knownWifi
-                var link: String? = null
+                val link = AtomicReference<String?>(null)
                 val directory = AtomicReference(Directory())
+                val since = takeover?.since?.takeIf { it > 0 } ?: clock()
+                currentDesk = desk
+                val serverName = AtomicReference(chat?.serverName.orEmpty())
                 val extras = if (rooms == null) {
                     ServerExtras()
                 } else {
                     ServerExtras(
                         chat = rooms,
                         roomLibrary = { rooms.library(it) },
-                        joinInfo = { link?.let { joinInfo(wifi, it) } },
+                        joinInfo = { link.get()?.let { joinInfo(wifi, it) } },
                         qrSvg = { runCatching { QrSvg.render(it) }.getOrNull() },
                         directory = { directory.get() },
+                        beacon = {
+                            link.get()?.let { l ->
+                                runCatching { URI(l).rawPath }.getOrNull()
+                                    ?.let { Beacon(DiscoveryRules.name(serverName.get()), it, since) }
+                            }
+                        },
+                        relay = { body, ip ->
+                            if (!localNetwork) null else relayAnswer(rooms, desk, body, ip, since, serverName.get())
+                        },
                     )
                 }
                 // Nunca quedarse en «Preparando…»: si el servidor no arranca a tiempo, se informa.
-                handle = try {
-                    withTimeout(START_TIMEOUT_MILLIS) { server.start(acquired.net.ipv4, library, ttlMillis, extras) }
+                val first = try {
+                    withTimeout(START_TIMEOUT_MILLIS) {
+                        server.start(acquired.net.ipv4, library, ttlMillis, extras, takeover?.token)
+                    }
                 } catch (e: TimeoutCancellationException) {
                     return@launch fail(SessionError.ServerFailed(e), library)
                 } catch (e: CancellationException) {
@@ -194,12 +244,19 @@ class SendSession(
                 } catch (e: Throwable) {
                     return@launch fail(SessionError.ServerFailed(e), library)
                 }
-                link = handle.linkUrl
-                _hostChatUrl.value = rooms?.let { "${handle.linkUrl}#pase=${it.hostKey}" }
+                live.set(first)
+                link.set(first.linkUrl)
+                currentToken = first.token
+                // Los eventos de todos los servidores de la sesión (uno, o varios si la IP cambia) van aquí.
+                val serverEvents = MutableSharedFlow<ServerEvent>(extraBufferCapacity = EVENT_BUFFER)
+                var forward = launch { first.events.collect { serverEvents.emit(it) } }
+                // Fin por la red: el sistema la apagó o desapareció (R7-01).
+                val netEnd = MutableStateFlow<EndReason?>(null)
+                _hostChatUrl.value = rooms?.let { "${first.linkUrl}#pase=${it.hostKey}" }
                 _state.value = SessionState.Sharing(
                     net = acquired.net,
                     wifiQr = wifi?.let { WifiQr.encode(it.ssid, it.passphrase) },
-                    linkQr = handle.linkUrl,
+                    linkQr = first.linkUrl,
                     fallbackFrom = acquired.fallbackFrom,
                     knownWifi = wifi,
                 )
@@ -208,39 +265,105 @@ class SendSession(
                     launch {
                         while (true) {
                             delay(KEEPALIVE_MILLIS)
-                            if (r.hub.onlineCount() > 0) ownerActivity.tryEmit(Unit)
+                            // En modo estación no se apaga nunca por inactividad (R7-09).
+                            if (station || r.hub.onlineCount() > 0) ownerActivity.tryEmit(Unit)
+                        }
+                    }
+                }
+                // Las páginas saben siempre quién tomaría el relevo, por si este servidor cae (R7-12).
+                val relayList = rooms?.let { r ->
+                    launch {
+                        while (true) {
+                            r.hub.setRelayHosts(if (localNetwork) desk.hosts() else emptyList())
+                            delay(RELAY_REFRESH_MILLIS)
                         }
                     }
                 }
                 // Anuncio en la red y directorio de servidores (C5-18); solo con chat.
                 var announcement: AutoCloseable? = null
-                val browsing = rooms?.let { r ->
-                    val since = clock()
-                    val entry = runCatching { URI(handle.linkUrl) }.getOrNull()
-                    fun announce(name: String) {
-                        runCatching { announcement?.close() }
-                        announcement = entry?.let { u ->
-                            runCatching {
-                                discovery.announce(
-                                    Announcement(
-                                        DiscoveryRules.name(name),
-                                        acquired.net.ipv4.hostAddress.orEmpty(),
-                                        u.port,
-                                        u.rawPath,
-                                        since,
-                                    ),
-                                )
-                            }.getOrNull()
-                        }
+                fun announce(name: String) {
+                    serverName.set(name)
+                    runCatching { announcement?.close() }
+                    val entry = runCatching { URI(live.get()?.linkUrl.orEmpty()) }.getOrNull()
+                    announcement = entry?.let { u ->
+                        runCatching {
+                            discovery.announce(
+                                Announcement(
+                                    DiscoveryRules.name(name),
+                                    current.ipv4.hostAddress.orEmpty(),
+                                    u.port,
+                                    u.rawPath,
+                                    since,
+                                ),
+                            )
+                        }.getOrNull()
                     }
-                    announce(chat?.serverName.orEmpty())
+                }
+                // En la red del local todos pueden crear salas: el interruptor es solo del punto Wi-Fi (R7-08).
+                localNetwork = acquired.net.mode == NetMode.SAME_WIFI
+                rooms?.hub?.setAllowRooms(chat?.allowRooms != false || localNetwork)
+                val browsing = rooms?.let { r ->
+                    announce(serverName.get())
                     reannounce = ::announce
                     launch {
                         discovery.browse().collect { found ->
-                            val dir = NetworkDirectory.of(handle.linkUrl, since, found)
+                            val dir = NetworkDirectory.of(link.get().orEmpty(), since, found)
                             directory.set(dir)
                             r.hub.setHelpHidden(dir.helpAt != null)
+                            // R7-07: en la red del local solo hay un servidor. Si otro más antiguo
+                            // aparece justo al crear este y aún no ha entrado nadie, este cede.
+                            val older = dir.helpAt
+                            val young = clock() - since < YIELD_WINDOW_MILLIS
+                            if (localNetwork && older != null && young && r.hub.onlineCount() <= 1) {
+                                _yieldedTo.value = older
+                                netEnd.value = EndReason.YIELDED
+                            }
                         }
+                    }
+                }
+
+                /** Arranca el servidor en [ip] con el mismo token, chat y biblioteca. False si no puede. */
+                suspend fun moveTo(ip: Inet4Address): Boolean {
+                    val old = live.get() ?: return false
+                    forward.cancel()
+                    runCatching { old.stop() }
+                    val moved = try {
+                        withTimeout(START_TIMEOUT_MILLIS) { server.start(ip, library, ttlMillis, extras, old.token) }
+                    } catch (e: CancellationException) {
+                        if (e is TimeoutCancellationException) return false
+                        throw e
+                    } catch (e: Throwable) {
+                        return false
+                    }
+                    live.set(moved)
+                    link.set(moved.linkUrl)
+                    forward = launch { moved.events.collect { serverEvents.emit(it) } }
+                    current = current.copy(ipv4 = ip)
+                    _hostChatUrl.value = rooms?.let { "${moved.linkUrl}#pase=${it.hostKey}" }
+                    _state.update {
+                        if (it is SessionState.Sharing) it.copy(net = current, linkQr = moved.linkUrl) else it
+                    }
+                    if (rooms != null) announce(serverName.get())
+                    ownerActivity.tryEmit(Unit)
+                    return true
+                }
+
+                val watch = launch {
+                    launch { acquired.net.stopped.collect { netEnd.value = EndReason.NETWORK_LOST } }
+                    val read = interfaces ?: return@launch
+                    var misses = 0
+                    while (true) {
+                        delay(NetWatch.INTERVAL_MILLIS)
+                        val seen = runCatching { read() }.getOrNull() ?: continue
+                        val check = NetWatch.check(current.ipv4, current.mode, seen)
+                        if (check == NetCheck.Same) {
+                            misses = 0
+                            continue
+                        }
+                        if (++misses < NetWatch.CONFIRMATIONS) continue
+                        misses = 0
+                        val ok = check is NetCheck.Moved && moveTo(check.ipv4)
+                        if (!ok) netEnd.value = EndReason.NETWORK_LOST
                     }
                 }
                 val bridgeJob = SupervisorJob(coroutineContext[Job])
@@ -248,12 +371,15 @@ class SendSession(
                     BridgeLinks(CoroutineScope(coroutineContext + bridgeJob), bridgeTransport, it.hub, _bridgeState)
                 }
                 val end = try {
-                    follow(handle.events)
+                    follow(serverEvents, netEnd.filterNotNull())
                 } finally {
+                    watch.cancel()
+                    forward.cancel()
                     bridges = null
                     bridgeJob.cancel()
                     _bridgeState.value = BridgeState.Off
                     keepAlive?.cancel()
+                    relayList?.cancel()
                     browsing?.cancel()
                     reannounce = null
                     runCatching { announcement?.close() }
@@ -261,10 +387,17 @@ class SendSession(
                 _state.value = SessionReducer.finish(_state.value, end)
             } finally {
                 withContext(NonCancellable) {
+                    // Aviso a las páginas (R7-12): o sigue otro móvil, o el servidor se ha cerrado.
+                    if (rooms != null && live.get() != null) {
+                        val moving = localNetwork && (desk.handoff || desk.hasFollowers())
+                        runCatching { rooms.hub.announceEnd(moving) }
+                        delay(END_NOTICE_MILLIS)
+                    }
+                    if (currentDesk === desk) currentDesk = null
                     // El chat se olvida antes de cerrar nada: no queda ni un mensaje en memoria.
                     runCatching { rooms?.shutdown() }
                     if (currentChat.compareAndSet(rooms, null)) _hostChatUrl.value = null
-                    runCatching { handle?.stop?.invoke() }
+                    runCatching { live.get()?.stop?.invoke() }
                     runCatching { net?.close?.invoke() }
                     // Las subidas de visitantes no sobreviven a la sesión.
                     runCatching { library.clear() }
@@ -294,8 +427,34 @@ class SendSession(
         ownerActivity.tryEmit(Unit)
     }
 
-    /** Cierra servidor y red, borra las subidas y vuelve a [SessionState.Idle]. */
+    @Volatile
+    private var currentDesk: RelayDesk? = null
+
+    @Volatile
+    private var currentToken: String? = null
+
+    private val _handoff = MutableStateFlow<Handoff?>(null)
+
+    /** A quién cedió el sitio el último «Detener» (R7-12); null si nadie siguió. */
+    val handoff: StateFlow<Handoff?> = _handoff.asStateFlow()
+
+    /**
+     * Cierra servidor y red, borra las subidas y vuelve a [SessionState.Idle]. En la red del local,
+     * si hay otra app conectada, antes le cede el sitio (R7-12) y espera a que se entere.
+     */
     suspend fun stop() {
+        val desk = currentDesk
+        _handoff.value = null
+        if (localNetwork && desk != null && desk.hasFollowers()) {
+            val token = currentToken
+            if (token != null) {
+                _handoff.value = Handoff(desk.hosts().first(), token, currentChat.value?.hostKey)
+            }
+            desk.startHandoff()
+            withTimeoutOrNull(HANDOFF_WAIT_MILLIS) {
+                while (!desk.firstKnows()) delay(HANDOFF_CHECK_MILLIS)
+            }
+        }
         job?.let {
             it.cancel()
             it.join()
@@ -334,8 +493,8 @@ class SendSession(
      * Cuenta como actividad cualquier evento (abrir la galería, bytes enviados, subidas) y lo que
      * hace el dueño en la app.
      */
-    private suspend fun follow(events: Flow<ServerEvent>): EndReason = coroutineScope {
-        val ticks = merge(events, ownerActivity).produceIn(this)
+    private suspend fun follow(events: Flow<ServerEvent>, ends: Flow<EndReason>): EndReason = coroutineScope {
+        val ticks = merge(events, ownerActivity, ends).produceIn(this)
         try {
             val loop: suspend () -> EndReason = {
                 var end: EndReason? = null
@@ -345,6 +504,8 @@ class SendSession(
                         next == null -> EndReason.IDLE
 
                         next.isClosed -> EndReason.EXPIRED
+
+                        next.getOrNull() is EndReason -> next.getOrNull() as EndReason
 
                         else -> {
                             val event = next.getOrNull()
@@ -362,6 +523,36 @@ class SendSession(
         }
     }
 
+    /** Respuesta a una app que se apunta para el relevo (R7-12). */
+    private fun relayAnswer(
+        rooms: ChatRooms,
+        desk: RelayDesk,
+        body: String,
+        ip: String,
+        since: Long,
+        name: String,
+    ): String? {
+        val req = RelayWire.parseRequest(body) ?: return null
+        if (!RelayWire.IPV4.matches(ip)) return null
+        // Solo cuenta quien está de verdad en el chat (su página conectada con ese nickname).
+        val rank = if (rooms.hub.isOnline(req.nick)) desk.register(req.id, ip) else 0
+        val hosts = desk.hosts()
+        rooms.hub.setRelayHosts(hosts)
+        val snapshot = if (rank > 0) rooms.hub.snapshot() else null
+        val hash = snapshot?.let(RelayWire::hash)
+        return RelayWire.answer(
+            RelayWire.Answer(
+                rank = rank,
+                handoff = desk.handoff,
+                hosts = hosts,
+                since = since,
+                name = name,
+                hash = hash,
+                snapshot = snapshot?.takeIf { hash != req.hash },
+            ),
+        )
+    }
+
     private fun joinInfo(wifi: KnownWifi?, link: String) = JoinInfo(
         ssid = wifi?.ssid,
         passphrase = wifi?.passphrase,
@@ -375,5 +566,16 @@ class SendSession(
         const val START_TIMEOUT_MILLIS = 15_000L
 
         private const val KEEPALIVE_MILLIS = 60_000L
+        private const val EVENT_BUFFER = 64
+
+        /** Un servidor recién creado cede ante otro más antiguo solo durante este rato (R7-07). */
+        const val YIELD_WINDOW_MILLIS = 2 * 60_000L
+
+        private const val RELAY_REFRESH_MILLIS = 5_000L
+
+        /** Lo que espera «Detener» a que el sucesor se entere antes de apagar (R7-12). */
+        const val HANDOFF_WAIT_MILLIS = 4_000L
+        private const val HANDOFF_CHECK_MILLIS = 100L
+        private const val END_NOTICE_MILLIS = 300L
     }
 }

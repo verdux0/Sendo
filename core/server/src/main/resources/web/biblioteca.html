@@ -149,7 +149,8 @@
     <button class="btn ghost" id="abrirSubida" type="button" hidden>Subir archivos</button>
   </div>
   <section class="panel" id="subida" hidden>
-    <label for="nick">Tu nickname (se verá junto a lo que subas)</label>
+    <label for="nick" id="nickLabel">Tu nickname (se verá junto a lo que subas)</label>
+    <p class="meta" id="comoNick" hidden></p>
     <div class="bar">
       <input type="text" id="nick" maxlength="24" autocomplete="nickname" placeholder="Por ejemplo: neo">
       <label class="btn" for="ficheros">Elegir archivos</label>
@@ -431,7 +432,18 @@
     next();
   }
 
-  $('nick').value = storageGet('sendo:nick', '');
+  // Si ya hay nickname (el del chat, mismo pase), no se vuelve a pedir: se sube con él.
+  function applyNick() {
+    var known = storageGet('sendo:nick', '');
+    if (known) $('nick').value = known;
+    var hide = !!known;
+    $('nick').hidden = hide;
+    $('nickLabel').hidden = hide;
+    $('comoNick').hidden = !hide;
+    $('comoNick').textContent = hide ? T('Subes como') + ' ' + known : '';
+  }
+  applyNick();
+  window.addEventListener('storage', function (e) { if (e.key === 'sendo:nick') applyNick(); });
   $('buscar').addEventListener('input', function (e) { state.query = e.target.value; render(); });
   $('orden').addEventListener('change', function (e) { state.sort = e.target.value; render(); });
   $('abrirSubida').addEventListener('click', function () {
