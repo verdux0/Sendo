@@ -1,0 +1,27 @@
+package io.github.verdux0.sendo.core.network
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class DiscoveryRulesTest {
+    @Test
+    fun acceptsOnlyPrivateAddressesAndSendoPaths() {
+        assertEquals("http://192.168.1.5:8080/s/abcDEF_1", DiscoveryRules.link("192.168.1.5", 8080, "/s/abcDEF_1"))
+        assertEquals("http://10.2.0.1:41000/s/tok-en", DiscoveryRules.link("10.2.0.1", 41000, "/s/tok-en"))
+        assertNull(DiscoveryRules.link("8.8.8.8", 8080, "/s/abcdef"))
+        assertNull(DiscoveryRules.link("192.168.1.5", 8080, "/admin"))
+        assertNull(DiscoveryRules.link("192.168.1.5", 0, "/s/abcdef"))
+        assertNull(DiscoveryRules.link("example.com", 8080, "/s/abcdef"))
+        assertNull(DiscoveryRules.link("192.168.01.5", 8080, "/s/abcdef"))
+        assertNull(DiscoveryRules.link("192.168.1.5", 8080, null))
+    }
+
+    @Test
+    fun namesAreCleanAndShort() {
+        assertEquals("Casa de Leo", DiscoveryRules.name("  Casa de Leo\n"))
+        assertEquals("a b", DiscoveryRules.name("a‮b"))
+        assertEquals("Sendo", DiscoveryRules.name("  "))
+        assertEquals(32, DiscoveryRules.name("x".repeat(50)).length)
+    }
+}

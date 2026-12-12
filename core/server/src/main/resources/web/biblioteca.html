@@ -1,0 +1,453 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#070807">
+<title>Sendo</title>
+<style>
+  /* Estética 1.0 (D6-01): negro, blanco, grises y verde, con espirales y geometría finas. */
+  :root {
+    --bg: #070807; --card: #0f110f; --card2: #161a17; --text: #eef2ee; --muted: #8c958e;
+    --dim: #5b635d; --line: #262c27; --accent: #4fe08a; --accent-text: #04130a;
+    --green-dark: #1d3a28; --green-light: #9df0bd; --danger: #ff7a70;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Roboto Mono", monospace;
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--bg); }
+  body {
+    margin: 0; background: var(--bg); color: var(--text); position: relative; min-height: 100vh;
+  }
+  html[data-texto="2"] { font-size: 115%; }
+  html[data-texto="3"] { font-size: 130%; }
+  html[data-texto="4"] { font-size: 150%; }
+  body {
+    font: 1rem/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) 2rem env(safe-area-inset-left);
+    background-image: radial-gradient(circle, #1a1f1b 0.8px, transparent 1px);
+    background-size: 22px 22px;
+  }
+  .art { position: absolute; top: 0; right: 0; width: min(26rem, 90vw); height: auto; pointer-events: none; z-index: 0; }
+  .art2 { top: auto; right: auto; left: 0; bottom: 0; position: fixed; }
+  main { max-width: 64rem; margin: 0 auto; padding: 0.75rem 1rem 0; position: relative; z-index: 1; }
+  header { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; margin: 0.75rem 0 0.25rem; }
+  .logo { width: 1.7rem; height: 1.7rem; flex: none; }
+  .brand { font-family: var(--mono); font-size: 1.35rem; letter-spacing: 0.25em; margin: 0; font-weight: 400; }
+  .brand b { color: var(--accent); font-weight: 400; }
+  .sub { color: var(--muted); font-size: 0.85rem; letter-spacing: 0.03em; }
+  .hint { color: var(--muted); font-size: 0.85rem; margin: 0.25rem 0 0.5rem; }
+  .bar { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; margin: 0.75rem 0; }
+  input[type=search], select, input[type=text] {
+    font: inherit; color: var(--text); background: #0a0c0a; border: 1px solid #2f3631;
+    border-radius: 0.75rem; padding: 0.6rem 0.8rem; min-height: 3.25rem;
+  }
+  input::placeholder { color: var(--dim); }
+  input:focus, select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(79, 224, 138, 0.12); }
+  input[type=search] { flex: 1 1 14rem; }
+  .chips { display: flex; gap: 0.4rem; overflow-x: auto; padding-bottom: 0.25rem; scrollbar-width: none; }
+  .chip {
+    font: inherit; font-size: 0.95rem; border: 1px solid var(--line); border-radius: 999px; padding: 0.55rem 1.1rem; min-height: 2.75rem;
+    background: var(--card); color: var(--muted); white-space: nowrap; cursor: pointer;
+  }
+  .chip[aria-pressed=true] { background: var(--green-dark); border-color: #2d5c3f; color: var(--green-light); }
+  .chip small { opacity: 0.75; margin-left: 0.25rem; }
+  .btn {
+    font: inherit; font-weight: 600; border: 0; border-radius: 0.85rem; padding: 0.8rem 1.2rem;
+    min-height: 3.25rem; cursor: pointer; text-decoration: none; display: inline-flex;
+    align-items: center; justify-content: center; gap: 0.4rem;
+    background: var(--accent); color: var(--accent-text);
+  }
+  .btn.ghost { background: rgba(22, 26, 23, 0.6); color: var(--text); border: 1px solid var(--line); }
+  .btn[hidden] { display: none; }
+  .grid { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); }
+  .card {
+    background: rgba(15, 17, 15, 0.92); border: 1px solid var(--line); border-radius: 1rem; overflow: hidden;
+    display: flex; flex-direction: column;
+  }
+  .thumb {
+    aspect-ratio: 4 / 3; background: #0c0f0d; border-bottom: 1px solid var(--line); display: flex;
+    align-items: center; justify-content: center; position: relative;
+  }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .thumb svg { width: 2.6rem; height: 2.6rem; }
+  .badge {
+    position: absolute; top: 0.5rem; left: 0.5rem; background: var(--green-dark); color: var(--green-light);
+    font-size: 0.75rem; font-weight: 600; padding: 0.15rem 0.5rem; border-radius: 999px;
+  }
+  .info { padding: 0.6rem 0.75rem 0.75rem; display: flex; flex-direction: column; gap: 0.2rem; flex: 1; }
+  .name { font-weight: 600; word-break: break-word; font-size: 0.95rem; }
+  .meta { color: var(--muted); font-size: 0.8rem; }
+  .owner { color: var(--muted); font-size: 0.8rem; }
+  .owner b { color: var(--text); font-weight: 600; }
+  .card .btn { margin-top: auto; width: 100%; min-height: 2.9rem; padding: 0.55rem; font-size: 0.95rem; }
+  .card.done .btn { background: transparent; color: var(--green-light); border: 1px solid #2d5c3f; }
+  /* Vista en lista: una fila por archivo con miniatura pequeña. */
+  .grid.list { grid-template-columns: 1fr; gap: 0.6rem; }
+  .grid.list .card { flex-direction: row; align-items: stretch; }
+  .grid.list .thumb { aspect-ratio: auto; width: 5rem; min-height: 5rem; flex: none; border-bottom: 0; border-right: 1px solid var(--line); }
+  .grid.list .thumb svg { width: 1.8rem; height: 1.8rem; }
+  .grid.list .badge { font-size: 0.65rem; top: 0.3rem; left: 0.3rem; }
+  .grid.list .info { flex-direction: row; flex-wrap: wrap; align-items: center; column-gap: 0.75rem; }
+  .grid.list .info > :not(.btn) { flex: 1 1 60%; }
+  .grid.list .card .btn { width: auto; margin-top: 0; flex: none; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; flex: none; }
+  .seg button { font: inherit; font-size: 0.95rem; background: transparent; color: var(--muted); border: 0; padding: 0.55rem 1rem; min-height: 2.75rem; cursor: pointer; }
+  .seg button[aria-pressed=true] { background: var(--green-dark); color: var(--green-light); }
+  .empty { text-align: center; color: var(--muted); padding: 3rem 1rem; }
+  .panel {
+    background: rgba(15, 17, 15, 0.92); border: 1px solid var(--line); border-radius: 1rem; padding: 1rem;
+    margin: 0.75rem 0;
+  }
+  .panel[hidden] { display: none; }
+  .panel label { display: block; font-size: 0.9rem; color: var(--muted); margin-bottom: 0.3rem; }
+  .panel label.btn { display: inline-flex; font-size: 1rem; color: var(--accent-text); margin: 0; }
+  .uploads { list-style: none; padding: 0; margin: 0.75rem 0 0; display: grid; gap: 0.5rem; }
+  .uploads li { font-size: 0.9rem; }
+  progress { width: 100%; height: 0.5rem; accent-color: var(--accent); }
+  .err { color: var(--danger); }
+  .okmsg { color: var(--green-light); }
+  body.embed header, body.embed .hint, body.embed .art { display: none; }
+  body.embed { background-image: none; }
+</style>
+</head>
+<body>
+<svg class="art" viewBox="0 0 400 400" aria-hidden="true" focusable="false">
+  <g fill="none" stroke="#171b18" stroke-width="1"><circle cx="300" cy="100" r="34"/><circle cx="300" cy="100" r="68"/><circle cx="300" cy="100" r="102"/><circle cx="300" cy="100" r="136"/><circle cx="300" cy="100" r="170"/></g>
+  <path d="M420.0,100.0 L360.0,203.9 L240.0,203.9 L180.0,100.0 L240.0,-3.9 L360.0,-3.9Z" fill="none" stroke="#1f3a2a"/>
+  <path d="M300.0,-20.0 L403.9,160.0 L196.1,160.0Z" fill="none" stroke="#1a2e22"/>
+  <path d="M301.0,101.1 L300.9,101.2 L300.7,101.4 L300.6,101.5 L300.4,101.6 L300.1,101.7 L299.9,101.8 L299.6,101.8 L299.4,101.7 L299.1,101.7 L298.9,101.6 L298.6,101.4 L298.4,101.3 L298.2,101.1 L298.0,100.8 L297.8,100.5 L297.7,100.2 L297.6,99.9 L297.6,99.6 L297.6,99.2 L297.7,98.9 L297.8,98.5 L298.0,98.2 L298.2,97.9 L298.5,97.6 L298.8,97.3 L299.2,97.1 L299.6,97.0 L300.0,96.8 L300.4,96.8 L300.9,96.8 L301.4,96.9 L301.8,97.0 L302.3,97.2 L302.7,97.5 L303.1,97.9 L303.5,98.3 L303.8,98.8 L304.0,99.3 L304.2,99.8 L304.3,100.4 L304.3,101.1 L304.2,101.7 L304.1,102.3 L303.8,103.0 L303.4,103.6 L303.0,104.1 L302.5,104.6 L301.8,105.0 L301.2,105.4 L300.4,105.6 L299.6,105.8 L298.8,105.8 L297.9,105.8 L297.1,105.6 L296.2,105.2 L295.4,104.8 L294.6,104.2 L294.0,103.5 L293.4,102.7 L292.9,101.8 L292.5,100.8 L292.2,99.8 L292.1,98.6 L292.2,97.5 L292.4,96.3 L292.8,95.2 L293.4,94.1 L294.1,93.0 L295.0,92.1 L296.1,91.2 L297.3,90.5 L298.6,90.0 L300.0,89.6 L301.5,89.4 L303.0,89.4 L304.6,89.7 L306.1,90.2 L307.6,90.9 L309.0,91.8 L310.4,93.0 L311.5,94.3 L312.6,95.9 L313.4,97.6 L313.9,99.5 L314.2,101.5 L314.3,103.5 L314.0,105.6 L313.4,107.7 L312.6,109.8 L311.4,111.7 L309.9,113.5 L308.1,115.2 L306.1,116.6 L303.8,117.8 L301.4,118.6 L298.7,119.1 L296.0,119.2 L293.1,119.0 L290.3,118.3 L287.5,117.3 L284.9,115.8 L282.3,113.9 L280.1,111.6 L278.1,108.9 L276.4,105.9 L275.2,102.7 L274.4,99.2 L274.1,95.5 L274.3,91.7 L275.0,87.9 L276.3,84.1 L278.2,80.5 L280.6,77.0 L283.6,73.9 L287.0,71.1 L290.9,68.7 L295.3,66.9 L299.9,65.7 L304.8,65.1 L309.9,65.2 L315.0,66.0 L320.1,67.6 L325.1,69.9 L329.8,73.0 L334.2,76.8 L338.1,81.3 L341.4,86.4 L344.1,92.1 L345.9,98.3 L346.9,104.8 L347.1,111.6 L346.2,118.5 L344.3,125.4 L341.4,132.2 L337.5,138.7 L332.7,144.7 L326.8,150.1 L320.1,154.8 L312.6,158.6 L304.5,161.4 L295.8,163.0 L286.7,163.5 L277.4,162.7 L268.1,160.5 L258.9,157.0 L250.0,152.0 L241.7,145.8 L234.2,138.2 L227.6,129.5 L222.2,119.6 L218.1,108.8 L215.4,97.3 L214.4,85.2 L215.1,72.7 L217.6,60.1 L221.9,47.6 L228.0,35.6 L236.0,24.2 L245.8,13.8 L257.2,4.6 L270.1,-3.2 L284.3,-9.2 L299.7,-13.3 L315.9,-15.2 L332.6,-14.9 L349.6,-12.2 L366.4,-7.0 L382.8,0.7 L398.4,10.9 L412.8,23.4 L425.7,38.3" fill="none" stroke="rgba(238,242,238,.30)" stroke-width="1.1" stroke-linecap="round"/>
+  <path d="M299.0,98.9 L299.1,98.8 L299.3,98.6 L299.4,98.5 L299.6,98.4 L299.9,98.3 L300.1,98.2 L300.4,98.2 L300.6,98.3 L300.9,98.3 L301.1,98.4 L301.4,98.6 L301.6,98.7 L301.8,98.9 L302.0,99.2 L302.2,99.5 L302.3,99.8 L302.4,100.1 L302.4,100.4 L302.4,100.8 L302.3,101.1 L302.2,101.5 L302.0,101.8 L301.8,102.1 L301.5,102.4 L301.2,102.7 L300.8,102.9 L300.4,103.0 L300.0,103.2 L299.6,103.2 L299.1,103.2 L298.6,103.1 L298.2,103.0 L297.7,102.8 L297.3,102.5 L296.9,102.1 L296.5,101.7 L296.2,101.2 L296.0,100.7 L295.8,100.2 L295.7,99.6 L295.7,98.9 L295.8,98.3 L295.9,97.7 L296.2,97.0 L296.6,96.4 L297.0,95.9 L297.5,95.4 L298.2,95.0 L298.8,94.6 L299.6,94.4 L300.4,94.2 L301.2,94.2 L302.1,94.2 L302.9,94.4 L303.8,94.8 L304.6,95.2 L305.4,95.8 L306.0,96.5 L306.6,97.3 L307.1,98.2 L307.5,99.2 L307.8,100.2 L307.9,101.4 L307.8,102.5 L307.6,103.7 L307.2,104.8 L306.6,105.9 L305.9,107.0 L305.0,107.9 L303.9,108.8 L302.7,109.5 L301.4,110.0 L300.0,110.4 L298.5,110.6 L297.0,110.6 L295.4,110.3 L293.9,109.8 L292.4,109.1 L291.0,108.2 L289.6,107.0 L288.5,105.7 L287.4,104.1 L286.6,102.4 L286.1,100.5 L285.8,98.5 L285.7,96.5 L286.0,94.4 L286.6,92.3 L287.4,90.2 L288.6,88.3 L290.1,86.5 L291.9,84.8 L293.9,83.4 L296.2,82.2 L298.6,81.4 L301.3,80.9 L304.0,80.8 L306.9,81.0 L309.7,81.7 L312.5,82.7 L315.1,84.2 L317.7,86.1 L319.9,88.4 L321.9,91.1 L323.6,94.1 L324.8,97.3 L325.6,100.8 L325.9,104.5 L325.7,108.3 L325.0,112.1 L323.7,115.9 L321.8,119.5 L319.4,123.0 L316.4,126.1 L313.0,128.9 L309.1,131.3 L304.7,133.1 L300.1,134.3 L295.2,134.9 L290.1,134.8 L285.0,134.0 L279.9,132.4 L274.9,130.1 L270.2,127.0 L265.8,123.2 L261.9,118.7 L258.6,113.6 L255.9,107.9 L254.1,101.7 L253.1,95.2 L252.9,88.4 L253.8,81.5 L255.7,74.6 L258.6,67.8 L262.5,61.3 L267.3,55.3 L273.2,49.9 L279.9,45.2 L287.4,41.4 L295.5,38.6 L304.2,37.0 L313.3,36.5 L322.6,37.3 L331.9,39.5 L341.1,43.0 L350.0,48.0 L358.3,54.2 L365.8,61.8 L372.4,70.5 L377.8,80.4 L381.9,91.2 L384.6,102.7 L385.6,114.8 L384.9,127.3 L382.4,139.9 L378.1,152.4 L372.0,164.4 L364.0,175.8 L354.2,186.2 L342.8,195.4 L329.9,203.2 L315.7,209.2 L300.3,213.3 L284.1,215.2 L267.4,214.9 L250.4,212.2 L233.6,207.0 L217.2,199.3 L201.6,189.1 L187.2,176.6 L174.3,161.7" fill="none" stroke="rgba(238,242,238,.10)"/>
+</svg>
+<svg class="art art2" viewBox="0 0 400 400" aria-hidden="true" focusable="false">
+  <path d="M38.9,358.4 L39.1,358.2 L39.3,358.0 L39.6,357.9 L39.9,357.8 L40.2,357.7 L40.5,357.7 L40.9,357.8 L41.2,357.9 L41.5,358.0 L41.8,358.2 L42.1,358.4 L42.4,358.7 L42.6,359.0 L42.8,359.4 L42.9,359.7 L43.0,360.2 L43.0,360.6 L43.0,361.0 L42.9,361.5 L42.7,361.9 L42.5,362.3 L42.2,362.7 L41.8,363.1 L41.4,363.4 L41.0,363.6 L40.5,363.8 L39.9,363.9 L39.4,364.0 L38.8,364.0 L38.2,363.9 L37.6,363.7 L37.1,363.4 L36.5,363.0 L36.1,362.6 L35.6,362.0 L35.3,361.5 L35.0,360.8 L34.8,360.1 L34.7,359.4 L34.7,358.6 L34.8,357.8 L35.1,357.0 L35.4,356.3 L35.9,355.6 L36.4,354.9 L37.1,354.3 L37.9,353.8 L38.7,353.4 L39.6,353.2 L40.6,353.0 L41.6,353.0 L42.6,353.1 L43.7,353.4 L44.7,353.8 L45.6,354.4 L46.5,355.1 L47.3,355.9 L48.0,356.9 L48.6,358.0 L49.0,359.2 L49.3,360.5 L49.3,361.8 L49.2,363.2 L48.9,364.5 L48.4,365.9 L47.7,367.2 L46.8,368.4 L45.7,369.5 L44.4,370.4 L43.0,371.2 L41.5,371.8 L39.8,372.2 L38.1,372.4 L36.3,372.3 L34.5,371.9 L32.7,371.3 L30.9,370.5 L29.3,369.3 L27.8,368.0 L26.5,366.3 L25.4,364.5 L24.5,362.5 L23.9,360.3 L23.6,358.0 L23.6,355.6 L24.0,353.2 L24.7,350.9 L25.8,348.5 L27.2,346.3 L29.0,344.3 L31.0,342.5 L33.4,340.9 L36.0,339.7 L38.9,338.8 L41.9,338.3 L45.0,338.2 L48.2,338.6 L51.4,339.4 L54.5,340.7 L57.4,342.5 L60.2,344.7 L62.7,347.4 L64.8,350.4 L66.6,353.8 L67.9,357.5 L68.7,361.5 L68.9,365.6 L68.6,369.8 L67.6,374.0 L66.0,378.2 L63.8,382.2 L61.0,385.9 L57.7,389.3 L53.8,392.3 L49.4,394.8 L44.6,396.6 L39.4,397.8 L34.0,398.3 L28.4,398.1 L22.8,397.0 L17.3,395.1 L11.9,392.4 L6.8,388.9 L2.2,384.6 L-1.9,379.6 L-5.4,373.9 L-8.1,367.7 L-9.9,360.9 L-10.8,353.8 L-10.7,346.5 L-9.6,339.0 L-7.3,331.7 L-4.0,324.5 L0.4,317.6 L5.8,311.3 L12.2,305.7 L19.5,300.9 L27.7,297.0 L36.5,294.3 L45.8,292.8 L55.5,292.6 L65.3,293.7 L75.2,296.3 L84.8,300.3 L94.0,305.8 L102.6,312.7 L110.3,320.9 L117.0,330.3 L122.4,340.8 L126.4,352.3 L128.8,364.5 L129.6,377.3 L128.5,390.3 L125.5,403.4 L120.7,416.3 L113.9,428.7 L105.2,440.3 L94.8,450.8 L82.7,460.1 L69.0,467.7 L54.1,473.5 L38.1,477.3 L21.4,478.8 L4.1,478.0 L-13.3,474.7 L-30.5,468.9 L-47.1,460.5 L-62.8,449.6 L-77.2,436.3 L-89.9,420.8 L-100.6,403.2 L-108.9,383.8 L-114.6,362.9 L-117.4,340.9 L-117.1,318.2 L-113.6,295.1 L-106.7,272.2 L-96.4,249.9 L-82.8,228.7 L-66.0,209.1" fill="none" stroke="rgba(238,242,238,.07)"/>
+</svg>
+<main>
+  <header>
+    <svg class="logo" viewBox="0 0 30 30" aria-hidden="true" focusable="false"><path d="M27.1,22.0 L15.0,29.0 L2.9,22.0 L2.9,8.0 L15.0,1.0 L27.1,8.0Z" fill="none" stroke="#4fe08a" stroke-width="1.2"/><path d="M15.6,15.0 L15.6,15.1 L15.6,15.3 L15.6,15.4 L15.5,15.5 L15.4,15.7 L15.2,15.8 L15.1,15.8 L14.9,15.9 L14.7,15.9 L14.5,15.8 L14.3,15.7 L14.2,15.6 L14.0,15.4 L13.9,15.2 L13.8,15.0 L13.8,14.7 L13.8,14.5 L13.9,14.2 L14.0,13.9 L14.2,13.7 L14.5,13.5 L14.8,13.4 L15.2,13.3 L15.6,13.3 L15.9,13.4 L16.3,13.5 L16.7,13.8 L17.0,14.1 L17.2,14.5 L17.4,15.0 L17.4,15.5 L17.4,16.1 L17.2,16.6 L16.9,17.1 L16.5,17.6 L16.0,18.0 L15.3,18.3 L14.6,18.4 L13.9,18.4 L13.1,18.3 L12.3,17.9 L11.6,17.4 L11.0,16.8 L10.5,15.9 L10.2,15.0 L10.1,14.0 L10.2,12.9 L10.6,11.8 L11.2,10.7 L12.0,9.8 L13.1,9.0 L14.3,8.4 L15.7,8.1 L17.2,8.1 L18.8,8.4 L20.3,9.1 L21.7,10.1 L22.9,11.5 L23.9,13.1 L24.5,15.0 L24.8,17.1 L24.5,19.2 L23.8,21.4 L22.7,23.5 L21.0,25.4 L18.9,26.9 L16.4,28.1 L13.6,28.7 L10.5,28.7 L7.5,28.1 L4.4,26.7 L1.6,24.7 L-0.8,22.1 L-2.8,18.8 L-4.0,15.0 L-4.5,10.9 L-4.0,6.5 L-2.7,2.2" fill="none" stroke="#eef2ee" stroke-width="1.4" stroke-linecap="round"/></svg>
+    <h1 class="brand">sen<b>do</b></h1>
+    <span class="sub">archivos compartidos</span>
+  </header>
+  <p class="hint">«Sin internet» es normal: todo va por esta red.</p>
+  <div class="bar">
+    <input type="search" id="buscar" placeholder="Buscar por nombre" aria-label="Buscar por nombre">
+    <select id="orden" aria-label="Ordenar">
+      <option value="recientes">Más recientes</option>
+      <option value="nombre-asc">Nombre (A–Z)</option>
+      <option value="nombre-desc">Nombre (Z–A)</option>
+      <option value="tam-desc">Tamaño (mayor)</option>
+      <option value="tam-asc">Tamaño (menor)</option>
+    </select>
+    <div class="seg" role="group" aria-label="Vista">
+      <button type="button" id="vistaCuadros" aria-pressed="true">Cuadros</button>
+      <button type="button" id="vistaLista" aria-pressed="false">Lista</button>
+    </div>
+  </div>
+  <div class="chips" id="filtros" role="toolbar" aria-label="Filtrar por tipo"></div>
+  <div class="bar">
+    <a class="btn" id="todo" href="/zip/{{TOKEN}}" hidden>Descargar todo</a>
+    <button class="btn ghost" id="abrirSubida" type="button" hidden>Subir archivos</button>
+  </div>
+  <section class="panel" id="subida" hidden>
+    <label for="nick">Tu nickname (se verá junto a lo que subas)</label>
+    <div class="bar">
+      <input type="text" id="nick" maxlength="24" autocomplete="nickname" placeholder="Por ejemplo: neo">
+      <label class="btn" for="ficheros">Elegir archivos</label>
+      <input type="file" id="ficheros" multiple hidden>
+    </div>
+    <p class="meta" id="limite"></p>
+    <ul class="uploads" id="colaSubidas"></ul>
+  </section>
+  <div class="grid" id="lista"></div>
+  <p class="empty" id="vacio" hidden></p>
+</main>
+<!--{{I18N}}-->
+<script>
+  // Tamaño de letra de Ajustes (lo guarda la página del chat en el mismo navegador).
+  window.sendoText = function (t) {
+    if (/^[1-4]$/.test(t || '')) document.documentElement.setAttribute('data-texto', t);
+  };
+  try { window.sendoText(localStorage.getItem('sendo:texto')); } catch (e) {}
+(function () {
+  'use strict';
+  var I18N = window.sendoI18n || { t: function (s) { return s; }, dom: function () {} };
+  var T = I18N.t;
+  I18N.dom(document.body);
+  var TOKEN = '{{TOKEN}}';
+  // Cada sala tiene su biblioteca (C5-01): `?sala=` la elige; `embed=1` la muestra dentro del chat.
+  var PARAMS = new URLSearchParams(location.search);
+  var SALA = PARAMS.get('sala') || '';
+  var Q = SALA ? '?sala=' + encodeURIComponent(SALA) : '';
+  var AMP = SALA ? '&sala=' + encodeURIComponent(SALA) : '';
+  var EMBED = PARAMS.get('embed') === '1';
+  if (EMBED) {
+    document.body.classList.add('embed');
+    // Dentro del chat (1.5): deslizar el dedo vuelve al chat. Las filas que se desplazan solas no cuentan.
+    var x0 = null, y0 = 0, t0 = 0;
+    document.addEventListener('touchstart', function (e) {
+      var t = e.target;
+      if (e.touches.length !== 1 || (t.closest && t.closest('.chips, input, select'))) { x0 = null; return; }
+      x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; t0 = Date.now();
+    }, { passive: true });
+    document.addEventListener('touchend', function (e) {
+      if (x0 === null) return;
+      var dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
+      x0 = null;
+      if (Math.abs(dx) > 60 && Math.abs(dx) > 1.5 * Math.abs(dy) && Date.now() - t0 < 800) {
+        try { window.parent.sendoSwipe(dx < 0 ? 'left' : 'right'); } catch (err) {}
+      }
+    }, { passive: true });
+  }
+  document.getElementById('todo').href = '/zip/' + TOKEN + Q;
+  var KINDS = [
+    ['todo', 'Todo'], ['foto', 'Fotos'], ['video', 'Vídeos'], ['audio', 'Audio'],
+    ['documento', 'Documentos'], ['otro', 'Otros']
+  ];
+  // Iconos de línea (constantes, no datos del usuario): blanco con un punto verde.
+  var ICONS = {
+    foto: 'M6 10h28v22H6z M6 28l9-9 7 7 4-4 8 8 M27 16a2 2 0 1 0 0.1 0',
+    video: 'M6 12h24v18H6z M30 17l6-4v14l-6-4',
+    audio: 'M16 10v16 M16 26a4 4 0 1 1-4-4 M16 10l14-4v16 M30 22a4 4 0 1 1-4-4',
+    documento: 'M10 6h14l6 6v22H10z M24 6v6h6 M14 18h12 M14 23h12 M14 28h8',
+    otro: 'M6 14l14-7 14 7v14l-14 7-14-7z M6 14l14 7 14-7 M20 21v14'
+  };
+  var SVG = 'http://www.w3.org/2000/svg';
+  function icon(kind) {
+    var svg = document.createElementNS(SVG, 'svg');
+    svg.setAttribute('viewBox', '0 0 40 40');
+    svg.setAttribute('aria-hidden', 'true');
+    var p = document.createElementNS(SVG, 'path');
+    p.setAttribute('d', ICONS[kind] || ICONS.otro);
+    p.setAttribute('fill', 'none');
+    p.setAttribute('stroke', '#eef2ee');
+    p.setAttribute('stroke-width', '1.3');
+    p.setAttribute('stroke-linejoin', 'round');
+    svg.appendChild(p);
+    var dot = document.createElementNS(SVG, 'circle');
+    dot.setAttribute('cx', '35'); dot.setAttribute('cy', '6'); dot.setAttribute('r', '2.5');
+    dot.setAttribute('fill', '#4fe08a');
+    svg.appendChild(dot);
+    return svg;
+  }
+  var state = { files: [], uploadsAllowed: false, maxUploadBytes: 0, kind: 'todo', query: '', sort: 'recientes' };
+  var lastJson = '';
+  var expired = false;
+  var $ = function (id) { return document.getElementById(id); };
+
+  function storageGet(key, fallback) {
+    try { var v = localStorage.getItem(key); return v === null ? fallback : v; } catch (e) { return fallback; }
+  }
+  function storageSet(key, value) { try { localStorage.setItem(key, value); } catch (e) { /* modo privado */ } }
+
+  var DL_KEY = 'sendo:descargados:' + TOKEN + ':' + SALA;
+  var VIEW_KEY = 'sendo:vista:archivos';
+  function applyView() {
+    var list = storageGet(VIEW_KEY, 'cuadros') === 'lista';
+    document.getElementById('lista').className = 'grid' + (list ? ' list' : '');
+    document.getElementById('vistaLista').setAttribute('aria-pressed', String(list));
+    document.getElementById('vistaCuadros').setAttribute('aria-pressed', String(!list));
+  }
+  document.getElementById('vistaLista').addEventListener('click', function () { storageSet(VIEW_KEY, 'lista'); applyView(); });
+  document.getElementById('vistaCuadros').addEventListener('click', function () { storageSet(VIEW_KEY, 'cuadros'); applyView(); });
+  applyView();
+  var downloaded = {};
+  try { JSON.parse(storageGet(DL_KEY, '[]')).forEach(function (id) { downloaded[id] = true; }); } catch (e) {}
+  function markDownloaded(ids) {
+    ids.forEach(function (id) { downloaded[id] = true; });
+    storageSet(DL_KEY, JSON.stringify(Object.keys(downloaded)));
+    render();
+  }
+
+  function humanSize(bytes) {
+    if (bytes === null || bytes === undefined) return T('tamaño desconocido');
+    if (bytes < 1024) return bytes + ' B';
+    var units = ['KB', 'MB', 'GB', 'TB'];
+    var v = bytes / 1024, u = 0;
+    while (v >= 1024 && u < units.length - 1) { v /= 1024; u++; }
+    return (I18N.en ? v.toFixed(1) : v.toFixed(1).replace('.', ',')) + ' ' + units[u];
+  }
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+
+  function visibleFiles() {
+    var q = state.query.trim().toLowerCase();
+    var list = state.files.filter(function (f) {
+      return (state.kind === 'todo' || f.kind === state.kind) && (!q || f.name.toLowerCase().indexOf(q) >= 0);
+    });
+    var byName = function (a, b) { return a.name.localeCompare(b.name, I18N.en ? 'en' : 'es', { numeric: true, sensitivity: 'base' }); };
+    var size = function (f) { return f.size === null ? -1 : f.size; };
+    var sorters = {
+      'recientes': function (a, b) { return b.added - a.added; },
+      'nombre-asc': byName,
+      'nombre-desc': function (a, b) { return byName(b, a); },
+      'tam-desc': function (a, b) { return size(b) - size(a); },
+      'tam-asc': function (a, b) { return size(a) - size(b); }
+    };
+    return list.sort(sorters[state.sort] || sorters.recientes);
+  }
+
+  function renderFilters() {
+    var box = $('filtros');
+    box.textContent = '';
+    KINDS.forEach(function (k) {
+      var count = k[0] === 'todo' ? state.files.length : state.files.filter(function (f) { return f.kind === k[0]; }).length;
+      if (k[0] !== 'todo' && count === 0) return;
+      var b = el('button', 'chip', T(k[1]));
+      b.type = 'button';
+      b.setAttribute('aria-pressed', String(state.kind === k[0]));
+      b.appendChild(el('small', '', String(count)));
+      b.addEventListener('click', function () { state.kind = k[0]; render(); });
+      box.appendChild(b);
+    });
+  }
+
+  function card(f) {
+    var c = el('article', 'card' + (downloaded[f.id] ? ' done' : ''));
+    var thumb = el('div', 'thumb');
+    if (f.kind === 'foto') {
+      var img = document.createElement('img');
+      img.loading = 'lazy';
+      img.alt = '';
+      img.src = '/d/' + TOKEN + '/' + encodeURIComponent(f.id) + '?inline=1' + AMP;
+      img.onerror = function () { thumb.textContent = ''; thumb.appendChild(icon('foto')); };
+      thumb.appendChild(img);
+    } else {
+      thumb.appendChild(icon(f.kind));
+    }
+    if (downloaded[f.id]) thumb.appendChild(el('span', 'badge', T('✓ Descargado')));
+    c.appendChild(thumb);
+    var info = el('div', 'info');
+    info.appendChild(el('div', 'name', f.name));
+    info.appendChild(el('div', 'meta', humanSize(f.size)));
+    var owner = el('div', 'owner', T('Subido por '));
+    owner.appendChild(el('b', '', f.owner === 'host' ? T('Dueño') : f.ownerName));
+    info.appendChild(owner);
+    var a = el('a', 'btn', T(downloaded[f.id] ? 'Descargar otra vez' : 'Descargar'));
+    a.href = '/d/' + TOKEN + '/' + encodeURIComponent(f.id) + Q;
+    a.setAttribute('download', f.name);
+    a.addEventListener('click', function () { setTimeout(function () { markDownloaded([f.id]); }, 300); });
+    info.appendChild(a);
+    c.appendChild(info);
+    return c;
+  }
+
+  function render() {
+    if (expired) return;
+    renderFilters();
+    var files = visibleFiles();
+    var list = $('lista');
+    list.textContent = '';
+    files.forEach(function (f) { list.appendChild(card(f)); });
+    var total = state.files.reduce(function (s, f) { return s + (f.size || 0); }, 0);
+    var vacio = $('vacio');
+    if (state.files.length === 0) {
+      vacio.hidden = false;
+      vacio.textContent = state.uploadsAllowed
+        ? T('Todavía no hay archivos. Espera a que se añadan o sube los tuyos.')
+        : T('Todavía no hay archivos. Aparecerán aquí en cuanto se añadan.');
+    } else if (files.length === 0) {
+      vacio.hidden = false;
+      vacio.textContent = T('Ningún archivo coincide con la búsqueda.');
+    } else {
+      vacio.hidden = true;
+    }
+    var todo = $('todo');
+    todo.hidden = state.files.length < 2;
+    todo.textContent = T('Descargar todo (' + humanSize(total) + ')');
+    $('abrirSubida').hidden = !state.uploadsAllowed;
+    if (!state.uploadsAllowed) $('subida').hidden = true;
+    $('limite').textContent = state.maxUploadBytes ? T('Máximo ' + humanSize(state.maxUploadBytes) + ' por archivo.') : '';
+  }
+
+  function showExpired() {
+    expired = true;
+    document.querySelector('main').textContent = '';
+    var p = el('p', 'empty', T('Este enlace ha caducado o se ha cerrado. Pide a quien comparte que genere uno nuevo.'));
+    document.querySelector('main').appendChild(p);
+  }
+
+  function refresh() {
+    fetch('/api/files/' + TOKEN + Q, { cache: 'no-store' })
+      .then(function (r) {
+        if (r.status === 410 || r.status === 404) { showExpired(); return null; }
+        return r.ok ? r.text() : null;
+      })
+      .then(function (text) {
+        if (!text || text === lastJson) return;
+        lastJson = text;
+        var data = JSON.parse(text);
+        state.files = data.files;
+        state.uploadsAllowed = data.uploadsAllowed;
+        state.maxUploadBytes = data.maxUploadBytes;
+        render();
+        if (EMBED) { try { window.parent.sendoFiles(SALA, state.files.length); } catch (e) {} }
+      })
+      .catch(function () { /* sin red un momento: se reintenta */ })
+      .then(function () { if (!expired) setTimeout(refresh, 3000); });
+  }
+
+  // Subidas de visitantes (B4-05): una a una, con barra de progreso.
+  function upload(files) {
+    var nick = $('nick').value.trim();
+    if (!nick) { $('nick').focus(); $('nick').placeholder = T('Escribe primero tu nickname'); return; }
+    storageSet('sendo:nick', nick);
+    var queue = Array.prototype.slice.call(files);
+    var ul = $('colaSubidas');
+    function next() {
+      var f = queue.shift();
+      if (!f) { refresh(); return; }
+      var li = el('li');
+      li.appendChild(el('div', '', f.name + ' · ' + humanSize(f.size)));
+      var bar = document.createElement('progress');
+      bar.max = 100; bar.value = 0;
+      li.appendChild(bar);
+      var msg = el('div', 'meta', T('Subiendo…'));
+      li.appendChild(msg);
+      ul.insertBefore(li, ul.firstChild);
+      if (state.maxUploadBytes && f.size > state.maxUploadBytes) {
+        msg.className = 'err'; msg.textContent = T('Demasiado grande.'); bar.remove(); next(); return;
+      }
+      var xhr = new XMLHttpRequest();
+      xhr.open('POST', '/u/' + TOKEN + '?name=' + encodeURIComponent(f.name) + '&nick=' + encodeURIComponent(nick) + AMP);
+      xhr.setRequestHeader('Content-Type', f.type || 'application/octet-stream');
+      xhr.upload.onprogress = function (e) { if (e.lengthComputable) bar.value = Math.floor(100 * e.loaded / e.total); };
+      xhr.onload = function () {
+        if (xhr.status === 201) {
+          bar.value = 100; msg.className = 'okmsg'; msg.textContent = T('Subido.');
+          try { markDownloaded([JSON.parse(xhr.responseText).id]); } catch (e) {}
+        } else {
+          msg.className = 'err'; msg.textContent = T(xhr.responseText) || ('Error ' + xhr.status);
+        }
+        next();
+      };
+      xhr.onerror = function () { msg.className = 'err'; msg.textContent = T('Se cortó la conexión.'); next(); };
+      xhr.send(f);
+    }
+    next();
+  }
+
+  $('nick').value = storageGet('sendo:nick', '');
+  $('buscar').addEventListener('input', function (e) { state.query = e.target.value; render(); });
+  $('orden').addEventListener('change', function (e) { state.sort = e.target.value; render(); });
+  $('abrirSubida').addEventListener('click', function () {
+    $('subida').hidden = !$('subida').hidden;
+    if (!$('subida').hidden && !$('nick').value) $('nick').focus();
+  });
+  // Sin nickname no se abre el selector: se pide primero.
+  document.querySelector('label[for=ficheros]').addEventListener('click', function (e) {
+    if (!$('nick').value.trim()) { e.preventDefault(); $('nick').focus(); $('nick').placeholder = T('Escribe primero tu nickname'); }
+  });
+  $('ficheros').addEventListener('change', function (e) { upload(e.target.files); e.target.value = ''; });
+  $('todo').addEventListener('click', function () {
+    setTimeout(function () { markDownloaded(state.files.map(function (f) { return f.id; })); }, 300);
+  });
+  refresh();
+})();
+</script>
+</body>
+</html>

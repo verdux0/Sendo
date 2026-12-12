@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#070807">
+<title>Ayuda · Sendo</title>
+<style>
+  :root { --bg: #070807; --card: #0f110f; --text: #eef2ee; --muted: #8c958e; --line: #262c27; --accent: #4fe08a;
+    --accent-text: #04130a; --green-dark: #1d3a28; --green-light: #9df0bd; --warn: #e0b44f; --danger: #ff7a70;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 40rem; margin: 0 auto; padding: max(1rem, env(safe-area-inset-top)) 1.1rem 3rem; }
+  a.back { color: var(--accent); text-decoration: none; font-family: var(--mono); display: inline-block; margin: 0.5rem 0 1rem; }
+  h1 { font-size: 1.9rem; line-height: 1.15; margin: 0 0 0.5rem; }
+  h2 { font-size: 1.25rem; color: var(--accent); margin: 1.75rem 0 0.5rem; }
+  p, li { font-size: 1.05rem; }
+  .lead { color: var(--muted); }
+  .big { font-size: 2.6rem; font-weight: 700; font-family: var(--mono); color: var(--green-light); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 1rem; padding: 1rem 1.1rem; margin: 1rem 0; }
+  .ok { border-color: var(--accent); background: rgba(29, 58, 40, 0.5); }
+  .bad { border-color: var(--warn); }
+  .btn { font: inherit; font-weight: 700; border: 0; border-radius: 0.9rem; padding: 0.8rem 1.2rem; background: var(--accent); color: var(--accent-text); cursor: pointer; width: 100%; font-size: 1.1rem; }
+  .mono { font-family: var(--mono); word-break: break-all; }
+  code { font-family: var(--mono); background: var(--card); border: 1px solid var(--line); border-radius: 0.4rem; padding: 0 0.35rem; }
+  .qr { background: #fff; border-radius: 0.8rem; padding: 0.6rem; width: min(18rem, 80vw); margin: 0.5rem 0; }
+  .qr svg { display: block; width: 100%; height: auto; }
+  .step { margin-bottom: 1.5rem; }
+</style>
+</head>
+<body>
+<main>
+<a class="back" href="/s/{{TOKEN}}">‹ Volver al chat</a>
+<div class="l-es">
+<h1>¿Cómo funcionan las salas?</h1>
+<p class="lead">Sendo funciona como un chat IRC de los de antes, pero en la red local y sin internet.</p>
+<h2>Salas</h2>
+<p>Cada sala es un <strong>chat</strong> y una <strong>biblioteca de archivos</strong> a la vez. Las salas se escriben con almohadilla: <code>#fiesta</code>, <code>#fotos</code>.</p>
+<p>Cualquiera puede crear una sala (si el servidor lo permite) y será su <strong>dueño</strong>: pone el tema y el aforo, decide si se pueden subir archivos, nombra moderadores, expulsa, bloquea y la cierra. Nadie más puede tocar tu sala.</p>
+<h2>Tu nickname</h2>
+<p>Un nickname y un color, para el chat y los archivos. Sin correo ni contraseña. Cámbialos en Ajustes (⚙).</p>
+<h2>Historial</h2>
+<p>Al entrar ves los últimos 100 mensajes de la sala. Solo están en la memoria del servidor: se borran al cerrar la sala o al detener Sendo, nunca se guardan en disco.</p>
+<h2>Salas privadas</h2>
+<p>El dueño escribe <code>/privada si</code> y la sala desaparece de la lista para los demás. Con <code>/invitar</code> sale un QR: quien lo escanee, ya dentro de la red, entra. <code>/invitar nueva</code> anula el anterior. En las salas públicas, <code>/invitar</code> da un QR que lleva directo a la sala.</p>
+<h2>Varios servidores</h2>
+<p>Si hay más móviles con Sendo en la misma red, salen en «Otros servidores». Entras con tu mismo nickname y color. La #ayuda es una sola por red: la del servidor que arrancó antes.</p>
+<h2>Puente entre redes</h2>
+<p>Dos anfitriones cercanos pueden unir sus chats por Bluetooth: uno pulsa «Enseñar QR» en la app y el otro lo lee. Las salas con el mismo nombre y el puente puesto se comparten; los mensajes del otro lado llevan <code>nick@servidor</code>. La sala principal lo tiene puesto; en las tuyas, <code>/puente si</code>. Las salas privadas nunca cruzan. Los archivos no viajan por el puente, solo el texto.</p>
+<h2>Comandos</h2>
+<ul>
+  <li><code>/join #sala</code> entrar · <code>/part</code> salir · <code>/salas</code> ver las salas</li>
+  <li><code>/crear #nombre 30</code> crear una sala para 30 personas</li>
+  <li><code>/me baila</code> contar lo que haces · <code>/msg neo hola</code> mensaje privado</li>
+  <li><code>/nick nuevo</code> cambiar tu nickname · <code>/who</code> quién está</li>
+  <li>Si la sala es tuya: <code>/topic</code>, <code>/limit</code>, <code>/puente si</code>, <code>/subidas si</code>, <code>/mod</code>, <code>/kick</code>, <code>/ban</code>, <code>/unban</code>, <code>/cerrar</code></li>
+</ul>
+</div>
+<div class="l-en" hidden>
+<h1>How do rooms work?</h1>
+<p class="lead">Sendo works like an old-school IRC chat, but on the local network and with no internet.</p>
+<h2>Rooms</h2>
+<p>Each room is a <strong>chat</strong> and a <strong>file library</strong> at once. Rooms are written with a hash: <code>#party</code>, <code>#photos</code>.</p>
+<p>Anyone can create a room (if the server allows it) and becomes its <strong>owner</strong>: sets the topic and capacity, decides whether files can be uploaded, names moderators, kicks, bans and closes it. Nobody else can touch your room.</p>
+<h2>Your nickname</h2>
+<p>A nickname and a color, for the chat and the files. No email, no password. Change them in Settings (⚙).</p>
+<h2>History</h2>
+<p>When you join you see the room's last 100 messages. They only live in the server's memory: they are erased when the room closes or Sendo stops, and never saved to disk.</p>
+<h2>Private rooms</h2>
+<p>The owner types <code>/private yes</code> and the room disappears from the list for everyone else. <code>/invite</code> shows a QR: whoever scans it, already on the network, gets in. <code>/invite new</code> cancels the previous one. In public rooms, <code>/invite</code> gives a QR that goes straight to the room.</p>
+<h2>Several servers</h2>
+<p>If more phones run Sendo on the same network, they show up under «Other servers». You get in with the same nickname and color. There is one #ayuda (help) per network: the one of the server that started first.</p>
+<h2>Bridge between networks</h2>
+<p>Two nearby hosts can join their chats over Bluetooth: one taps «Show QR» in the app and the other reads it. Rooms with the same name and the bridge on are shared; messages from the other side carry <code>nick@server</code>. The main room has it on; in yours, <code>/bridge yes</code>. Private rooms never cross. Files do not travel over the bridge, only text.</p>
+<h2>Commands</h2>
+<ul>
+  <li><code>/join #room</code> join · <code>/part</code> leave · <code>/rooms</code> list rooms</li>
+  <li><code>/create #name 30</code> create a room for 30 people</li>
+  <li><code>/me dances</code> say what you do · <code>/msg neo hi</code> private message</li>
+  <li><code>/nick newname</code> change your nickname · <code>/who</code> who is here</li>
+  <li>If the room is yours: <code>/topic</code>, <code>/limit</code>, <code>/bridge yes</code>, <code>/uploads yes</code>, <code>/mod</code>, <code>/kick</code>, <code>/ban</code>, <code>/unban</code>, <code>/close</code></li>
+</ul>
+</div>
+</main>
+<!--{{I18N}}-->
+<script>window.sendoI18n && window.sendoI18n.dom(document.body);</script>
+</body>
+</html>

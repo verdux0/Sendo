@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  El chat y la biblioteca se sirven por http en la red local (sin internet no hay certificados).
+  La app no habla con internet: el visor del chat solo abre enlaces de redes privadas (JoinTarget).
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

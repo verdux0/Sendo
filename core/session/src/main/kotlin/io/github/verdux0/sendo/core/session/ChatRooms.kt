@@ -1,0 +1,96 @@
+package io.github.verdux0.sendo.core.session
+
+import io.github.verdux0.sendo.core.chat.ChatHub
+import io.github.verdux0.sendo.core.chat.ChatLimits
+import io.github.verdux0.sendo.core.chat.ChatListener
+import io.github.verdux0.sendo.core.server.ChatConnection
+import io.github.verdux0.sendo.core.server.ChatGateway
+import io.github.verdux0.sendo.core.server.SharedLibrary
+import io.github.verdux0.sendo.core.server.UploadPolicy
+import java.io.File
+import java.util.concurrent.ConcurrentHashMap
+
+/** Lo que la app decide del chat al arrancar (C5-01, C5-15). */
+data class ChatOptions(
+    /** Nickname del dueño del servidor en su propio chat. */
+    val hostNick: String,
+    val serverName: String = ChatHub.DEFAULT_SERVER_NAME,
+    /** Si los visitantes pueden crear salas. */
+    val allowRooms: Boolean = true,
+)
+
+/** Wi-Fi conocida para el QR de la red cuando el servidor va por un router (modo C, C5-12). */
+data class KnownWifi(val ssid: String, val passphrase: String?)
+
+/**
+ * El chat de una sesión y la biblioteca de cada sala (C5-01): crear una sala crea su biblioteca;
+ * cerrarla la vacía y borra sus subidas. La sala principal usa la biblioteca de la sesión.
+ */
+internal class ChatRooms(
+    options: ChatOptions,
+    private val mainLibrary: SharedLibrary,
+    private val uploadDir: File?,
+    private val onActivity: () -> Unit,
+    limits: ChatLimits = ChatLimits(),
+) : ChatGateway {
+    private val libraries = ConcurrentHashMap<String, SharedLibrary>()
+
+    val hub = ChatHub(
+        serverName = options.serverName,
+        limits = limits,
+        listener = object : ChatListener {
+            override fun roomCreated(roomId: String) {
+                libraries[roomId] = if (roomId == MAIN_ROOM) {
+                    mainLibrary
+                } else {
+                    SharedLibrary(uploadDir?.let { UploadPolicy(File(File(it, ROOMS_DIR), roomId)) })
+                }
+            }
+
+            override fun roomClosed(roomId: String) {
+                libraries.remove(roomId)?.takeIf { it !== mainLibrary }?.clear()
+            }
+
+            override fun uploadsChanged(roomId: String, allowed: Boolean) {
+                libraries[roomId]?.setUploadsAllowed(allowed)
+            }
+
+            override fun activity() = onActivity()
+        },
+    )
+
+    /** Pase del dueño del servidor: la app lo pone en el fragmento del enlace (`#pase=…`). */
+    val hostKey: String = hub.hostKey(options.hostNick)
+
+    init {
+        hub.setAllowRooms(options.allowRooms)
+        hub.createHostRoom(MAIN_ROOM)
+    }
+
+    fun library(roomId: String): SharedLibrary? = libraries[roomId]
+
+    /** El interruptor de subidas de la app manda en la sala principal. */
+    fun mainUploads(allowed: Boolean) = hub.setHostRoomUploads(MAIN_ROOM, allowed)
+
+    override fun open(send: (String) -> Boolean, close: () -> Unit): ChatConnection {
+        val link = hub.open(send, close)
+        return object : ChatConnection {
+            override fun receive(text: String) = link.receive(text)
+
+            override fun closed() = link.closed()
+        }
+    }
+
+    fun shutdown() {
+        hub.shutdown()
+        libraries.values.filter { it !== mainLibrary }.forEach { it.clear() }
+        libraries.clear()
+        uploadDir?.let { File(it, ROOMS_DIR).deleteRecursively() }
+    }
+
+    companion object {
+        /** La sala que crea el dueño al arrancar; su biblioteca es la de la sesión. */
+        const val MAIN_ROOM = "general"
+        private const val ROOMS_DIR = "salas"
+    }
+}

@@ -1,0 +1,950 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#070807">
+<title>Sendo</title>
+<style>
+  /* Estética 1.0 (D6-01) y chat de terminal (C5-04). Todo lo que viene de otros se pinta con textContent. */
+  :root {
+    --bg: #070807; --card: #0f110f; --card2: #161a17; --text: #eef2ee; --muted: #8c958e;
+    --dim: #5b635d; --line: #262c27; --accent: #4fe08a; --accent-text: #04130a;
+    --green-dark: #1d3a28; --green-light: #9df0bd; --danger: #ff7a70; --warn: #e0b44f;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Roboto Mono", monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  /* Tamaño de letra elegido en Ajustes: todo va en rem y crece junto. */
+  html { font-size: 100%; }
+  html[data-texto="2"] { font-size: 115%; }
+  html[data-texto="3"] { font-size: 130%; }
+  html[data-texto="4"] { font-size: 150%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 1rem/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background-image: radial-gradient(circle, #1a1f1b 0.8px, transparent 1px); background-size: 22px 22px;
+  }
+  [hidden] { display: none !important; }
+  /* Dentro de la app (C5-23) el nickname y los ajustes van en la barra nativa: aquí sobran. */
+  html.in-app #yo, html.in-app #ajustes, html.in-app #ajustesSala { display: none !important; }
+  .screen { max-width: 48rem; margin: 0 auto; padding: max(0.75rem, env(safe-area-inset-top)) 1rem 1rem; }
+  header.top { display: flex; align-items: center; gap: 0.6rem; margin: 0.5rem 0 0.75rem; }
+  .logo { width: 1.7rem; height: 1.7rem; flex: none; }
+  .brand { font-family: var(--mono); font-size: 1.3rem; letter-spacing: 0.25em; margin: 0; font-weight: 400; }
+  .brand b { color: var(--accent); font-weight: 400; }
+  .sub { color: var(--muted); font-size: 0.85rem; }
+  .spacer { flex: 1; }
+  h2 { font-size: 1.05rem; margin: 1.75rem 0 0.75rem; color: var(--muted); font-weight: 500; letter-spacing: 0.03em; }
+  .panel {
+    background: rgba(15, 17, 15, 0.94); border: 1px solid var(--line); border-radius: 1rem; padding: 1rem; margin: 0.75rem 0;
+  }
+  label.f { display: block; font-size: 0.9rem; color: var(--muted); margin: 0.5rem 0 0.3rem; }
+  input[type=text], input[type=number] {
+    font: inherit; color: var(--text); background: #0a0c0a; border: 1px solid #2f3631; border-radius: 0.75rem;
+    padding: 0.6rem 0.8rem; min-height: 3.25rem; width: 100%;
+  }
+  input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(79, 224, 138, 0.12); }
+  .btn {
+    font: inherit; font-weight: 600; border: 0; border-radius: 0.85rem; padding: 0.8rem 1.2rem; min-height: 3.25rem;
+    cursor: pointer; background: var(--accent); color: var(--accent-text); text-decoration: none;
+    display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem;
+  }
+  .btn.ghost { background: rgba(22, 26, 23, 0.7); color: var(--text); border: 1px solid var(--line); }
+  .btn.small { min-height: 2.75rem; padding: 0.5rem 0.95rem; font-size: 0.95rem; }
+  .gear { width: 2.75rem; padding: 0; font-size: 1.7rem; line-height: 1; flex: none; }
+  .sizes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem; }
+  .sizes button { font: inherit; min-height: 3.25rem; border-radius: 0.85rem; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; }
+  .sizes button[aria-pressed=true] { background: var(--green-dark); border-color: var(--accent); color: var(--green-light); }
+  .btn.wide { width: 100%; }
+  .row { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
+  .hint { color: var(--muted); font-size: 0.85rem; margin: 0.4rem 0; }
+  .err { color: var(--danger); }
+  .rooms { display: grid; gap: 0.75rem; }
+  .rooms.grid { grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); }
+  .rooms.grid .room { flex-direction: column; align-items: flex-start; min-height: 8rem; padding: 1rem; }
+  .rooms.grid .room .hash { font-size: 1.8rem; width: auto; }
+  .rooms.grid .room .meta { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .rooms.grid .room .badge { position: absolute; top: 0.6rem; right: 0.6rem; }
+  .rooms.grid .room .body { width: 100%; }
+  .rooms.grid .room .name { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; }
+  .rooms.grid .room .name .tag { margin-left: 0; }
+  .room { position: relative; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+  .seg button { font: inherit; font-size: 0.95rem; background: transparent; color: var(--muted); border: 0; padding: 0.55rem 1rem; min-height: 2.75rem; cursor: pointer; }
+  .seg button[aria-pressed=true] { background: var(--green-dark); color: var(--green-light); }
+  .colors { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.6rem 0; }
+  .colors button { width: 2.75rem; height: 2.75rem; border-radius: 50%; border: 2px solid transparent; cursor: pointer; }
+  .colors button[aria-pressed=true] { border-color: var(--text); box-shadow: 0 0 0 2px var(--bg) inset; }
+  .preview { font-family: var(--mono); margin: 0.3rem 0 0; }
+  .qrbox { background: #fff; border-radius: 0.9rem; padding: 0.8rem; width: min(16rem, 80vw); margin: 0.75rem auto; }
+  .qrbox svg { display: block; width: 100%; height: auto; }
+  .peer .hash { font-size: 1.1rem; }
+  .room {
+    display: flex; gap: 0.75rem; align-items: center; text-align: left; width: 100%; font: inherit; color: var(--text);
+    background: rgba(15, 17, 15, 0.94); border: 1px solid var(--line); border-radius: 1rem; padding: 0.8rem 0.9rem; cursor: pointer;
+  }
+  .roomrow { display: flex; gap: 0.5rem; align-items: stretch; position: relative; }
+  .roomrow .room { flex: 1; min-width: 0; }
+  .libbtn {
+    flex: none; width: 4rem; display: flex; align-items: center; justify-content: center; cursor: pointer;
+    background: rgba(15, 17, 15, 0.94); border: 1px solid var(--line); border-radius: 1rem; color: var(--accent);
+  }
+  .libbtn svg { width: 1.7rem; height: 1.7rem; }
+  .libbtn:active, .libbtn:hover { border-color: #2d5c3f; background: rgba(29, 58, 40, 0.45); }
+  .rooms.grid .roomrow { flex-direction: column; }
+  .rooms.grid .libbtn { width: auto; min-height: 3rem; }
+  .modal {
+    position: fixed; inset: 0; z-index: 30; background: rgba(0, 0, 0, 0.72); display: flex;
+    align-items: center; justify-content: center; padding: 1rem;
+  }
+  .modal .panel { width: 100%; max-width: 26rem; margin: 0; box-shadow: 0 1rem 3rem rgba(0, 0, 0, 0.6); }
+  .modal h2 { margin-top: 0; color: var(--text); }
+  .room.help { border-color: #2d5c3f; background: rgba(29, 58, 40, 0.35); }
+  .room .hash { font-family: var(--mono); color: var(--accent); font-size: 1.3rem; width: 1.6rem; text-align: center; }
+  .room .body { flex: 1; min-width: 0; }
+  .room .name { font-family: var(--mono); font-weight: 600; }
+  .room .meta { color: var(--muted); font-size: 0.82rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tag { font-size: 0.72rem; border: 1px solid var(--line); border-radius: 999px; padding: 0.05rem 0.5rem; color: var(--muted); margin-left: 0.3rem; }
+  .tag.on { border-color: #2d5c3f; color: var(--green-light); }
+  .badge { background: var(--accent); color: var(--accent-text); border-radius: 999px; font-size: 0.75rem; font-weight: 700; padding: 0.05rem 0.45rem; }
+  /* Sala */
+  #sala { display: flex; flex-direction: column; height: 100%; max-width: 48rem; margin: 0 auto; }
+  .bar {
+    display: flex; align-items: center; gap: 0.9rem; padding: max(0.75rem, env(safe-area-inset-top)) 1rem 0.75rem;
+    border-bottom: 1px solid var(--line); background: rgba(7, 8, 7, 0.95);
+  }
+  .bar .title { font-family: var(--mono); font-weight: 600; }
+  .bar .topic { color: var(--muted); font-size: 0.8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* 1.5: pestañas a todo el ancho; también se cambia deslizando el dedo. */
+  .tabs { display: flex; padding: 0.6rem 1rem 0.2rem; }
+  .tab {
+    flex: 1; font: inherit; font-size: 1.05rem; font-weight: 600; border: 1px solid var(--line); padding: 0.6rem 1rem; min-height: 3.25rem;
+    background: var(--card); color: var(--muted); cursor: pointer;
+  }
+  .tab:first-child { border-radius: 0.9rem 0 0 0.9rem; border-right: 0; }
+  .tab:last-child { border-radius: 0 0.9rem 0.9rem 0; }
+  .tab[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+  .slide-l { animation: slideL 0.18s ease-out; }
+  .slide-r { animation: slideR 0.18s ease-out; }
+  @keyframes slideL { from { transform: translateX(14%); opacity: 0.3; } to { transform: none; opacity: 1; } }
+  @keyframes slideR { from { transform: translateX(-14%); opacity: 0.3; } to { transform: none; opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .slide-l, .slide-r { animation: none; } }
+  .pinned { display: grid; gap: 0.5rem; padding: 0.6rem 0.75rem 0; }
+  .pin { display: block; text-decoration: none; color: var(--text); background: rgba(29, 58, 40, 0.45); border: 1px solid #2d5c3f; border-radius: 0.9rem; padding: 0.7rem 0.9rem; }
+  .pin b { display: block; font-size: 1.05rem; }
+  .pin span { color: var(--muted); font-size: 0.85rem; }
+  .log {
+    flex: 1; overflow-y: auto; padding: 0.6rem 0.75rem; font-family: var(--mono); font-size: 0.92rem; line-height: 1.5;
+    word-break: break-word;
+  }
+  .line { white-space: pre-wrap; }
+  .line .ts { color: var(--dim); }
+  .line .who { color: var(--green-light); }
+  .line.me .who { color: var(--accent); }
+  .line.sys { color: var(--muted); }
+  .line.pm { color: var(--warn); }
+  .line.bot { color: var(--green-light); }
+  .line.bot a { color: var(--accent); }
+  .line.err { color: var(--danger); }
+  .tools { display: flex; gap: 0.35rem; overflow-x: auto; padding: 0.35rem 0.75rem; scrollbar-width: none; }
+  .tools button { font: inherit; font-family: var(--mono); font-size: 0.9rem; white-space: nowrap; background: var(--card); color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0.5rem 0.9rem; min-height: 2.6rem; cursor: pointer; }
+  form.say { display: flex; gap: 0.5rem; padding: 0.5rem 0.75rem max(0.6rem, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+  form.say input { font-family: var(--mono); }
+  .prompt { font-family: var(--mono); color: var(--accent); align-self: center; }
+  iframe.files { flex: 1; border: 0; width: 100%; background: var(--bg); }
+  .members { padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--line); font-family: var(--mono); font-size: 0.85rem; display: flex; flex-wrap: wrap; gap: 0.35rem; }
+  .members button { font: inherit; background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 999px; padding: 0.4rem 0.8rem; min-height: 2.5rem; cursor: pointer; }
+  .members button.owner { color: var(--accent); }
+  .members button.mod { color: var(--green-light); }
+  #toast {
+    position: fixed; left: 50%; bottom: 5.5rem; transform: translateX(-50%); max-width: 90vw; z-index: 10;
+    background: var(--card2); border: 1px solid var(--line); border-radius: 0.8rem; padding: 0.6rem 0.9rem; font-size: 0.9rem;
+  }
+  #toast.bad { border-color: var(--danger); color: var(--danger); }
+  #estado { font-size: 0.8rem; color: var(--warn); }
+  .cursor::after { content: "▌"; color: var(--accent); animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="ico-lib" viewBox="0 0 24 24"><path d="M3.5 6.5 a1.5 1.5 0 0 1 1.5-1.5 h4.2 l2 2.2 h7.8 a1.5 1.5 0 0 1 1.5 1.5 v9.3 a1.5 1.5 0 0 1-1.5 1.5 h-14 a1.5 1.5 0 0 1-1.5-1.5Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M7.5 12.5 h9 M7.5 15.5 h6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="logo" viewBox="0 0 30 30"><path d="M27.1,22.0 L15.0,29.0 L2.9,22.0 L2.9,8.0 L15.0,1.0 L27.1,8.0Z" fill="none" stroke="#4fe08a" stroke-width="1.2"/><path d="M15.6,15.0 L15.5,15.5 L15.1,15.8 L14.5,15.8 L14.0,15.4 L13.8,14.7 L14.0,13.9 L14.8,13.4 L15.9,13.4 L17.0,14.1 L17.4,15.5 L16.9,17.1 L15.3,18.3 L13.1,18.3 L11.0,16.8 L10.1,14.0 L11.2,10.7 L14.3,8.4 L18.8,8.4 L22.9,11.5 L24.8,17.1 L22.7,23.5 L16.4,28.1 L7.5,28.1" fill="none" stroke="#eef2ee" stroke-width="1.4" stroke-linecap="round"/></symbol>
+</svg>
+
+<!-- 1. Registro: solo un nickname (C5-14) -->
+<section class="screen" id="registro" hidden>
+  <header class="top">
+    <svg class="logo"><use href="#logo"/></svg>
+    <h1 class="brand">sen<b>do</b></h1>
+  </header>
+  <div class="panel">
+    <h2 style="margin-top:0;color:var(--text)">Tu nickname</h2>
+    <form id="formNick">
+      <input type="text" id="nick" maxlength="20" autocomplete="nickname" placeholder="neo" aria-label="Nickname">
+      <p class="hint err" id="nickError" hidden></p>
+      <div class="colors" id="coloresRegistro" role="group" aria-label="Color del nombre"></div>
+      <button class="btn wide" type="submit" style="margin-top:0.75rem">Entrar</button>
+    </form>
+  </div>
+  <p class="hint">«Sin internet» es normal: todo va por esta red.</p>
+</section>
+
+<!-- 2. Índice: salas y bibliotecas -->
+<section class="screen" id="indice" hidden>
+  <header class="top">
+    <svg class="logo"><use href="#logo"/></svg>
+    <div>
+      <h1 class="brand">sen<b>do</b></h1>
+      <div class="sub" id="servidor"></div>
+    </div>
+    <span class="spacer"></span>
+    <button class="btn ghost small" id="yo" type="button" title="Ajustes"></button>
+    <button class="btn ghost small gear" id="ajustes" type="button" aria-label="Ajustes" title="Ajustes">⚙</button>
+  </header>
+  <p id="estado" hidden></p>
+  <div class="row" style="justify-content:space-between">
+    <h2>Salas</h2>
+    <div class="seg" role="group" aria-label="Vista">
+      <button type="button" id="vistaLista" aria-pressed="true">Lista</button>
+      <button type="button" id="vistaCuadros" aria-pressed="false">Cuadros</button>
+    </div>
+  </div>
+  <div class="rooms" id="listaSalas"></div>
+  <button class="btn wide" id="abrirCrear" type="button" style="margin-top:1rem">Crear sala</button>
+  <div id="otros" hidden>
+    <h2>Otros servidores</h2>
+    <div class="rooms" id="listaServidores"></div>
+  </div>
+</section>
+
+<div class="modal" id="crearFondo" hidden>
+  <form class="panel" id="formCrear" role="dialog" aria-modal="true" aria-labelledby="crearTitulo">
+    <h2 id="crearTitulo">Crear sala</h2>
+    <p class="hint" style="margin-top:0">Chat + archivos. La sala es tuya.</p>
+    <label class="f" for="nombreSala">Nombre</label>
+    <input type="text" id="nombreSala" maxlength="24" placeholder="fotos-de-la-fiesta">
+    <label class="f" for="aforoSala">Aforo (personas)</label>
+    <input type="number" id="aforoSala" min="2" max="200" value="50">
+    <div class="row"><button class="btn" type="submit">Crear</button><button class="btn ghost" type="button" id="cancelarCrear">Cancelar</button></div>
+  </form>
+</div>
+
+<!-- 3. Sala: chat y archivos -->
+<section id="sala" hidden>
+  <div class="bar">
+    <button class="btn ghost small" id="volver" type="button" aria-label="Salir de la sala">‹ Salir</button>
+    <div style="min-width:0;flex:1">
+      <div class="title" id="salaTitulo"></div>
+      <div class="topic" id="salaTema"></div>
+    </div>
+    <button class="btn ghost small" id="verMiembros" type="button"></button>
+    <button class="btn ghost small gear" id="ajustesSala" type="button" aria-label="Ajustes" title="Ajustes">⚙</button>
+  </div>
+  <div class="members" id="miembros" hidden></div>
+  <div class="tabs" id="pestanas">
+    <button class="tab" id="tabChat" type="button" aria-pressed="true">Chat</button>
+    <button class="tab" id="tabArchivos" type="button" aria-pressed="false">Archivos</button>
+  </div>
+  <div class="pinned" id="fijados" hidden></div>
+  <div class="log" id="log" aria-live="polite"></div>
+  <iframe class="files" id="archivos" title="Archivos de la sala" hidden></iframe>
+  <div class="tools" id="herramientas" hidden></div>
+  <form class="say" id="formDecir">
+    <span class="prompt">&gt;</span>
+    <input type="text" id="texto" maxlength="400" autocomplete="off" placeholder="Mensaje" aria-label="Mensaje">
+    <button class="btn small" type="submit">Enviar</button>
+  </form>
+</section>
+
+<!-- Invitación o QR de una sala (C5-08) -->
+<!-- Ajustes (rueda arriba a la derecha): nickname, color y tamaño de letra. Se guardan aquí. -->
+<div class="screen" id="panelAjustes" hidden style="position:fixed;inset:0;z-index:20;background:var(--bg);overflow:auto">
+  <header class="top">
+    <h1 class="brand" style="flex:1">ajustes</h1>
+    <button class="btn ghost small" id="cerrarAjustes" type="button">Cerrar</button>
+  </header>
+  <form class="panel" id="formRenombrar">
+    <label class="f" for="nuevoNick">Nickname</label>
+    <input type="text" id="nuevoNick" maxlength="20">
+    <label class="f">Color del nombre</label>
+    <div class="colors" id="coloresPerfil" role="group" aria-label="Color del nombre"></div>
+    <label class="f">Tamaño de letra</label>
+    <div class="sizes" id="tamanos" role="group" aria-label="Tamaño de letra">
+      <button type="button" data-t="1" style="font-size:0.9rem">A</button>
+      <button type="button" data-t="2" style="font-size:1.05rem">A</button>
+      <button type="button" data-t="3" style="font-size:1.25rem">A</button>
+      <button type="button" data-t="4" style="font-size:1.5rem">A</button>
+    </div>
+    <div class="row" style="margin-top:1rem"><button class="btn wide" type="submit">Guardar</button></div>
+  </form>
+</div>
+
+<div class="screen" id="invitacion" hidden style="position:fixed;inset:0;z-index:20;background:rgba(7,8,7,0.97);overflow:auto">
+  <div class="panel">
+    <h2 style="margin-top:0;color:var(--text)" id="invTitulo"></h2>
+    <p class="hint" id="invTexto"></p>
+    <div class="qrbox" id="invQr"></div>
+    <div class="row">
+      <a class="btn" id="invDescargar" download>Descargar QR</a>
+      <button class="btn ghost" type="button" id="invCerrar">Cerrar</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" role="status" hidden></div>
+
+<!--{{I18N}}-->
+<script>
+(function () {
+  'use strict';
+  var I18N = window.sendoI18n || { t: function (s) { return s; }, cmd: function (c) { return c; }, dom: function () {} };
+  var T = I18N.t;
+  I18N.dom(document.body);
+  var TOKEN = '{{TOKEN}}';
+  var PASS_KEY = 'sendo:pase:' + TOKEN;
+  var NICK_KEY = 'sendo:nick';
+  var JOINED_KEY = 'sendo:salas:' + TOKEN;
+  var MAX_LINES = 500;
+  var CURRENT_KEY = 'sendo:actual:' + TOKEN;
+  var COLOR_KEY = 'sendo:color';
+  var TEXT_KEY = 'sendo:texto';
+  var VIEW_KEY = 'sendo:vista:salas';
+  var COLORS = ['#4fe08a', '#9df0bd', '#6be3e0', '#5cc8ff', '#8fa8ff', '#c49bff',
+    '#ff8fd0', '#ff9a6b', '#ffd36b', '#b8e06b', '#ff7a90', '#e8ece8'];
+  function safeColor(c) { return COLORS.indexOf(String(c || '').toLowerCase()) >= 0 ? c : null; }
+  var $ = function (id) { return document.getElementById(id); };
+
+  function get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function set(k, v) { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} }
+
+  var pendingRoom = null;
+  // Nickname traído en el fragmento (la app u otro servidor de la red): entra sin preguntar.
+  var autoNick = null;
+  // La app entra con su pase en el fragmento (#pase=…&nick=…): nunca viaja por la red.
+  (function readFragment() {
+    if (!location.hash) return;
+    var params = new URLSearchParams(location.hash.slice(1));
+    if (params.get('pase')) set(PASS_KEY, params.get('pase'));
+    if (params.get('nick')) { set(NICK_KEY, params.get('nick')); autoNick = params.get('nick'); }
+    if (safeColor(params.get('color'))) set(COLOR_KEY, params.get('color'));
+    if (/^[1-4]$/.test(params.get('texto') || '')) set(TEXT_KEY, params.get('texto'));
+    if (params.get('app') === '1') { try { sessionStorage.setItem('sendo:app', '1'); } catch (e) {} }
+    // QR de una sala: entrar en ella (con invitación si es privada) al conectar.
+    if (params.get('sala')) pendingRoom = { id: params.get('sala'), code: params.get('inv') || null };
+    history.replaceState(null, '', location.pathname + location.search);
+  })();
+
+  try { if (sessionStorage.getItem('sendo:app') === '1') document.documentElement.classList.add('in-app'); } catch (e) {}
+  function applyText(t) {
+    if (!/^[1-4]$/.test(t || '')) t = '1';
+    document.documentElement.setAttribute('data-texto', t);
+    var bs = document.querySelectorAll('#tamanos button');
+    for (var i = 0; i < bs.length; i++) bs[i].setAttribute('aria-pressed', String(bs[i].getAttribute('data-t') === t));
+  }
+  applyText(get(TEXT_KEY));
+
+  var state = {
+    me: null, server: '', canCreate: false, rooms: [], joined: {}, current: null, tab: 'chat',
+    wantedRooms: []
+  };
+  try { state.wantedRooms = JSON.parse(get(JOINED_KEY) || '[]'); } catch (e) {}
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined && text !== null) e.textContent = text;
+    return e;
+  }
+  function show(id) {
+    ['registro', 'indice', 'sala'].forEach(function (s) { $(s).hidden = s !== id; });
+  }
+  var toastTimer = null;
+  function toast(text, bad) {
+    var t = $('toast');
+    t.textContent = T(text); t.className = bad ? 'bad' : ''; t.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.hidden = true; }, 3500);
+  }
+  function hhmm(ts) {
+    var d = new Date(ts);
+    return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+  }
+  function helpHref(page) { return '/ayuda/' + TOKEN + '/' + encodeURIComponent(page); }
+
+  // ---------------------------------------------------------------- Conexión
+  var ws = null, retry = 1000, helloSent = false, leaving = false;
+  function connect() {
+    var proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
+    ws = new WebSocket(proto + location.host + '/ws/' + TOKEN);
+    helloSent = false;
+    ws.onopen = function () {
+      retry = 1000;
+      $('estado').hidden = true;
+      var key = get(PASS_KEY);
+      if (key) hello(null);
+      else if (autoNick) hello(autoNick);
+      else show('registro');
+    };
+    ws.onmessage = function (e) {
+      var m;
+      try { m = JSON.parse(e.data); } catch (err) { return; }
+      handle(m);
+    };
+    ws.onclose = function (e) {
+      if (leaving) return;
+      if (e.code === 1008) { toast('Este enlace ya no vale. Escanea el QR de nuevo.', true); return; }
+      $('estado').hidden = false;
+      $('estado').textContent = T('Sin conexión con el servidor. Reintentando…');
+      setTimeout(connect, retry);
+      retry = Math.min(retry * 2, 8000);
+    };
+  }
+  function send(obj) {
+    if (ws && ws.readyState === 1) { ws.send(JSON.stringify(obj)); return true; }
+    toast('Sin conexión: espera un momento.', true);
+    return false;
+  }
+  function hello(nick) {
+    helloSent = true;
+    var msg = { t: 'hello' };
+    var key = get(PASS_KEY);
+    if (key) msg.key = key;
+    if (nick) msg.nick = nick;
+    var color = safeColor(get(COLOR_KEY));
+    if (color) msg.color = color;
+    send(msg);
+  }
+  function say(room, text) { return send({ t: 'say', room: room, text: text }); }
+
+  // ---------------------------------------------------------------- Mensajes del servidor
+  function handle(m) {
+    switch (m.t) {
+      case 'need_nick':
+        set(PASS_KEY, null);
+        if (autoNick && m.reason === 'unknown') { var n = autoNick; autoNick = null; hello(n); break; }
+        autoNick = null;
+        show('registro');
+        $('nick').value = get(NICK_KEY) || '';
+        if (m.reason === 'invalid') {
+          $('nickError').hidden = false;
+          $('nickError').textContent = T('Ese nickname no vale: de 2 a 20 letras o números, sin espacios.');
+        }
+        break;
+      case 'welcome':
+        state.me = { nick: m.nick, key: m.key, serverOwner: m.serverOwner, color: safeColor(m.color) };
+        if (state.me.color) { set(COLOR_KEY, state.me.color); $('yo').style.color = state.me.color; }
+        state.server = m.server; state.canCreate = m.canCreate;
+        set(PASS_KEY, m.key); set(NICK_KEY, m.nick);
+        $('yo').textContent = m.nick;
+        $('servidor').textContent = m.server;
+        if (!state.current) show('indice');
+        // Tras reconectar, vuelve a las salas en las que estaba.
+        state.wantedRooms.forEach(function (id) { if (!state.joined[id]) send({ t: 'join', room: id }); });
+        if (pendingRoom) {
+          var j = { t: 'join', room: pendingRoom.id };
+          if (pendingRoom.code) j.code = pendingRoom.code;
+          state.wantedOpen = pendingRoom.id;
+          pendingRoom = null;
+          send(j);
+        }
+        loadDirectory();
+        break;
+      case 'rooms':
+        state.rooms = m.list; state.server = m.server; state.canCreate = m.canCreate;
+        $('servidor').textContent = m.server;
+        renderRooms();
+        break;
+      case 'joined': onJoined(m); break;
+      case 'members':
+        if (state.joined[m.room]) { state.joined[m.room].members = m.list; if (state.current === m.room) renderHeader(); }
+        break;
+      case 'msg':
+        addLine(m.room, { ts: m.ts, who: m.from, color: m.color, text: m.text, kind: m.kind === 'me' ? 'action' : 'text' });
+        break;
+      case 'pm':
+        var room = state.current || Object.keys(state.joined)[0];
+        var line = { ts: m.ts, kind: 'pm', text: T('[privado]') + ' ' + m.from + ' → ' + m.to + ': ' + m.text };
+        if (room) addLine(room, line);
+        if (!room || state.current === null) toast('Privado de ' + m.from + ': ' + m.text);
+        break;
+      case 'notice':
+        if (m.room) addLine(m.room, { kind: 'sys', text: '— ' + T(m.text) });
+        else toast(m.text);
+        break;
+      case 'bot':
+        addLine(m.room, { kind: 'bot', text: T(m.text), links: m.links }, true);
+        break;
+      case 'left': onLeft(m); break;
+      case 'invite': showInvite(m); break;
+      case 'error':
+        if (state.current) addLine(state.current, { kind: 'err', text: '! ' + T(m.text) });
+        else toast(m.text, true);
+        break;
+    }
+  }
+
+  function onJoined(m) {
+    var id = m.room.id;
+    var r = state.joined[id] || { lines: [], unread: 0 };
+    r.info = m.room; r.role = m.role; r.members = m.members; r.pinned = m.pinned;
+    // El servidor manda los últimos mensajes de la sala (solo los tiene en memoria).
+    if (m.history) {
+      r.lines = m.history.map(function (h) {
+        return { ts: h.ts, who: h.from, color: h.color, text: h.text, kind: h.kind === 'me' ? 'action' : 'text' };
+      });
+    }
+    state.joined[id] = r;
+    rememberJoined();
+    var last = null;
+    try { last = sessionStorage.getItem(CURRENT_KEY); } catch (e) {}
+    if (state.current === id || state.wantedOpen === id || (!state.current && last === id)) openRoom(id);
+    state.wantedOpen = null;
+    renderRooms();
+  }
+
+  function onLeft(m) {
+    delete state.joined[m.room];
+    rememberJoined();
+    var why = { kick: 'Te han expulsado de #', ban: 'Te han bloqueado en #', closed: 'Se ha cerrado #', part: 'Has salido de #' }[m.reason] || 'Has salido de #';
+    if (m.reason !== 'part') toast(why + m.room, m.reason !== 'closed');
+    if (state.current === m.room) {
+      state.current = null;
+      try { sessionStorage.removeItem(CURRENT_KEY); } catch (e) {}
+      show('indice');
+    }
+    renderRooms();
+  }
+
+  function rememberJoined() {
+    state.wantedRooms = Object.keys(state.joined);
+    set(JOINED_KEY, JSON.stringify(state.wantedRooms));
+  }
+
+  // ---------------------------------------------------------------- Índice
+  function renderRooms() {
+    var list = $('listaSalas');
+    list.textContent = '';
+    var grid = get(VIEW_KEY) === 'cuadros';
+    list.className = 'rooms' + (grid ? ' grid' : '');
+    $('vistaLista').setAttribute('aria-pressed', String(!grid));
+    $('vistaCuadros').setAttribute('aria-pressed', String(grid));
+    state.rooms.forEach(function (r) {
+      var b = el('button', 'room' + (r.help ? ' help' : ''));
+      b.type = 'button';
+      b.appendChild(el('span', 'hash', r.help ? '?' : '#'));
+      var body = el('span', 'body');
+      var name = el('div', 'name', '#' + r.id);
+      if (state.joined[r.id]) name.appendChild(el('span', 'tag on', T('dentro')));
+      if (!r.help) name.appendChild(el('span', 'tag', r.count + '/' + r.cap));
+      if (r.uploads) name.appendChild(el('span', 'tag', T('subidas')));
+      if (r.private) name.appendChild(el('span', 'tag', T('privada')));
+      if (r.bridged) name.appendChild(el('span', 'tag', T('puente')));
+      body.appendChild(name);
+      var meta = r.help ? T('Ayuda y velocidad') : (r.topic || (r.owner ? T('de ' + r.owner) : ''));
+      body.appendChild(el('div', 'meta', meta));
+      b.appendChild(body);
+      var joined = state.joined[r.id];
+      if (joined && joined.unread) b.appendChild(el('span', 'badge', String(joined.unread)));
+      var go = function (tab) {
+        state.tab = tab;
+        if (state.joined[r.id]) openRoom(r.id);
+        else { state.wantedOpen = r.id; send({ t: 'join', room: r.id }); }
+      };
+      b.addEventListener('click', function () { go('chat'); });
+      var row = el('div', 'roomrow');
+      row.appendChild(b);
+      if (!r.help) {
+        var lib = el('button', 'libbtn');
+        lib.type = 'button';
+        lib.title = T('Archivos de la sala');
+        lib.setAttribute('aria-label', T('Archivos de #') + r.id);
+        var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('aria-hidden', 'true');
+        var use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+        use.setAttribute('href', '#ico-lib');
+        svg.appendChild(use);
+        lib.appendChild(svg);
+        lib.addEventListener('click', function () { go('files'); });
+        row.appendChild(lib);
+      }
+      list.appendChild(row);
+    });
+    $('abrirCrear').hidden = !state.canCreate;
+    renderDirectory();
+  }
+
+  // ---------------------------------------------------------------- Sala
+  function openRoom(id) {
+    var r = state.joined[id];
+    if (!r) return;
+    state.current = id;
+    try { sessionStorage.setItem(CURRENT_KEY, id); } catch (e) {}
+    r.unread = 0;
+    show('sala');
+    renderHeader();
+    setTab(r.info.help ? 'chat' : state.tab);
+    if (!r.info.help) loadFileCount(id);
+    renderLog();
+    $('texto').focus();
+  }
+
+  function renderHeader() {
+    var r = state.joined[state.current];
+    if (!r) return;
+    $('salaTitulo').textContent = '#' + r.info.id;
+    $('salaTema').textContent = r.info.help ? T('Te responde el bot') : (r.info.topic || '');
+    var help = r.info.help;
+    $('pestanas').hidden = help;
+    $('verMiembros').hidden = help;
+    $('verMiembros').textContent = (r.members ? r.members.length : 0) + ' 👤';
+    var box = $('miembros');
+    box.textContent = '';
+    (r.members || []).forEach(function (mb) {
+      var b = el('button', mb.role, (mb.role === 'owner' ? '@' : mb.role === 'mod' ? '+' : '') + mb.nick);
+      if (safeColor(mb.color)) b.style.color = mb.color;
+      b.type = 'button';
+      b.title = T('Mensaje privado');
+      b.addEventListener('click', function () { insert('/msg ' + mb.nick + ' '); });
+      box.appendChild(b);
+    });
+    var pins = $('fijados');
+    pins.textContent = '';
+    pins.hidden = !help;
+    if (help) {
+      (r.pinned || []).forEach(function (p) {
+        var a = el(p.link ? 'a' : 'div', 'pin');
+        if (p.link) a.href = helpHref(p.link.page);
+        a.appendChild(el('b', '', T(p.title)));
+        a.appendChild(el('span', '', T(p.text)));
+        pins.appendChild(a);
+      });
+    }
+    var tools = $('herramientas');
+    tools.textContent = '';
+    var cmds = [];
+    if (help) cmds = ['/comandos', '/lento', '/unirse', '/salas'];
+    else if (r.role === 'owner') cmds = ['/invitar', '/privada si', '/privada no', '/puente si', '/puente no', '/topic ', '/limit ', '/subidas si', '/subidas no', '/mod ', '/kick ', '/ban ', '/unban ', '/cerrar'];
+    else if (r.role === 'mod') cmds = ['/invitar', '/kick ', '/ban ', '/unban '];
+    else cmds = ['/me ', '/msg ', '/who'];
+    cmds.forEach(function (c) {
+      var shown = I18N.cmd(c);
+      var b = el('button', '', shown.trim());
+      b.type = 'button';
+      b.addEventListener('click', function () {
+        if (shown.slice(-1) === ' ') insert(shown);
+        else { say(state.current, shown); }
+      });
+      tools.appendChild(b);
+    });
+    tools.hidden = cmds.length === 0 || (state.tab === 'files' && !help);
+    $('texto').placeholder = help ? I18N.cmd('/comandos') : T('Mensaje');
+  }
+
+  function setTab(tab, animate) {
+    var changed = state.tab !== tab;
+    state.tab = tab;
+    var files = tab === 'files';
+    $('tabChat').setAttribute('aria-pressed', String(!files));
+    $('tabArchivos').setAttribute('aria-pressed', String(files));
+    $('log').hidden = files; $('formDecir').hidden = files; $('herramientas').hidden = files || !$('herramientas').childNodes.length;
+    var frame = $('archivos');
+    frame.hidden = !files;
+    if (files) {
+      var src = '/g/' + TOKEN + '?sala=' + encodeURIComponent(state.current) + '&embed=1';
+      if (frame.getAttribute('src') !== src) frame.setAttribute('src', src);
+    }
+    if (animate && changed) {
+      var shown = files ? frame : $('log');
+      shown.classList.remove('slide-l', 'slide-r');
+      void shown.offsetWidth;
+      shown.classList.add(files ? 'slide-l' : 'slide-r');
+    }
+  }
+
+  // Contador de la pestaña Archivos: lo pide al abrir la sala y la biblioteca lo avisa al cambiar.
+  function setFileCount(n) {
+    $('tabArchivos').textContent = T('Archivos') + (n > 0 ? ' · ' + n : '');
+  }
+  window.sendoFiles = function (room, n) { if (room === state.current) setFileCount(n); };
+  function loadFileCount(id) {
+    setFileCount(0);
+    fetch('/api/files/' + TOKEN + '?sala=' + encodeURIComponent(id), { cache: 'no-store' })
+      .then(function (res) { return res.ok ? res.json() : null; })
+      .then(function (d) { if (d && state.current === id) setFileCount(d.files.length); })
+      .catch(function () {});
+  }
+
+  // Al abrir el teclado la pantalla encoge (1.5.1): el último mensaje sigue a la vista.
+  window.addEventListener('resize', function () {
+    var log = $('log');
+    if (!$('sala').hidden && !log.hidden) log.scrollTop = log.scrollHeight;
+  });
+
+  // Deslizar: el dedo a la izquierda lleva a Archivos y a la derecha, al chat.
+  window.sendoSwipe = function (dir) {
+    if (!state.current || $('sala').hidden || $('pestanas').hidden) return;
+    if (dir === 'left' && state.tab !== 'files') setTab('files', true);
+    else if (dir === 'right' && state.tab !== 'chat') setTab('chat', true);
+  };
+  (function () {
+    var x0 = null, y0 = 0, t0 = 0;
+    var area = $('sala');
+    area.addEventListener('touchstart', function (e) {
+      var t = e.target;
+      if (e.touches.length !== 1 || (t.closest && t.closest('.tools, .bar, .tabs, input'))) { x0 = null; return; }
+      x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; t0 = Date.now();
+    }, { passive: true });
+    area.addEventListener('touchend', function (e) {
+      if (x0 === null) return;
+      var dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
+      x0 = null;
+      if (Math.abs(dx) > 60 && Math.abs(dx) > 1.5 * Math.abs(dy) && Date.now() - t0 < 800) window.sendoSwipe(dx < 0 ? 'left' : 'right');
+    }, { passive: true });
+  })();
+
+  function addLine(room, line, forceShow) {
+    var r = state.joined[room];
+    if (!r) return;
+    line.ts = line.ts || Date.now();
+    r.lines.push(line);
+    if (r.lines.length > MAX_LINES) r.lines.splice(0, r.lines.length - MAX_LINES);
+    if (state.current === room && !$('sala').hidden) appendLine(line);
+    else if (line.kind === 'text' || line.kind === 'action' || forceShow) { r.unread = (r.unread || 0) + 1; renderRooms(); }
+  }
+
+  function renderLog() {
+    var log = $('log');
+    log.textContent = '';
+    var r = state.joined[state.current];
+    if (!r) return;
+    if (!r.lines.length && !r.info.help) {
+      var empty = el('div', 'line sys cursor', T('Sin mensajes todavía. '));
+      empty.id = 'vacio';
+      log.appendChild(empty);
+    }
+    r.lines.forEach(appendLine);
+  }
+
+  function appendLine(line) {
+    var log = $('log');
+    var empty = $('vacio');
+    if (empty) empty.remove();
+    var atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
+    var mine = state.me && line.who === state.me.nick;
+    var div = el('div', 'line ' + (line.kind === 'text' || line.kind === 'action' ? (mine ? 'me' : '') : line.kind));
+    div.appendChild(el('span', 'ts', '[' + hhmm(line.ts) + '] '));
+    var who = null;
+    if (line.kind === 'text') {
+      who = div.appendChild(el('span', 'who', line.who + '> '));
+      div.appendChild(document.createTextNode(line.text));
+    } else if (line.kind === 'action') {
+      who = div.appendChild(el('span', 'who', '* ' + line.who + ' '));
+      div.appendChild(document.createTextNode(line.text));
+    } else {
+      div.appendChild(document.createTextNode(line.text));
+      (line.links || []).forEach(function (l) {
+        div.appendChild(document.createTextNode(' '));
+        var a = el('a', '', '→ ' + T(l.label));
+        a.href = helpHref(l.page);
+        div.appendChild(a);
+      });
+    }
+    if (who && safeColor(line.color)) who.style.color = line.color;
+    log.appendChild(div);
+    if (atBottom || mine) log.scrollTop = log.scrollHeight;
+  }
+
+  function insert(text) {
+    var t = $('texto');
+    t.value = text;
+    t.focus();
+  }
+
+  // ---------------------------------------------------------------- Eventos
+  $('formNick').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var nick = $('nick').value.trim();
+    if (!nick) { $('nick').focus(); return; }
+    $('nickError').hidden = true;
+    set(NICK_KEY, nick);
+    hello(nick);
+  });
+  $('formDecir').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var t = $('texto');
+    var text = t.value.trim();
+    if (!text || !state.current) return;
+    if (say(state.current, text)) t.value = '';
+  });
+  // «‹ Salir» deja la sala: así quien se va deja de contar (el historial sigue en la sala).
+  $('volver').addEventListener('click', function () {
+    if (state.current) send({ t: 'part', room: state.current });
+    state.current = null;
+    try { sessionStorage.removeItem(CURRENT_KEY); } catch (e) {}
+    show('indice'); renderRooms();
+  });
+  $('verMiembros').addEventListener('click', function () { $('miembros').hidden = !$('miembros').hidden; });
+  $('tabChat').addEventListener('click', function () { setTab('chat', true); });
+  $('tabArchivos').addEventListener('click', function () { setTab('files', true); });
+  $('abrirCrear').addEventListener('click', function () { $('crearFondo').hidden = false; $('nombreSala').focus(); });
+  $('cancelarCrear').addEventListener('click', function () { $('crearFondo').hidden = true; });
+  $('crearFondo').addEventListener('click', function (e) { if (e.target === this) this.hidden = true; });
+  $('formCrear').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var name = $('nombreSala').value.trim().replace(/^#/, '');
+    if (!name) { $('nombreSala').focus(); return; }
+    var cap = parseInt($('aforoSala').value, 10) || 50;
+    var id = name.toLowerCase().replace(/\s+/g, '-');
+    state.wantedOpen = id;
+    if (say('ayuda', '/crear ' + name + ' ' + cap)) {
+      $('crearFondo').hidden = true;
+      $('nombreSala').value = '';
+    }
+  });
+  function openSettings() {
+    $('panelAjustes').hidden = false;
+    $('nuevoNick').value = state.me ? state.me.nick : '';
+    profileColor = safeColor(get(COLOR_KEY));
+    renderColors('coloresPerfil', function () { return profileColor; }, function (c) { profileColor = c; });
+    applyText(get(TEXT_KEY));
+  }
+  $('yo').addEventListener('click', openSettings);
+  $('ajustes').addEventListener('click', openSettings);
+  $('ajustesSala').addEventListener('click', openSettings);
+  var profileColor = null;
+  $('cerrarAjustes').addEventListener('click', function () { $('panelAjustes').hidden = true; });
+  // El tamaño se aplica al momento, para ver cómo queda.
+  $('tamanos').addEventListener('click', function (e) {
+    var t = e.target.getAttribute && e.target.getAttribute('data-t');
+    if (!t) return;
+    set(TEXT_KEY, t);
+    applyText(t);
+    try { var f = $('archivos').contentWindow; if (f && f.sendoText) f.sendoText(t); } catch (err) {}
+  });
+  $('formRenombrar').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var nick = $('nuevoNick').value.trim();
+    if (!nick) return;
+    if (profileColor) set(COLOR_KEY, profileColor);
+    var same = state.me && state.me.nick === nick && (!profileColor || profileColor === state.me.color);
+    if (same || send({ t: 'hello', key: get(PASS_KEY), nick: nick, color: profileColor || undefined })) $('panelAjustes').hidden = true;
+  });
+
+  // ---------------------------------------------------------------- Directorio de la red (C5-18)
+  var directory = { peers: [], help: null };
+  function loadDirectory() {
+    fetch('/api/servidores/' + TOKEN, { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) { if (d) { directory = d; renderDirectory(); } })
+      .catch(function () {});
+  }
+  setInterval(loadDirectory, 15000);
+  // El pase viaja: al ir a otro servidor se lleva el nickname y el color en el fragmento.
+  function carry(link, extra) {
+    if (!/^http:\/\/[0-9.]+:[0-9]+\/s\/[A-Za-z0-9_-]+$/.test(link)) return null;
+    var p = new URLSearchParams();
+    if (state.me) p.set('nick', state.me.nick);
+    var c = safeColor(get(COLOR_KEY));
+    if (c) p.set('color', c);
+    if (get(TEXT_KEY)) p.set('texto', get(TEXT_KEY));
+    if (extra) Object.keys(extra).forEach(function (k) { p.set(k, extra[k]); });
+    return link + '#' + p.toString();
+  }
+  function renderDirectory() {
+    var box = $('listaServidores');
+    box.textContent = '';
+    box.className = $('listaSalas').className;
+    var peers = directory.peers || [];
+    peers.forEach(function (p) {
+      var href = carry(p.link);
+      if (!href) return;
+      var a = el('a', 'room peer');
+      a.href = href;
+      a.style.textDecoration = 'none';
+      a.appendChild(el('span', 'hash', '↗'));
+      var body = el('span', 'body');
+      body.appendChild(el('div', 'name', p.name));
+      body.appendChild(el('div', 'meta', T('Otro servidor de esta red')));
+      a.appendChild(body);
+      box.appendChild(a);
+    });
+    $('otros').hidden = box.childNodes.length === 0;
+    // Una sola #ayuda por red: si la tiene otro servidor, la tarjeta lleva allí.
+    var list = $('listaSalas');
+    var old = $('ayudaFuera');
+    if (old) old.remove();
+    var helpHref = directory.help ? carry(directory.help, { sala: 'ayuda' }) : null;
+    if (helpHref) {
+      var h = el('a', 'room help');
+      h.id = 'ayudaFuera';
+      h.href = helpHref;
+      h.style.textDecoration = 'none';
+      h.appendChild(el('span', 'hash', '?'));
+      var hb = el('span', 'body');
+      hb.appendChild(el('div', 'name', '#ayuda'));
+      hb.appendChild(el('div', 'meta', T('En otro servidor de la red')));
+      h.appendChild(hb);
+      list.insertBefore(h, list.firstChild);
+    }
+  }
+
+  // ---------------------------------------------------------------- Invitaciones y QR (C5-08)
+  function showInvite(m) {
+    var q = '?sala=' + encodeURIComponent(m.room) + (m.code ? '&inv=' + encodeURIComponent(m.code) : '');
+    $('invTitulo').textContent = T((m.code ? 'Invitación a #' : 'QR de #') + m.room);
+    $('invTexto').textContent = T(m.code
+      ? 'Quien lo escanee (ya en esta red) entra en la sala privada. /invitar nueva lo anula.'
+      : 'Lleva directo a la sala.');
+    var box = $('invQr');
+    box.textContent = '';
+    fetch('/qr/' + TOKEN + q, { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.text() : null; })
+      .then(function (svg) {
+        if (!svg) return;
+        // El SVG lo genera este servidor; se lee como imagen, sin insertar HTML.
+        var img = new Image();
+        img.alt = 'QR';
+        img.style.width = '100%';
+        img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+        box.appendChild(img);
+      });
+    $('invDescargar').href = '/qr/' + TOKEN + q + '&descargar=1';
+    $('invitacion').hidden = false;
+  }
+  $('invCerrar').addEventListener('click', function () { $('invitacion').hidden = true; });
+
+  function renderColors(boxId, current, choose) {
+    var box = $(boxId);
+    box.textContent = '';
+    COLORS.forEach(function (c) {
+      var b = el('button');
+      b.type = 'button';
+      b.style.background = c;
+      b.setAttribute('aria-label', T('Color ' + c));
+      b.setAttribute('aria-pressed', String(current() === c));
+      b.addEventListener('click', function () { choose(c); renderColors(boxId, current, choose); });
+      box.appendChild(b);
+    });
+  }
+  renderColors('coloresRegistro', function () { return safeColor(get(COLOR_KEY)); }, function (c) { set(COLOR_KEY, c); });
+  $('vistaLista').addEventListener('click', function () { set(VIEW_KEY, 'lista'); renderRooms(); });
+  $('vistaCuadros').addEventListener('click', function () { set(VIEW_KEY, 'cuadros'); renderRooms(); });
+
+  // Al cerrar o salir de la página se corta la conexión en el acto: nadie se queda contando.
+  window.addEventListener('pagehide', function () {
+    leaving = true;
+    if (ws) try { ws.close(1000); } catch (e) {}
+  });
+  window.addEventListener('pageshow', function (e) {
+    if (e.persisted && leaving) { leaving = false; state.joined = {}; connect(); }
+  });
+
+  $('nick').value = get(NICK_KEY) || '';
+  connect();
+})();
+</script>
+</body>
+</html>

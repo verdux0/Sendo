@@ -1,0 +1,273 @@
+package io.github.verdux0.sendo.core.server
+
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.withCharset
+import io.ktor.server.application.Application
+import io.ktor.server.application.ApplicationCall
+import io.ktor.server.application.install
+import io.ktor.server.plugins.partialcontent.PartialContent
+import io.ktor.server.request.contentLength
+import io.ktor.server.request.receiveChannel
+import io.ktor.server.response.header
+import io.ktor.server.response.respond
+import io.ktor.server.response.respondOutputStream
+import io.ktor.server.response.respondText
+import io.ktor.server.routing.get
+import io.ktor.server.routing.post
+import io.ktor.server.routing.routing
+import io.ktor.utils.io.jvm.javaio.toInputStream
+import java.io.File
+import java.net.URLEncoder
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** Lo que las rutas necesitan saber de la sesión; se puede sustituir en pruebas. */
+class TransferContext(
+    val registry: ShareRegistry,
+    val library: SharedLibrary,
+    private val freeBytes: (File) -> Long = { it.usableSpace },
+    val extras: ServerExtras = ServerExtras(),
+    private val onEvent: (ServerEvent) -> Unit,
+) {
+    /** Biblioteca de una sala (`?sala=`); sin sala, la principal. */
+    fun libraryFor(room: String?): SharedLibrary? = if (room.isNullOrEmpty()) library else extras.roomLibrary(room)
+
+    private val progress = ConcurrentHashMap<String, TransferProgress>()
+
+    fun progressFor(item: LibraryItem): TransferProgress = progress.getOrPut(item.id) {
+        TransferProgress(
+            total = item.file.size,
+            onProgress = { sent, total -> onEvent(ServerEvent.Progress(item.id, sent, total)) },
+            onCompleted = { onEvent(ServerEvent.Completed(item.id)) },
+        )
+    }
+
+    fun freeSpace(dir: File): Long = freeBytes(dir)
+
+    fun peerOpened() = onEvent(ServerEvent.PeerOpened)
+
+    fun zipCompleted() = onEvent(ServerEvent.ZipCompleted)
+
+    fun uploaded(item: LibraryItem) = onEvent(ServerEvent.Uploaded(item.id))
+
+    fun expired() = onEvent(ServerEvent.Expired)
+}
+
+/**
+ * Rutas de la sesión:
+ * - `GET /s/{token}`: entrada (URL del QR del enlace): chat y salas si hay chat; si no, la galería.
+ * - `GET /g/{token}?sala=…`: galería de una sala (B4-03, C5-01).
+ * - `WS /ws/{token}`: chat (C5-03), en [chatModule].
+ * - `GET /ayuda/{token}/{pagina}`: páginas de ayuda de #ayuda (C5-16).
+ * - `GET /qr/{token}?sala=&inv=`: QR de una sala (C5-08). `GET /api/servidores/{token}`: directorio (C5-18).
+ * - `GET /speed/{token}/down` y `POST /speed/{token}/up`: prueba de velocidad (C5-17).
+ * Todas las rutas de archivos aceptan `?sala=` para la biblioteca de una sala.
+ * - `GET /api/files/{token}`: lista de la biblioteca en JSON (B4-02).
+ * - `GET /d/{token}/{id}`: un archivo, con rangos HTTP; `?inline=1` para miniaturas, sin contar.
+ * - `GET /zip/{token}`: todo en un ZIP al vuelo (B4-04).
+ * - `POST /u/{token}?name=…&nick=…`: subida de un visitante, si el dueño lo permite (B4-05).
+ * Todo lo demás responde 404; un enlace caducado, 410.
+ */
+fun Application.transferModule(context: TransferContext) {
+    install(PartialContent)
+    chatModule(context)
+    routing {
+        get("/s/{token}") {
+            val share = call.findShare(context) ?: return@get
+            context.peerOpened()
+            call.response.header(HttpHeaders.CacheControl, "no-store")
+            val page = if (context.extras.chat != null) ChatPages.app(share) else ReceptorPage.render(share)
+            call.respondText(page, ContentType.Text.Html.withCharset(Charsets.UTF_8))
+        }
+        get("/g/{token}") {
+            val share = call.findShare(context) ?: return@get
+            call.response.header(HttpHeaders.CacheControl, "no-store")
+            call.respondText(ReceptorPage.render(share), ContentType.Text.Html.withCharset(Charsets.UTF_8))
+        }
+        get("/ayuda/{token}/{page}") {
+            val share = call.findShare(context) ?: return@get
+            val page = ChatPages.help(share, call.parameters["page"], context.extras.joinInfo())
+            if (page == null) {
+                call.respond(HttpStatusCode.NotFound)
+                return@get
+            }
+            call.response.header(HttpHeaders.CacheControl, "no-store")
+            call.respondText(page, ContentType.Text.Html.withCharset(Charsets.UTF_8))
+        }
+        // QR de una sala (C5-08): lleva al enlace de este servidor con la sala y, si es privada, la
+        // invitación en el fragmento. Con ?descargar=1 se baja como archivo.
+        get("/qr/{token}") {
+            call.findShare(context) ?: return@get
+            val room = call.request.queryParameters["sala"]?.takeIf { ROOM_PARAM.matches(it) }
+            val code = call.request.queryParameters["inv"]?.takeIf { CODE_PARAM.matches(it) }
+            val link = context.extras.joinInfo()?.link
+            val svg = if (room == null || link == null) {
+                null
+            } else {
+                val fragment = "#sala=" + URLEncoder.encode(room, "UTF-8") + (code?.let { "&inv=$it" } ?: "")
+                context.extras.qrSvg(link + fragment)
+            }
+            if (svg == null) {
+                call.respond(HttpStatusCode.NotFound)
+                return@get
+            }
+            call.response.header(HttpHeaders.CacheControl, "no-store")
+            if (call.request.queryParameters["descargar"] == "1") {
+                call.response.header(HttpHeaders.ContentDisposition, "attachment; filename=\"sendo-sala.svg\"")
+            }
+            call.respondText(svg, ContentType.Image.SVG)
+        }
+        // Directorio de la red (C5-18): los demás servidores y dónde está la #ayuda.
+        get("/api/servidores/{token}") {
+            call.findShare(context) ?: return@get
+            val dir = context.extras.directory()
+            val json = buildString {
+                append("{\"peers\":[")
+                dir.peers.forEachIndexed { i, p ->
+                    if (i > 0) append(',')
+                    append("{\"name\":\"").append(ReceptorPage.json(p.name))
+                    append("\",\"link\":\"").append(ReceptorPage.json(p.link)).append("\"}")
+                }
+                append("],\"help\":")
+                if (dir.helpAt ==
+                    null
+                ) {
+                    append("null")
+                } else {
+                    append('"').append(ReceptorPage.json(dir.helpAt)).append('"')
+                }
+                append('}')
+            }
+            call.response.header(HttpHeaders.CacheControl, "no-store")
+            call.respondText(json, ContentType.Application.Json)
+        }
+        get("/speed/{token}/down") {
+            call.findShare(context) ?: return@get
+            val bytes = SpeedTest.bytes(call.request.queryParameters["mb"])
+            call.response.header(HttpHeaders.CacheControl, "no-store")
+            call.respondOutputStream(ContentType.Application.OctetStream, contentLength = bytes) {
+                SpeedTest.write(this, bytes)
+            }
+        }
+        post("/speed/{token}/up") {
+            call.findShare(context) ?: return@post
+            val received = withContext(Dispatchers.IO) {
+                call.receiveChannel().toInputStream().use { SpeedTest.drain(it) }
+            }
+            call.respondText("{\"bytes\":$received}", ContentType.Application.Json)
+        }
+        get("/api/files/{token}") {
+            call.findShare(context) ?: return@get
+            val library = call.roomLibrary(context) ?: return@get
+            call.response.header(HttpHeaders.CacheControl, "no-store")
+            call.respondText(ReceptorPage.filesJson(library), ContentType.Application.Json)
+        }
+        get("/d/{token}/{id}") {
+            call.findShare(context) ?: return@get
+            val library = call.roomLibrary(context) ?: return@get
+            val item = library.find(call.parameters["id"])
+            if (item == null) {
+                call.respond(HttpStatusCode.NotFound)
+                return@get
+            }
+            val inline = call.request.queryParameters["inline"] == "1"
+            call.respond(ServedFileContent(item.file, if (inline) null else context.progressFor(item), inline))
+        }
+        get("/zip/{token}") {
+            call.findShare(context) ?: return@get
+            val library = call.roomLibrary(context) ?: return@get
+            val items = library.items.value
+            if (items.isEmpty()) {
+                call.respond(HttpStatusCode.NotFound)
+                return@get
+            }
+            call.response.header(HttpHeaders.ContentDisposition, ReceptorPage.contentDisposition(ZIP_NAME))
+            call.response.header(HttpHeaders.CacheControl, "no-store")
+            call.respondOutputStream(ContentType.Application.Zip) {
+                ZipWriter.write(items, this)
+                context.zipCompleted()
+            }
+        }
+        post("/u/{token}") {
+            call.findShare(context) ?: return@post
+            val library = call.roomLibrary(context) ?: return@post
+            call.receiveUpload(context, library)
+        }
+    }
+}
+
+private const val ZIP_NAME = "sendo.zip"
+
+/** La biblioteca de `?sala=`, o 404 si esa sala no existe. */
+private suspend fun ApplicationCall.roomLibrary(context: TransferContext): SharedLibrary? {
+    val library = context.libraryFor(request.queryParameters["sala"])
+    if (library == null) respond(HttpStatusCode.NotFound)
+    return library
+}
+
+private suspend fun ApplicationCall.receiveUpload(context: TransferContext, library: SharedLibrary) {
+    val policy = library.uploadPolicy
+    if (policy == null || !library.uploadsAllowed.value) return reject(UploadRejection.DISABLED)
+    val name = Uploads.sanitizeFileName(request.queryParameters["name"])
+    val nick = Uploads.sanitizeNick(request.queryParameters["nick"])
+    if (name == null || nick == null) return reject(UploadRejection.BAD_REQUEST)
+
+    val used = library.uploadedBytes()
+    val free = withContext(Dispatchers.IO) {
+        policy.dir.mkdirs()
+        context.freeSpace(policy.dir)
+    }
+    Uploads.check(policy, request.contentLength(), used, free)?.let { return reject(it) }
+    val allowance = Uploads.allowance(policy, used, free)
+
+    val target = withContext(Dispatchers.IO) { Uploads.createTarget(policy.dir, name) }
+    try {
+        val channel = receiveChannel()
+        withContext(Dispatchers.IO) { channel.toInputStream().use { Uploads.copyLimited(it, target, allowance) } }
+    } catch (e: UploadTooLargeException) {
+        return reject(UploadRejection.TOO_LARGE)
+    }
+    // Si el dueño apagó las subidas mientras llegaba el archivo, no se publica.
+    if (!library.uploadsAllowed.value) {
+        withContext(Dispatchers.IO) { target.delete() }
+        return reject(UploadRejection.DISABLED)
+    }
+    val mime = Uploads.mimeFor(target.name, request.headers[HttpHeaders.ContentType])
+    val item = library.add(UploadedFile(target, target.name, mime), Owner.Visitor(nick))
+    context.uploaded(item)
+    respondText(ReceptorPage.itemJson(item), ContentType.Application.Json, HttpStatusCode.Created)
+}
+
+private suspend fun ApplicationCall.reject(rejection: UploadRejection) {
+    respondText(
+        rejection.message,
+        ContentType.Text.Plain.withCharset(Charsets.UTF_8),
+        HttpStatusCode.fromValue(rejection.status),
+    )
+}
+
+private suspend fun ApplicationCall.findShare(context: TransferContext): Share? =
+    when (val found = context.registry.lookup(parameters["token"])) {
+        is ShareRegistry.Lookup.Found -> found.share
+
+        ShareRegistry.Lookup.Expired -> {
+            context.expired()
+            respondText(
+                ReceptorPage.expiredPage,
+                ContentType.Text.Html.withCharset(Charsets.UTF_8),
+                HttpStatusCode.Gone,
+            )
+            null
+        }
+
+        ShareRegistry.Lookup.Unknown -> {
+            respond(HttpStatusCode.NotFound)
+            null
+        }
+    }
+
+private val ROOM_PARAM = Regex("^[\\p{Ll}\\p{Lo}\\p{N}_-]{2,24}$")
+private val CODE_PARAM = Regex("^[A-Za-z0-9_-]{8,64}$")

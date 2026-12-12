@@ -1,0 +1,217 @@
+package io.github.verdux0.sendo
+
+import android.app.Application
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import androidx.core.content.ContextCompat
+import io.github.verdux0.sendo.core.data.NetworkSettings
+import io.github.verdux0.sendo.core.data.NetworkSettingsStore
+import io.github.verdux0.sendo.core.data.Profile
+import io.github.verdux0.sendo.core.data.ProfileStore
+import io.github.verdux0.sendo.core.network.BleBridgeTransport
+import io.github.verdux0.sendo.core.network.HotspotCredentialRules
+import io.github.verdux0.sendo.core.network.LocalOnlyHotspotSource
+import io.github.verdux0.sendo.core.network.NetworkSource
+import io.github.verdux0.sendo.core.network.NsdDiscovery
+import io.github.verdux0.sendo.core.network.SameWifiSource
+import io.github.verdux0.sendo.core.network.ServerDiscovery
+import io.github.verdux0.sendo.core.server.ContentUriFile
+import io.github.verdux0.sendo.core.server.KtorTransferServer
+import io.github.verdux0.sendo.core.server.LibraryItem
+import io.github.verdux0.sendo.core.server.ServedFile
+import io.github.verdux0.sendo.core.session.ChatOptions
+import io.github.verdux0.sendo.core.session.KnownWifi
+import io.github.verdux0.sendo.core.session.SendSession
+import io.github.verdux0.sendo.core.session.isActive
+import java.io.File
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+
+/** Cómo consigue red la sesión. */
+enum class SendMode {
+    /** Modo A: el móvil crea su propia red; si no puede, pasa solo a la Wi-Fi actual. */
+    OWN_NETWORK,
+
+    /** Modo C: la Wi-Fi o el punto de acceso que ya hay. */
+    SAME_WIFI,
+}
+
+/** Archivos recibidos desde «Compartir» de otra app, a la espera de elegir cómo compartirlos. */
+data class SharedOffer(val files: List<ServedFile>)
+
+/**
+ * Dueña de la sesión. La sesión vive aquí y [TransferService] la mantiene viva en primer plano;
+ * la interfaz solo la observa. Sin Hilt de momento: con un único servicio basta con pedirla a la
+ * aplicación.
+ */
+class SendoApplication : Application() {
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    private val sameWifi by lazy { SameWifiSource() }
+    private val ownNetwork by lazy {
+        LocalOnlyHotspotSource(this, preferred = {
+            _network.value.let { HotspotCredentialRules.resolve(it.name, it.password) }
+        })
+    }
+
+    private val networkStore by lazy { NetworkSettingsStore(this) }
+
+    /** Servidores Sendo de la misma red (C5-18): anuncia el propio y encuentra los demás. */
+    val discovery: ServerDiscovery by lazy { NsdDiscovery(this) }
+    private val profileStore by lazy { ProfileStore(this) }
+
+    private val _profile = MutableStateFlow<Profile?>(null)
+
+    /** El pase (nickname) y lo que el dueño decide de su servidor; null hasta leerlo del móvil. */
+    val profile: StateFlow<Profile?> = _profile.asStateFlow()
+
+    private val _network = MutableStateFlow(NetworkSettings())
+
+    /** Nombre y contraseña elegidos para la red propia (vacíos: Android los elige). */
+    val network: StateFlow<NetworkSettings> = _network.asStateFlow()
+
+    /** Carpeta privada de las subidas de visitantes (B4-05); se vacía al terminar cada sesión. */
+    private val uploadDir: File by lazy { File(filesDir, "subidas") }
+
+    val session: SendSession by lazy {
+        SendSession(
+            scope = appScope,
+            network = sameWifi,
+            server = KtorTransferServer(),
+            uploadDir = uploadDir,
+            discovery = discovery,
+            bridgeTransport = BleBridgeTransport(this),
+        )
+    }
+
+    private val persisted: MutableSet<Uri> = ConcurrentHashMap.newKeySet()
+
+    private val _shared = MutableStateFlow<SharedOffer?>(null)
+    val shared: StateFlow<SharedOffer?> = _shared.asStateFlow()
+
+    override fun onCreate() {
+        super.onCreate()
+        createNotificationChannel()
+        appScope.launch {
+            runCatching { networkStore.settings.first() }.onSuccess { _network.value = it }
+            // Se guarda al dejar de escribir un momento, no en cada tecla.
+            _network.drop(1).collectLatest {
+                delay(SAVE_DELAY_MILLIS)
+                runCatching { networkStore.save(it) }
+            }
+        }
+        appScope.launch {
+            _profile.value = runCatching { profileStore.profile.first() }.getOrDefault(Profile())
+            _profile.drop(1).collectLatest { value ->
+                if (value == null) return@collectLatest
+                session.setServerName(value.serverName)
+                session.setAllowRooms(value.allowRooms)
+                delay(SAVE_DELAY_MILLIS)
+                runCatching { profileStore.save(value) }
+            }
+        }
+        // Si el sistema mató la app a mitad de una sesión, no quedan subidas huérfanas ni permisos.
+        appScope.launch(Dispatchers.IO) {
+            uploadDir.listFiles()?.forEach { it.deleteRecursively() }
+            contentResolver.persistedUriPermissions.forEach { release(it.uri) }
+        }
+        // Al terminar la sesión se devuelven los permisos de lectura de los archivos del dueño.
+        appScope.launch {
+            session.state.distinctUntilChangedBy { it.isActive }.collect { if (!it.isActive) releaseAll() }
+        }
+    }
+
+    /**
+     * Pide a Android que mantenga el permiso de lectura de lo elegido con el selector. Sin esto,
+     * el permiso temporal puede caducar mientras se comparte y la descarga falla con
+     * «Permission Denial». Lo que llega por «Compartir» no lo admite y se ignora en silencio.
+     */
+    fun keepAccess(uris: List<Uri>) {
+        uris.forEach { uri ->
+            runCatching {
+                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                persisted.add(uri)
+            }
+        }
+    }
+
+    /** Quita un archivo de la biblioteca y, si nadie más lo usa, devuelve su permiso. */
+    fun removeItem(item: LibraryItem) {
+        session.remove(item.id)
+        val uri = (item.file as? ContentUriFile)?.uri ?: return
+        if (session.items.value.none { (it.file as? ContentUriFile)?.uri == uri }) release(uri)
+    }
+
+    private fun releaseAll() = persisted.toList().forEach(::release)
+
+    private fun release(uri: Uri) {
+        runCatching { contentResolver.releasePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        persisted.remove(uri)
+    }
+
+    fun setNetwork(value: NetworkSettings) {
+        _network.value = value
+    }
+
+    fun setProfile(value: Profile) {
+        _profile.value = value
+    }
+
+    fun offerShared(offer: SharedOffer?) {
+        _shared.value = offer
+    }
+
+    /** «Compartir» desde otra app: si ya hay sesión, se añaden; si no, quedan a la espera. */
+    fun receiveShared(files: List<ServedFile>) {
+        if (files.isEmpty()) return
+        if (session.state.value.isActive && session.addFiles(files)) return
+        _shared.value = SharedOffer(files)
+    }
+
+    /** Arranca el servidor (primero) y el servicio en primer plano; luego se añaden archivos. */
+    fun startSharing(files: List<ServedFile>, mode: SendMode) {
+        _shared.value = null
+        val profile = _profile.value ?: Profile()
+        val chat =
+            ChatOptions(hostNick = profile.nick, serverName = profile.serverName, allowRooms = profile.allowRooms)
+        val router = profile.routerSsid.trim().takeIf { it.isNotEmpty() }?.let {
+            KnownWifi(it, profile.routerPassword.ifEmpty { null })
+        }
+        session.start(files, sources(mode), chat = chat, knownWifi = router)
+        runCatching { ContextCompat.startForegroundService(this, Intent(this, TransferService::class.java)) }
+    }
+
+    /** Recurso automático (S7-03): primero la red propia y, si falla, la Wi-Fi actual. */
+    private fun sources(mode: SendMode): List<NetworkSource> = when (mode) {
+        SendMode.OWN_NETWORK -> listOf(ownNetwork, sameWifi)
+        SendMode.SAME_WIFI -> listOf(sameWifi)
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val channel = NotificationChannel(
+            TransferService.CHANNEL_ID,
+            getString(R.string.notification_channel),
+            NotificationManager.IMPORTANCE_LOW,
+        )
+        getSystemService(NotificationManager::class.java)?.createNotificationChannel(channel)
+    }
+
+    private companion object {
+        const val SAVE_DELAY_MILLIS = 400L
+    }
+}

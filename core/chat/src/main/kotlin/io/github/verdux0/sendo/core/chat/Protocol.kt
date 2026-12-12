@@ -1,0 +1,245 @@
+package io.github.verdux0.sendo.core.chat
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+
+/**
+ * Mensajes del WebSocket `/ws/{token}` en JSON (C5-03). El campo `t` dice el tipo.
+ *
+ * Del navegador al servidor:
+ * - `hello {key?, nick?, color?}`: entrar con el pase guardado o registrar un nickname. Con el
+ *   pase y otro nickname o color, los cambia.
+ * - `say {room, text}`: un mensaje o un comando (`/join #sala`, `/kick neo`…).
+ * - `join {room, code?}` y `part {room}`: lo mismo que `/join` y `/part`, para los botones. El
+ *   código es la invitación de una sala privada.
+ */
+sealed interface ClientMessage {
+    data class Hello(val key: String?, val nick: String?, val color: String? = null) : ClientMessage
+
+    data class Say(val room: String, val text: String) : ClientMessage
+
+    data class Join(val room: String, val code: String? = null) : ClientMessage
+
+    data class Part(val room: String) : ClientMessage
+
+    companion object {
+        /** Tamaño máximo de un mensaje del navegador; lo que pase de aquí se descarta sin leerlo. */
+        const val MAX_FRAME_CHARS = 4_096
+
+        fun parse(text: String): ClientMessage? {
+            if (text.length > MAX_FRAME_CHARS) return null
+            val obj = runCatching { Json.parseToJsonElement(text) as? JsonObject }.getOrNull() ?: return null
+            fun str(name: String): String? = runCatching { obj[name]?.jsonPrimitive?.contentOrNull }.getOrNull()
+            return when (str("t")) {
+                "hello" -> Hello(str("key"), str("nick"), str("color"))
+                "say" -> Say(str("room") ?: return null, str("text") ?: return null)
+                "join" -> Join(str("room") ?: return null, str("code"))
+                "part" -> Part(str("room") ?: return null)
+                else -> null
+            }
+        }
+    }
+}
+
+/** Rol de alguien en una sala. El dueño del servidor no aparece como tal: no se delata. */
+enum class Role(val id: String) {
+    OWNER("owner"),
+    MOD("mod"),
+    MEMBER("member"),
+}
+
+/** Lo que ve cualquiera de una sala en la lista. */
+data class RoomInfo(
+    val id: String,
+    val topic: String,
+    val ownerNick: String?,
+    val count: Int,
+    val capacity: Int,
+    val help: Boolean,
+    val uploads: Boolean,
+    /** Solo se entra con invitación; solo la ven quienes ya están admitidos. */
+    val private: Boolean = false,
+    /** Comparte mensajes con las salas del mismo nombre de otras redes, por el puente (C5-09). */
+    val bridged: Boolean = false,
+)
+
+/** Alguien en la lista de una sala. */
+data class Member(val nick: String, val role: Role, val color: String)
+
+/**
+ * Un mensaje del historial de una sala. Solo vive en la memoria del servidor: se borra al cerrar
+ * la sala o al detener Sendo, y nunca se escribe en disco.
+ */
+data class Said(val from: String, val color: String, val text: String, val ts: Long, val action: Boolean)
+
+/** Un enlace a una página de ayuda que sirve el propio servidor (`/ayuda/{token}/{page}`). */
+data class HelpLink(val label: String, val page: String)
+
+/** Una tarjeta fija arriba de #ayuda. */
+data class Pinned(val title: String, val text: String, val link: HelpLink?)
+
+/** Mensajes del servidor al navegador, ya en texto JSON. */
+object Out {
+    fun welcome(
+        nick: String,
+        key: String,
+        color: String,
+        server: String,
+        canCreate: Boolean,
+        serverOwner: Boolean,
+    ): String = obj("welcome") {
+        put("nick", nick)
+        put("color", color)
+        put("key", key)
+        put("server", server)
+        put("canCreate", canCreate)
+        put("serverOwner", serverOwner)
+    }
+
+    /** [reason]: `missing`, `invalid` o `unknown` (el pase guardado ya no existe). */
+    fun needNick(reason: String): String = obj("need_nick") { put("reason", reason) }
+
+    fun rooms(list: List<RoomInfo>, server: String, canCreate: Boolean): String = obj("rooms") {
+        put("server", server)
+        put("canCreate", canCreate)
+        putJsonArray("list") { list.forEach { add(room(it)) } }
+    }
+
+    fun joined(
+        info: RoomInfo,
+        role: Role,
+        members: List<Member>,
+        pinned: List<Pinned>,
+        history: List<Said> = emptyList(),
+    ): String = obj("joined") {
+        put("room", room(info))
+        put("role", role.id)
+        put("members", members(members))
+        putJsonArray("history") {
+            history.forEach { h ->
+                addJsonObject {
+                    put("from", h.from)
+                    put("color", h.color)
+                    put("text", h.text)
+                    put("ts", h.ts)
+                    put("kind", if (h.action) "me" else "text")
+                }
+            }
+        }
+        putJsonArray("pinned") {
+            pinned.forEach { p ->
+                addJsonObject {
+                    put("title", p.title)
+                    put("text", p.text)
+                    p.link?.let { put("link", link(it)) }
+                }
+            }
+        }
+    }
+
+    fun members(room: String, members: List<Member>): String = obj("members") {
+        put("room", room)
+        put("list", members(members))
+    }
+
+    fun message(room: String, said: Said): String = obj("msg") {
+        put("room", room)
+        put("from", said.from)
+        put("color", said.color)
+        put("text", said.text)
+        put("ts", said.ts)
+        put("kind", if (said.action) "me" else "text")
+    }
+
+    fun private(from: String, to: String, text: String, ts: Long): String = obj("pm") {
+        put("from", from)
+        put("to", to)
+        put("text", text)
+        put("ts", ts)
+    }
+
+    /** Aviso del sistema; en una sala si [room] no es null. */
+    fun notice(room: String?, text: String): String = obj("notice") {
+        room?.let { put("room", it) }
+        put("text", text)
+    }
+
+    /** Respuesta del bot de #ayuda (o de `/comandos`), solo para quien preguntó. */
+    fun bot(room: String, text: String, links: List<HelpLink> = emptyList()): String = obj("bot") {
+        put("room", room)
+        put("text", text)
+        putJsonArray("links") { links.forEach { add(link(it)) } }
+    }
+
+    /** [reason]: `part`, `kick`, `ban` o `closed`. */
+    fun left(room: String, reason: String): String = obj("left") {
+        put("room", room)
+        put("reason", reason)
+    }
+
+    fun error(text: String): String = obj("error") { put("text", text) }
+
+    /**
+     * Invitación a una sala, solo para quien la pidió: la página enseña su QR. Sin [code] es una
+     * sala pública y el QR solo lleva a ella.
+     */
+    fun invite(room: String, code: String?): String = obj("invite") {
+        put("room", room)
+        put("code", code)
+    }
+
+    private fun room(r: RoomInfo): JsonObject = buildJsonObject {
+        put("id", r.id)
+        put("topic", r.topic)
+        put("owner", r.ownerNick)
+        put("count", r.count)
+        put("cap", r.capacity)
+        put("help", r.help)
+        put("uploads", r.uploads)
+        put("private", r.private)
+        put("bridged", r.bridged)
+    }
+
+    /** Saludo entre servidores por el puente: dice cómo se llama este. */
+    fun bridgeHello(server: String): String = obj("bhello") { put("server", server) }
+
+    /** Un mensaje de sala que cruza el puente. [id] evita que dé vueltas entre varios servidores. */
+    fun bridgeMessage(id: String, room: String, server: String, said: Said): String = obj("bmsg") {
+        put("id", id)
+        put("room", room)
+        put("server", server)
+        put("from", said.from)
+        put("color", said.color)
+        put("text", said.text)
+        put("kind", if (said.action) "me" else "text")
+    }
+
+    private fun members(list: List<Member>): JsonArray = buildJsonArray {
+        list.forEach { m ->
+            addJsonObject {
+                put("nick", m.nick)
+                put("role", m.role.id)
+                put("color", m.color)
+            }
+        }
+    }
+
+    private fun link(l: HelpLink): JsonObject = buildJsonObject {
+        put("label", l.label)
+        put("page", l.page)
+    }
+
+    private inline fun obj(type: String, block: JsonObjectBuilder.() -> Unit): String = buildJsonObject {
+        put("t", type)
+        block()
+    }.toString()
+}

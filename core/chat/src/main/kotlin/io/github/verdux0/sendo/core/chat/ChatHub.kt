@@ -1,0 +1,823 @@
+package io.github.verdux0.sendo.core.chat
+
+import java.security.SecureRandom
+import java.util.Base64
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
+
+/** Límites del chat. Los valores por defecto sobran para una fiesta y frenan abusos. */
+data class ChatLimits(
+    val maxText: Int = 400,
+    val maxPasses: Int = 2_000,
+    val maxRooms: Int = 40,
+    val maxRoomsPerPass: Int = 5,
+    val defaultCapacity: Int = 50,
+    val maxCapacity: Int = 200,
+    val maxTopic: Int = 120,
+    /** Mensajes seguidos que se permiten antes de frenar, y cuántos se recuperan por segundo. */
+    val burst: Int = 6,
+    val refillPerSecond: Double = 1.0,
+    /** Mensajes que recuerda cada sala para quien entra después. Solo en memoria. */
+    val historyPerRoom: Int = 100,
+)
+
+/** Avisos para la sesión: cada sala tiene su biblioteca y todo cuenta como actividad. */
+interface ChatListener {
+    fun roomCreated(roomId: String) {}
+
+    fun roomClosed(roomId: String) {}
+
+    fun uploadsChanged(roomId: String, allowed: Boolean) {}
+
+    fun activity() {}
+
+    object None : ChatListener
+}
+
+/** Una conexión WebSocket abierta. El servidor le pasa lo que llega y avisa al cerrarse. */
+interface ChatLink {
+    fun receive(text: String)
+
+    fun closed()
+}
+
+/**
+ * El chat de un servidor (C5-02): pases, salas, roles y moderación, todo en memoria.
+ *
+ * - Nada se escribe en disco ni se guarda la IP de nadie: el hub ni siquiera la conoce.
+ * - Historial corto en memoria: cada sala recuerda sus últimos mensajes para quien entra después.
+ *   Se pierde al cerrar la sala o al detener Sendo; nunca va a disco.
+ * - Cada uno es dueño de lo que crea: el dueño de una sala la administra; el dueño del servidor
+ *   no puede tocar las salas de otros.
+ *
+ * Todas las operaciones van bajo un mismo cerrojo; [ChatLink.receive] se puede llamar desde
+ * cualquier hilo. `send` no debe bloquear: devuelve false si la conexión va tan lenta que ya no
+ * cabe nada, y entonces se cierra.
+ */
+class ChatHub(
+    serverName: String = DEFAULT_SERVER_NAME,
+    private val limits: ChatLimits = ChatLimits(),
+    private val listener: ChatListener = ChatListener.None,
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val random: SecureRandom = SecureRandom(),
+) {
+    private class Pass(val id: String, val key: String, var nick: String, val serverOwner: Boolean) {
+        var color: String = Names.defaultColor(nick)
+    }
+
+    private class Room(
+        val id: String,
+        var topic: String,
+        val ownerPassId: String?,
+        var capacity: Int,
+        val help: Boolean,
+    ) {
+        var uploads = false
+        val mods = mutableSetOf<String>()
+        val banned = mutableSetOf<String>()
+        val history = ArrayDeque<Said>()
+        var private = false
+        var invite: String? = null
+
+        /** Pases que ya entraron en la sala privada: vuelven sin código. */
+        val admitted = mutableSetOf<String>()
+
+        /** Enlazada por el puente con las salas del mismo nombre de otras redes (C5-09). */
+        var bridged = false
+    }
+
+    /** Otro servidor unido por el puente. Solo intercambia mensajes de salas enlazadas. */
+    private inner class Bridge(val id: Long, val send: (String) -> Boolean, val close: () -> Unit) : ChatLink {
+        var server: String? = null
+        var open = true
+        var tokens = BRIDGE_BURST.toDouble()
+        var lastRefill = clock()
+
+        override fun receive(text: String) = synchronized(lock) { bridgeReceive(this, text) }
+
+        override fun closed() = synchronized(lock) {
+            open = false
+            bridges.remove(id)
+            Unit
+        }
+    }
+
+    private val bridges = linkedMapOf<Long, Bridge>()
+    private var nextBridgeId = 1L
+
+    /** Ids de mensajes ya vistos por el puente, para no repetirlos si la red tiene un ciclo. */
+    private val seen = LinkedHashSet<String>()
+
+    private inner class Conn(val id: Long, val send: (String) -> Boolean, val close: () -> Unit) : ChatLink {
+        var pass: Pass? = null
+        val rooms = linkedSetOf<String>()
+        var tokens = limits.burst.toDouble()
+        var lastRefill = clock()
+        var open = true
+
+        override fun receive(text: String) = synchronized(lock) { handle(this, text) }
+
+        override fun closed() = synchronized(lock) { drop(this) }
+    }
+
+    private val lock = Any()
+    private var nextConnId = 1L
+    private val conns = linkedMapOf<Long, Conn>()
+    private val passesByKey = HashMap<String, Pass>()
+    private val passesByNick = HashMap<String, Pass>()
+    private val rooms = linkedMapOf<String, Room>()
+
+    private var serverName = Names.cleanLine(serverName, Names.SERVER_MAX).ifEmpty { DEFAULT_SERVER_NAME }
+    private var allowRooms = true
+    private var helpHidden = false
+
+    init {
+        rooms[HelpBot.ROOM] = Room(HelpBot.ROOM, "Ayuda de Sendo", null, limits.maxCapacity * 10, help = true)
+    }
+
+    // ---------------------------------------------------------------- API para el servidor y la app
+
+    /** Una conexión nueva. Hasta que mande `hello` no puede hacer nada. */
+    fun open(send: (String) -> Boolean, close: () -> Unit): ChatLink = synchronized(lock) {
+        val conn = Conn(nextConnId++, send, close)
+        conns[conn.id] = conn
+        conn
+    }
+
+    /**
+     * Pase del dueño del servidor, para que la app entre en su propio chat con `#pase=…`.
+     * Si el nickname está cogido se le añade un número, como a cualquiera.
+     */
+    fun hostKey(nick: String): String = synchronized(lock) {
+        passesByKey.values.firstOrNull { it.serverOwner }?.let { return it.key }
+        val clean = Names.cleanNick(nick) ?: DEFAULT_HOST_NICK
+        newPass(clean, serverOwner = true).key
+    }
+
+    /**
+     * Crea una sala a nombre del dueño del servidor (la sala inicial). Devuelve su id o null si
+     * el nombre no vale o ya existe.
+     */
+    fun createHostRoom(name: String): String? = synchronized(lock) {
+        val owner = passesByKey.values.firstOrNull { it.serverOwner } ?: return null
+        val id = Names.roomId(name) ?: return null
+        if (id in rooms) return null
+        rooms[id] = Room(id, "", owner.id, limits.defaultCapacity, help = false).also { it.bridged = true }
+        listener.roomCreated(id)
+        broadcastRooms()
+        id
+    }
+
+    /**
+     * Une otro servidor por el puente (C5-09). [send] no debe bloquear; lo que llega se pasa a
+     * [ChatLink.receive]. Hay que mandar antes [bridgeHello] al otro lado.
+     */
+    fun attachBridge(send: (String) -> Boolean, close: () -> Unit): ChatLink = synchronized(lock) {
+        Bridge(nextBridgeId++, send, close).also { bridges[it.id] = it }
+    }
+
+    fun bridgeHello(): String = synchronized(lock) { Out.bridgeHello(serverName) }
+
+    /** Servidores unidos ahora mismo por el puente. */
+    fun bridgeCount(): Int = synchronized(lock) { bridges.values.count { it.server != null } }
+
+    fun setServerName(name: String) = synchronized(lock) {
+        serverName = Names.cleanLine(name, Names.SERVER_MAX).ifEmpty { DEFAULT_SERVER_NAME }
+        broadcastRooms()
+    }
+
+    /**
+     * Esconde la #ayuda de la lista cuando otro servidor más antiguo de la red la tiene (C5-18):
+     * una sola #ayuda por red. La página enlaza entonces a la del otro servidor.
+     */
+    fun setHelpHidden(hidden: Boolean) = synchronized(lock) {
+        if (helpHidden == hidden) return@synchronized
+        helpHidden = hidden
+        broadcastRooms()
+    }
+
+    /** Interruptor del dueño del servidor: si los demás pueden crear salas. */
+    fun setAllowRooms(allowed: Boolean) = synchronized(lock) {
+        allowRooms = allowed
+        broadcastRooms()
+    }
+
+    /** Si la sala admite subidas de sus miembros (lo decide su dueño con `/subidas`). */
+    fun uploadsAllowed(roomId: String?): Boolean = synchronized(lock) { rooms[roomId]?.uploads == true }
+
+    /** Para el dueño del servidor: activar las subidas de una sala suya desde la app. */
+    fun setHostRoomUploads(roomId: String, allowed: Boolean): Unit = synchronized(lock) {
+        val room = rooms[roomId] ?: return
+        val owner = passesByKey.values.firstOrNull { it.serverOwner } ?: return
+        if (room.ownerPassId != owner.id) return
+        setUploads(room, allowed)
+    }
+
+    fun roomIds(): List<String> = synchronized(lock) { rooms.keys.toList() }
+
+    fun roomList(): List<RoomInfo> = synchronized(lock) { rooms.values.map(::info) }
+
+    /** Personas distintas conectadas ahora mismo. */
+    fun onlineCount(): Int = synchronized(lock) { conns.values.mapNotNull { it.pass?.id }.toSet().size }
+
+    /** Cierra todas las conexiones y lo olvida todo (al parar la sesión). */
+    fun shutdown() = synchronized(lock) {
+        conns.values.toList().forEach { runCatching { it.close() } }
+        conns.clear()
+        bridges.values.toList().forEach { runCatching { it.close() } }
+        bridges.clear()
+        seen.clear()
+        passesByKey.clear()
+        passesByNick.clear()
+        rooms.values.forEach { it.history.clear() }
+        rooms.keys.filter { it != HelpBot.ROOM }.forEach { listener.roomClosed(it) }
+        rooms.clear()
+    }
+
+    // ---------------------------------------------------------------- Protocolo
+
+    private fun handle(conn: Conn, text: String) {
+        if (!conn.open) return
+        when (val msg = ClientMessage.parse(text)) {
+            null -> conn.out(Out.error("Mensaje no válido."))
+
+            is ClientMessage.Hello -> hello(conn, msg)
+
+            else -> {
+                val pass = conn.pass ?: return conn.out(Out.needNick("missing"))
+                listener.activity()
+                when (msg) {
+                    is ClientMessage.Say -> say(conn, pass, msg.room, msg.text)
+                    is ClientMessage.Join -> join(conn, pass, msg.room, msg.code)
+                    is ClientMessage.Part -> part(conn, Names.roomId(msg.room) ?: msg.room, "part")
+                    is ClientMessage.Hello -> Unit
+                }
+            }
+        }
+    }
+
+    private fun hello(conn: Conn, msg: ClientMessage.Hello) {
+        val wantedNick = msg.nick?.takeIf { it.isNotBlank() }
+        val known = msg.key?.let { passesByKey[it] }
+        val pass = when {
+            known != null -> {
+                if (wantedNick != null && Names.key(wantedNick) != Names.key(known.nick)) rename(known, wantedNick)
+                Names.cleanColor(msg.color)?.let { recolor(known, it) }
+                known
+            }
+
+            wantedNick == null -> return conn.out(Out.needNick(if (msg.key != null) "unknown" else "missing"))
+
+            else -> {
+                val nick = Names.cleanNick(wantedNick) ?: return conn.out(Out.needNick("invalid"))
+                if (passesByKey.size >= limits.maxPasses) return conn.out(Out.error("El servidor está lleno."))
+                newPass(nick, serverOwner = false).also { p -> Names.cleanColor(msg.color)?.let { p.color = it } }
+            }
+        }
+        if (conn.pass != null && conn.pass !== pass) conn.rooms.toList().forEach { part(conn, it, "part") }
+        conn.pass = pass
+        conn.out(welcome(pass))
+        conn.out(Out.rooms(visibleRooms(pass), serverName, canCreate(pass)))
+        listener.activity()
+    }
+
+    private fun say(conn: Conn, pass: Pass, roomRaw: String, raw: String) {
+        if (raw.length > limits.maxText * 2) return conn.out(Out.error("Mensaje demasiado largo."))
+        val text = Names.cleanMessage(raw, limits.maxText)
+        if (text.isEmpty()) return
+        if (!conn.allow()) return conn.out(Out.error("Vas muy rápido: espera un momento."))
+        val roomId = Names.roomId(roomRaw) ?: roomRaw
+        if (text.startsWith("/")) return command(conn, pass, roomId, text)
+        val room = rooms[roomId]?.takeIf { roomId in conn.rooms }
+            ?: return conn.out(Out.error("No estás en esa sala."))
+        if (room.help) {
+            val reply = HelpBot.answer(text)
+            return conn.out(Out.bot(room.id, reply.text, reply.links))
+        }
+        speak(room, pass, text, action = false)
+    }
+
+    // ---------------------------------------------------------------- Comandos
+
+    private fun command(conn: Conn, pass: Pass, roomId: String, text: String) {
+        val name = text.removePrefix("/").substringBefore(' ').lowercase()
+        val arg = text.substringAfter(' ', "").trim()
+        val room = rooms[roomId]?.takeIf { roomId in conn.rooms }
+        when (name) {
+            "comandos", "commands", "ayuda", "help" -> conn.out(Out.bot(roomId, HelpBot.commands))
+
+            "salas", "rooms", "list" -> conn.out(Out.rooms(visibleRooms(pass), serverName, canCreate(pass)))
+
+            "join", "j" -> join(conn, pass, arg.substringBefore(' '), arg.substringAfter(' ', "").trim())
+
+            "part", "salir" -> part(conn, Names.roomId(arg) ?: roomId, "part")
+
+            "crear", "create" -> create(conn, pass, arg)
+
+            "nick" -> {
+                if (rename(pass, arg)) {
+                    conn.out(welcome(pass))
+                } else {
+                    conn.out(Out.error("Ese nickname no vale: 2 a 20 letras o números."))
+                }
+            }
+
+            "me" -> {
+                if (room == null || room.help ||
+                    arg.isEmpty()
+                ) {
+                    return conn.out(Out.error("Escribe /me y lo que haces, dentro de una sala."))
+                }
+                speak(room, pass, Names.cleanMessage(arg, limits.maxText), action = true)
+            }
+
+            "msg", "m" -> privateMessage(conn, pass, arg)
+
+            "who", "quien" -> room?.let { conn.out(Out.members(it.id, members(it))) }
+                ?: conn.out(Out.error("Entra primero en una sala."))
+
+            "lento", "slow", "unirse", "share", "irc" -> {
+                val reply = HelpBot.answer(name)
+                conn.out(Out.bot(roomId, reply.text, reply.links))
+            }
+
+            else -> moderation(conn, pass, room, name, arg)
+        }
+    }
+
+    private fun moderation(conn: Conn, pass: Pass, room: Room?, name: String, arg: String) {
+        if (name !in MOD_COMMANDS) return conn.out(Out.error("No conozco /$name. Escribe /comandos."))
+        if (room == null || room.help) return conn.out(Out.error("Eso se hace dentro de una sala tuya."))
+        val isOwner = room.ownerPassId == pass.id
+        val isMod = isOwner || pass.id in room.mods
+        val ownerOnly = name in OWNER_COMMANDS
+        if (!isMod || (ownerOnly && !isOwner)) {
+            return conn.out(Out.error(if (ownerOnly) ONLY_OWNER else ONLY_MODS))
+        }
+        when (name) {
+            "kick", "ban" -> {
+                val target =
+                    passesByNick[Names.key(arg)] ?: return conn.out(Out.error("No hay nadie con ese nickname."))
+                if (target.id == room.ownerPassId || (!isOwner && target.id in room.mods)) {
+                    return conn.out(Out.error("No puedes echar a esa persona."))
+                }
+                if (name == "ban") room.banned += target.id
+                connsOf(target).forEach { part(it, room.id, name) }
+                broadcast(
+                    room,
+                    Out.notice(
+                        room.id,
+                        if (name ==
+                            "ban"
+                        ) {
+                            "${target.nick} ha sido bloqueado."
+                        } else {
+                            "${target.nick} ha sido expulsado."
+                        },
+                    ),
+                )
+            }
+
+            "unban" -> {
+                val target =
+                    passesByNick[Names.key(arg)] ?: return conn.out(Out.error("No hay nadie con ese nickname."))
+                room.banned -= target.id
+                conn.out(Out.notice(room.id, "${target.nick} puede volver a entrar."))
+            }
+
+            "topic", "tema" -> {
+                room.topic = Names.cleanLine(arg, limits.maxTopic)
+                broadcast(room, Out.notice(room.id, "Tema: ${room.topic.ifEmpty { "(sin tema)" }}"))
+                broadcastRooms()
+            }
+
+            "limit", "aforo" -> {
+                val n = arg.toIntOrNull()?.takeIf { it in MIN_CAPACITY..limits.maxCapacity }
+                    ?: return conn.out(Out.error("El aforo va de $MIN_CAPACITY a ${limits.maxCapacity}."))
+                room.capacity = n
+                broadcast(room, Out.notice(room.id, "Aforo: $n personas."))
+                broadcastRooms()
+            }
+
+            "mod", "unmod" -> {
+                val target =
+                    passesByNick[Names.key(arg)] ?: return conn.out(Out.error("No hay nadie con ese nickname."))
+                if (target.id == room.ownerPassId) return
+                if (name == "mod") room.mods += target.id else room.mods -= target.id
+                broadcast(
+                    room,
+                    Out.notice(
+                        room.id,
+                        if (name ==
+                            "mod"
+                        ) {
+                            "${target.nick} es moderador."
+                        } else {
+                            "${target.nick} ya no es moderador."
+                        },
+                    ),
+                )
+                broadcastMembers(room)
+            }
+
+            "subidas", "uploads" -> {
+                val on = when (arg.lowercase()) {
+                    "si", "sí", "yes", "on", "1" -> true
+                    "no", "off", "0" -> false
+                    else -> return conn.out(Out.error("Escribe /subidas si o /subidas no."))
+                }
+                setUploads(room, on)
+            }
+
+            "cerrar", "close" -> closeRoom(room)
+
+            "privada", "private" -> {
+                val on = when (arg.lowercase()) {
+                    "si", "sí", "yes", "on", "1" -> true
+                    "no", "off", "0" -> false
+                    else -> return conn.out(Out.error("Escribe /privada si o /privada no."))
+                }
+                room.private = on
+                if (on) room.bridged = false
+                if (on) {
+                    if (room.invite == null) room.invite = randomId()
+                    room.admitted += passesIn(room)
+                }
+                broadcast(
+                    room,
+                    Out.notice(room.id, if (on) "La sala es privada: solo con invitación." else "La sala es pública."),
+                )
+                broadcastRooms()
+            }
+
+            "puente", "bridge" -> {
+                val on = when (arg.lowercase()) {
+                    "si", "sí", "yes", "on", "1" -> true
+                    "no", "off", "0" -> false
+                    else -> return conn.out(Out.error("Escribe /puente si o /puente no."))
+                }
+                // Una sala privada no sale de su red: al otro lado no hay invitaciones que la guarden.
+                if (on && room.private) return conn.out(Out.error("Una sala privada no cruza el puente."))
+                room.bridged = on
+                broadcast(
+                    room,
+                    Out.notice(
+                        room.id,
+                        if (on) "Sala enlazada con otras redes por el puente." else "La sala ya no cruza el puente.",
+                    ),
+                )
+                broadcastRooms()
+            }
+
+            "invitar", "invite" -> {
+                if (room.private && (arg.lowercase() in setOf("nueva", "new") || room.invite == null)) {
+                    if (!isOwner && room.invite != null) return conn.out(Out.error(ONLY_OWNER))
+                    room.invite = randomId()
+                }
+                conn.out(Out.invite(room.id, if (room.private) room.invite else null))
+            }
+        }
+    }
+
+    private fun create(conn: Conn, pass: Pass, arg: String) {
+        if (!canCreate(pass)) return conn.out(Out.error("En este servidor no se pueden crear salas."))
+        val parts = arg.split(' ').filter { it.isNotBlank() }
+        val capacity = parts.lastOrNull()?.toIntOrNull()
+        val nameText = (if (capacity != null) parts.dropLast(1) else parts).joinToString(" ")
+        val id =
+            Names.roomId(nameText)
+                ?: return conn.out(Out.error("Nombre de sala no válido: de 2 a 24 letras o números."))
+        if (id in rooms) return conn.out(Out.error("Ya existe #$id."))
+        if (rooms.size - 1 >= limits.maxRooms) return conn.out(Out.error("No caben más salas en este servidor."))
+        if (rooms.values.count { it.ownerPassId == pass.id } >= limits.maxRoomsPerPass) {
+            return conn.out(Out.error("Ya tienes ${limits.maxRoomsPerPass} salas."))
+        }
+        val cap = (capacity ?: limits.defaultCapacity).coerceIn(MIN_CAPACITY, limits.maxCapacity)
+        // 1.5: las salas nuevas admiten subidas; el dueño las cierra con /subidas no.
+        val room = Room(id, "", pass.id, cap, help = false).also { it.uploads = true }
+        rooms[id] = room
+        listener.roomCreated(id)
+        listener.uploadsChanged(id, true)
+        broadcastRooms()
+        join(conn, pass, id)
+    }
+
+    private fun join(conn: Conn, pass: Pass, raw: String, code: String? = null) {
+        val id =
+            Names.roomId(raw) ?: return conn.out(Out.error("Escribe el nombre de la sala, por ejemplo /join #fiesta."))
+        val room = rooms[id] ?: return conn.out(Out.error("No existe #$id. Puedes crearla con /crear #$id."))
+        if (pass.id in room.banned) return conn.out(Out.error("No puedes entrar en #$id."))
+        if (room.private && !canSee(room, pass)) {
+            if (code.isNullOrEmpty() || code != room.invite) {
+                return conn.out(Out.error("#$id es privada: necesitas una invitación."))
+            }
+            room.admitted += pass.id
+        }
+        val already = passesIn(room).contains(pass.id)
+        if (!already && !room.help &&
+            passesIn(room).size >= room.capacity
+        ) {
+            return conn.out(Out.error("#$id está llena."))
+        }
+        val firstConn = connsOf(pass).none { id in it.rooms }
+        conn.rooms += id
+        conn.out(
+            Out.joined(
+                info(room),
+                roleOf(room, pass),
+                if (room.help) emptyList() else members(room),
+                if (room.help) HelpBot.pinned else emptyList(),
+                room.history.toList(),
+            ),
+        )
+        if (!room.help && firstConn) {
+            broadcast(room, Out.notice(room.id, "${pass.nick} ha entrado."), except = conn)
+            broadcastMembers(room)
+        }
+        broadcastRooms()
+    }
+
+    /** Saca una conexión de una sala. [reason]: `part`, `kick`, `ban` o `closed`. */
+    private fun part(conn: Conn, roomId: String, reason: String) {
+        if (!conn.rooms.remove(roomId)) return
+        conn.out(Out.left(roomId, reason))
+        val room = rooms[roomId] ?: return
+        val pass = conn.pass ?: return
+        if (!room.help && connsOf(pass).none { roomId in it.rooms }) {
+            if (reason == "part") broadcast(room, Out.notice(room.id, "${pass.nick} ha salido."))
+            broadcastMembers(room)
+        }
+        broadcastRooms()
+    }
+
+    private fun privateMessage(conn: Conn, pass: Pass, arg: String) {
+        val to = arg.substringBefore(' ')
+        val text = arg.substringAfter(' ', "").trim()
+        if (to.isEmpty() || text.isEmpty()) return conn.out(Out.error("Escribe /msg nick texto."))
+        val target = passesByNick[Names.key(to)] ?: return conn.out(Out.error("No hay nadie con ese nickname."))
+        val targets = connsOf(target)
+        if (targets.isEmpty()) return conn.out(Out.error("${target.nick} no está conectado."))
+        val out = Out.private(pass.nick, target.nick, text, clock())
+        targets.forEach { it.out(out) }
+        connsOf(pass).filter { it !in targets }.forEach { it.out(out) }
+    }
+
+    /** Un mensaje a la sala: se reparte y se queda en el historial corto de la sala. */
+    private fun speak(room: Room, pass: Pass, text: String, action: Boolean) {
+        val said = Said(pass.nick, pass.color, text, clock(), action)
+        room.history.addLast(said)
+        while (room.history.size > limits.historyPerRoom) room.history.removeFirst()
+        broadcast(room, Out.message(room.id, said))
+        if (room.bridged && !room.private && bridges.isNotEmpty()) {
+            val id = randomId()
+            remember(id)
+            relay(Out.bridgeMessage(id, room.id, serverName, said), except = null)
+        }
+    }
+
+    // ---------------------------------------------------------------- Puente (C5-09)
+
+    private fun bridgeReceive(bridge: Bridge, text: String) {
+        if (!bridge.open || text.length > ClientMessage.MAX_FRAME_CHARS) return
+        val obj = runCatching { Json.parseToJsonElement(text) as? JsonObject }.getOrNull() ?: return
+        fun str(name: String): String? = runCatching { obj[name]?.jsonPrimitive?.contentOrNull }.getOrNull()
+        when (str("t")) {
+            "bhello" -> bridge.server = Names.cleanLine(str("server"), Names.SERVER_MAX).ifEmpty { DEFAULT_SERVER_NAME }
+
+            "bmsg" -> {
+                val via = bridge.server ?: return
+                if (!bridge.allow()) return
+                val id = str("id")?.takeIf { BRIDGE_ID.matches(it) } ?: return
+                if (id in seen) return
+                remember(id)
+                val room =
+                    rooms[Names.roomId(str("room")) ?: return]?.takeIf { it.bridged && !it.help && !it.private }
+                        ?: return
+                val from = Names.cleanNick(str("from")) ?: return
+                val origin = Names.cleanLine(str("server"), Names.SERVER_MAX).ifEmpty { via }
+                val body = Names.cleanMessage(str("text").orEmpty(), limits.maxText).ifEmpty { return }
+                val color = Names.cleanColor(str("color")) ?: Names.defaultColor(from)
+                val said = Said("$from@$origin", color, body, clock(), action = str("kind") == "me")
+                room.history.addLast(said)
+                while (room.history.size > limits.historyPerRoom) room.history.removeFirst()
+                broadcast(room, Out.message(room.id, said))
+                // Sigue hacia los demás servidores enlazados, con el mismo id y el origen intacto.
+                relay(text, except = bridge)
+            }
+        }
+    }
+
+    private fun relay(text: String, except: Bridge?) {
+        bridges.values.toList().filter { it !== except && it.server != null }.forEach { b ->
+            val ok = runCatching { b.send(text) }.getOrDefault(false)
+            if (!ok) {
+                b.open = false
+                bridges.remove(b.id)
+                runCatching { b.close() }
+            }
+        }
+    }
+
+    private fun remember(id: String) {
+        seen += id
+        if (seen.size > SEEN_MAX) seen.remove(seen.first())
+    }
+
+    private fun Bridge.allow(): Boolean {
+        val now = clock()
+        tokens = (tokens + (now - lastRefill) / 1000.0 * BRIDGE_REFILL).coerceAtMost(BRIDGE_BURST.toDouble())
+        lastRefill = now
+        if (tokens < 1.0) return false
+        tokens -= 1.0
+        return true
+    }
+
+    private fun welcome(pass: Pass): String =
+        Out.welcome(pass.nick, pass.key, pass.color, serverName, canCreate(pass), pass.serverOwner)
+
+    /** Cambia el color y lo avisa en las salas donde está. */
+    private fun recolor(pass: Pass, color: String) {
+        if (pass.color == color) return
+        pass.color = color
+        rooms.values.filter { r -> !r.help && connsOf(pass).any { r.id in it.rooms } }.forEach(::broadcastMembers)
+    }
+
+    private fun closeRoom(room: Room) {
+        conns.values.filter { room.id in it.rooms }.forEach { part(it, room.id, "closed") }
+        rooms.remove(room.id)
+        room.history.clear()
+        listener.roomClosed(room.id)
+        broadcastRooms()
+    }
+
+    private fun setUploads(room: Room, allowed: Boolean) {
+        room.uploads = allowed
+        listener.uploadsChanged(room.id, allowed)
+        broadcast(
+            room,
+            Out.notice(
+                room.id,
+                if (allowed) "Ya se pueden subir archivos a esta sala." else "Las subidas de esta sala están cerradas.",
+            ),
+        )
+        broadcastRooms()
+    }
+
+    // ---------------------------------------------------------------- Pases
+
+    private fun newPass(nick: String, serverOwner: Boolean): Pass {
+        val pass = Pass(randomId(), randomId(), uniqueNick(nick), serverOwner)
+        passesByKey[pass.key] = pass
+        passesByNick[Names.key(pass.nick)] = pass
+        return pass
+    }
+
+    private fun rename(pass: Pass, wanted: String): Boolean {
+        val nick = Names.cleanNick(wanted) ?: return false
+        if (Names.key(nick) == Names.key(pass.nick)) return true
+        val old = pass.nick
+        passesByNick.remove(Names.key(old))
+        pass.nick = uniqueNick(nick)
+        passesByNick[Names.key(pass.nick)] = pass
+        rooms.values.filter { r -> !r.help && passesIn(r).contains(pass.id) }.forEach { r ->
+            broadcast(r, Out.notice(r.id, "$old ahora es ${pass.nick}."))
+            broadcastMembers(r)
+        }
+        broadcastRooms()
+        return true
+    }
+
+    /** Si el nickname ya es de otro, se le añade un número: `neo`, `neo2`, `neo3`… */
+    private fun uniqueNick(nick: String): String {
+        if (Names.key(nick) !in passesByNick) return nick
+        var n = 2
+        while (true) {
+            val suffix = n.toString()
+            val candidate = nick.take(Names.NICK_MAX - suffix.length) + suffix
+            if (Names.key(candidate) !in passesByNick) return candidate
+            n++
+        }
+    }
+
+    // ---------------------------------------------------------------- Ayudantes
+
+    private fun canCreate(pass: Pass) = allowRooms || pass.serverOwner
+
+    /** Una sala privada solo la ven su dueño, sus moderadores y quien ya entró con invitación. */
+    private fun canSee(room: Room, pass: Pass): Boolean =
+        !room.private || pass.id == room.ownerPassId || pass.id in room.mods || pass.id in room.admitted
+
+    private fun visibleRooms(pass: Pass): List<RoomInfo> =
+        rooms.values.filter { canSee(it, pass) && !(it.help && helpHidden) }.map(::info)
+
+    private fun roleOf(room: Room, pass: Pass): Role = when (pass.id) {
+        room.ownerPassId -> Role.OWNER
+        in room.mods -> Role.MOD
+        else -> Role.MEMBER
+    }
+
+    private fun passesIn(room: Room): Set<String> =
+        conns.values.filter { room.id in it.rooms }.mapNotNull { it.pass?.id }.toSet()
+
+    private fun members(room: Room): List<Member> =
+        conns.values.filter { room.id in it.rooms }.mapNotNull { it.pass }.distinctBy { it.id }
+            .map { Member(it.nick, roleOf(room, it), it.color) }
+            .sortedWith(compareBy({ it.role.ordinal }, { Names.key(it.nick) }))
+
+    private fun connsOf(pass: Pass): List<Conn> = conns.values.filter { it.pass === pass }
+
+    private fun info(room: Room) = RoomInfo(
+        id = room.id,
+        topic = room.topic,
+        ownerNick = room.ownerPassId?.let { id -> passesByKey.values.firstOrNull { it.id == id }?.nick },
+        count = if (room.help) 0 else passesIn(room).size,
+        capacity = room.capacity,
+        help = room.help,
+        uploads = room.uploads,
+        private = room.private,
+        bridged = room.bridged,
+    )
+
+    private fun broadcast(room: Room, text: String, except: Conn? = null) {
+        conns.values.filter { room.id in it.rooms && it !== except }.forEach { it.out(text) }
+    }
+
+    private fun broadcastMembers(room: Room) = broadcast(room, Out.members(room.id, members(room)))
+
+    private fun broadcastRooms() {
+        conns.values.toList().forEach { c ->
+            c.pass?.let { c.out(Out.rooms(visibleRooms(it), serverName, canCreate(it))) }
+        }
+    }
+
+    private fun Conn.out(text: String) {
+        if (!open) return
+        val ok = runCatching { send(text) }.getOrDefault(false)
+        if (!ok) {
+            // Conexión atascada: se cierra para no llenar la memoria del servidor.
+            open = false
+            runCatching { close() }
+            drop(this)
+        }
+    }
+
+    /** Cubo de fichas: [ChatLimits.burst] mensajes seguidos y luego [ChatLimits.refillPerSecond] por segundo. */
+    private fun Conn.allow(): Boolean {
+        val now = clock()
+        tokens = (tokens + (now - lastRefill) / 1000.0 * limits.refillPerSecond).coerceAtMost(limits.burst.toDouble())
+        lastRefill = now
+        if (tokens < 1.0) return false
+        tokens -= 1.0
+        return true
+    }
+
+    private fun drop(conn: Conn) {
+        if (conns.remove(conn.id) == null) return
+        conn.open = false
+        val pass = conn.pass
+        val left = conn.rooms.toList()
+        conn.rooms.clear()
+        if (pass != null) {
+            left.mapNotNull { rooms[it] }.filter { !it.help }.forEach { room ->
+                if (connsOf(pass).none { room.id in it.rooms }) {
+                    broadcast(room, Out.notice(room.id, "${pass.nick} se ha ido."))
+                    broadcastMembers(room)
+                }
+            }
+            broadcastRooms()
+        }
+    }
+
+    private fun randomId(): String {
+        val bytes = ByteArray(ID_BYTES)
+        random.nextBytes(bytes)
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+    }
+
+    companion object {
+        const val DEFAULT_SERVER_NAME = "Sendo"
+        const val DEFAULT_HOST_NICK = "invitado"
+        const val MIN_CAPACITY = 2
+
+        /** 16 bytes = 128 bits: el pase no se puede adivinar. */
+        private const val ID_BYTES = 16
+
+        /** Lo que admite un puente: más que una persona, porque junta a toda otra red. */
+        private const val BRIDGE_BURST = 60
+        private const val BRIDGE_REFILL = 20.0
+        private const val SEEN_MAX = 2_000
+        private val BRIDGE_ID = Regex("^[A-Za-z0-9_-]{8,64}$")
+
+        private const val ONLY_OWNER = "Solo el dueño de la sala puede hacer eso."
+        private const val ONLY_MODS = "Solo el dueño de la sala y sus moderadores pueden hacer eso."
+
+        private val OWNER_COMMANDS =
+            setOf(
+                "topic", "tema", "limit", "aforo", "mod", "unmod", "subidas", "uploads", "cerrar", "close",
+                "privada", "private", "puente", "bridge",
+            )
+        private val MOD_COMMANDS = OWNER_COMMANDS + setOf("kick", "ban", "unban", "invitar", "invite")
+    }
+}

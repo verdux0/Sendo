@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#070807">
+<title>Ayuda · Sendo</title>
+<style>
+  :root { --bg: #070807; --card: #0f110f; --text: #eef2ee; --muted: #8c958e; --line: #262c27; --accent: #4fe08a;
+    --accent-text: #04130a; --green-dark: #1d3a28; --green-light: #9df0bd; --warn: #e0b44f; --danger: #ff7a70;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 40rem; margin: 0 auto; padding: max(1rem, env(safe-area-inset-top)) 1.1rem 3rem; }
+  a.back { color: var(--accent); text-decoration: none; font-family: var(--mono); display: inline-block; margin: 0.5rem 0 1rem; }
+  h1 { font-size: 1.9rem; line-height: 1.15; margin: 0 0 0.5rem; }
+  h2 { font-size: 1.25rem; color: var(--accent); margin: 1.75rem 0 0.5rem; }
+  p, li { font-size: 1.05rem; }
+  .lead { color: var(--muted); }
+  .big { font-size: 2.6rem; font-weight: 700; font-family: var(--mono); color: var(--green-light); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 1rem; padding: 1rem 1.1rem; margin: 1rem 0; }
+  .ok { border-color: var(--accent); background: rgba(29, 58, 40, 0.5); }
+  .bad { border-color: var(--warn); }
+  .btn { font: inherit; font-weight: 700; border: 0; border-radius: 0.9rem; padding: 0.8rem 1.2rem; background: var(--accent); color: var(--accent-text); cursor: pointer; width: 100%; font-size: 1.1rem; }
+  .mono { font-family: var(--mono); word-break: break-all; }
+  code { font-family: var(--mono); background: var(--card); border: 1px solid var(--line); border-radius: 0.4rem; padding: 0 0.35rem; }
+  .qr { background: #fff; border-radius: 0.8rem; padding: 0.6rem; width: min(18rem, 80vw); margin: 0.5rem 0; }
+  .qr svg { display: block; width: 100%; height: auto; }
+  .step { margin-bottom: 1.5rem; }
+</style>
+</head>
+<body>
+<main>
+<a class="back" href="/s/{{TOKEN}}">‹ Volver al chat</a>
+<h1>¿Quieres que otro se una?</h1>
+<p class="lead">Enséñale esta pantalla. Primero se conecta a la Wi-Fi y luego abre Sendo con el segundo QR, desde la cámara del móvil. No hace falta instalar nada.</p>
+{{WIFI}}
+<section class="step">
+  <h2>2. Abre Sendo</h2>
+  {{LINK}}
+</section>
+<p class="lead">Su móvil dirá «sin conexión a internet»: es normal, todo va por esta red local.</p>
+</main>
+<!--{{I18N}}-->
+<script>window.sendoI18n && window.sendoI18n.dom(document.body);</script>
+</body>
+</html>

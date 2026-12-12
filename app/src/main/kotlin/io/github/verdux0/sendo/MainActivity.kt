@@ -1,0 +1,604 @@
+package io.github.verdux0.sendo
+
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Bundle
+import android.provider.Settings
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import androidx.core.content.IntentCompat
+import androidx.lifecycle.lifecycleScope
+import io.github.verdux0.sendo.core.chat.Names
+import io.github.verdux0.sendo.core.data.Profile
+import io.github.verdux0.sendo.core.qr.JoinTarget
+import io.github.verdux0.sendo.core.server.ContentUriFile
+import io.github.verdux0.sendo.core.server.LibraryItem
+import io.github.verdux0.sendo.core.server.ServedFile
+import io.github.verdux0.sendo.core.session.SendSession
+import io.github.verdux0.sendo.core.session.SessionState
+import io.github.verdux0.sendo.core.session.isActive
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Nickname y color para la página del chat, en el fragmento (#…): nunca viajan por la red así. */
+private fun chatFragment(profile: Profile?): String {
+    val nick = profile?.nick.orEmpty()
+    val color = Names.cleanColor(profile?.color).orEmpty()
+    val text = "&texto=" + (profile?.textSize ?: 1)
+    // app=1: la página esconde su nickname y su rueda; en la app van en la barra de arriba.
+    return "nick=" + Uri.encode(nick) + (if (color.isEmpty()) "" else "&color=" + Uri.encode(color)) + text + "&app=1"
+}
+
+private fun Context.cameraGranted(): Boolean =
+    ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+
+/** Si el servidor de [link] contesta ya (1,5 s como mucho). Solo red local: la app no sale a internet. */
+private suspend fun reachable(link: String): Boolean = withContext(Dispatchers.IO) {
+    runCatching {
+        val connection = URL(link).openConnection() as HttpURLConnection
+        connection.connectTimeout = REACH_MILLIS
+        connection.readTimeout = REACH_MILLIS
+        connection.requestMethod = "GET"
+        try {
+            connection.responseCode in 200..399
+        } finally {
+            connection.disconnect()
+        }
+    }.getOrDefault(false)
+}
+
+private const val REACH_MILLIS = 1500
+
+private fun nickColor(profile: Profile): Color {
+    val hex = Names.cleanColor(profile.color) ?: Names.defaultColor(profile.nick)
+    return Color(android.graphics.Color.parseColor(hex))
+}
+
+private const val SIGNAL_REFRESH_MILLIS = 5_000L
+
+/** Pantalla de debajo del chat: el inicio o el montaje del servidor. */
+private enum class Screen { HOME, JOIN, SERVER }
+
+class MainActivity : ComponentActivity() {
+    private val app: SendoApplication get() = application as SendoApplication
+    private val session: SendSession get() = app.session
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) handleShare(intent)
+        setContent {
+            SendoTheme {
+                val profile by app.profile.collectAsState()
+                ScaledText(profile?.textSize ?: 1) {
+                    Surface(modifier = Modifier.fillMaxSize()) {
+                        AppRoute()
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleShare(intent)
+    }
+
+    /** «Compartir» desde otra app (S6-02), uno o varios archivos. */
+    private fun handleShare(intent: Intent?) {
+        val uris: List<Uri> = when (intent?.action) {
+            Intent.ACTION_SEND ->
+                listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
+
+            Intent.ACTION_SEND_MULTIPLE ->
+                IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
+
+            else -> emptyList()
+        }
+        if (uris.isEmpty()) return
+        lifecycleScope.launch {
+            app.receiveShared(readFiles(uris))
+        }
+    }
+
+    /** Lee nombre, tamaño y tipo, y comprueba que se puede abrir: lo ilegible no se publica. */
+    private suspend fun readFiles(uris: List<Uri>): List<ServedFile> = withContext(Dispatchers.IO) {
+        app.keepAccess(uris)
+        uris.mapNotNull { uri ->
+            runCatching {
+                ContentUriFile.from(contentResolver, uri).also { file -> file.openAt(0).close() }
+            }.getOrNull()
+        }
+    }
+
+    /** Guarda una copia de un archivo subido por un visitante donde elija el dueño. */
+    private suspend fun export(item: LibraryItem, target: Uri): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            contentResolver.openOutputStream(target)?.use { out ->
+                item.file.openAt(0).use { it.copyTo(out) }
+            } ?: error("No se puede escribir")
+        }.isSuccess
+    }
+
+    /**
+     * Orden de la app (C5-14): primero el pase (nickname), luego el índice de salas y bibliotecas
+     * y, al pulsar «Crear», el montaje del servidor de siempre. El chat se abre encima de todo.
+     */
+    @Composable
+    private fun AppRoute() {
+        val profile by app.profile.collectAsState()
+        val state by session.state.collectAsState()
+        val offer by app.shared.collectAsState()
+        val hostChatUrl by session.hostChatUrl.collectAsState()
+        val scope = rememberCoroutineScope()
+        var screen by rememberSaveable { mutableStateOf(Screen.HOME) }
+        var editingNick by rememberSaveable { mutableStateOf(false) }
+        // Salas de otro servidor: el enlace y, aparte, la sala o invitación; el pase se añade al abrir.
+        var chatUrl by rememberSaveable { mutableStateOf<String?>(null) }
+        var chatExtra by rememberSaveable { mutableStateOf("") }
+        var problem by remember { mutableStateOf<JoinProblem?>(null) }
+        val bridge = remember { BridgeCaps.of(this) }
+        var antenna by remember { mutableStateOf<AntennaCheck>(AntennaCheck.Idle) }
+        fun checkAntenna() {
+            antenna = AntennaCheck.Checking
+            scope.launch {
+                antenna = WifiSignal.betterAntenna(this@MainActivity)?.let { AntennaCheck.Better(it) }
+                    ?: AntennaCheck.Best
+            }
+        }
+        val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+            if (WifiSignal.canScan(this)) checkAntenna() else antenna = AntennaCheck.NoPermission
+        }
+        fun openRooms(link: String, extra: String = "") {
+            chatExtra = extra
+            chatUrl = link
+        }
+
+        fun join(text: String?) {
+            problem = when (val target = text?.let(JoinTarget::parse)) {
+                null -> JoinProblem.NoQrFound
+
+                is JoinTarget.Link -> {
+                    val room = target.room?.let { "&sala=" + Uri.encode(it) }.orEmpty()
+                    val invite = target.invite?.let { "&inv=" + Uri.encode(it) }.orEmpty()
+                    openRooms(target.url, room + invite)
+                    null
+                }
+
+                is JoinTarget.Wifi -> JoinProblem.WifiFirst(target.ssid)
+
+                JoinTarget.Unknown -> JoinProblem.NotSendo
+            }
+        }
+
+        val photoFile = remember { File(File(cacheDir, "qr").apply { mkdirs() }, "foto.jpg") }
+        val takePhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+            if (ok) scope.launch { join(QrPhoto.read(contentResolver, Uri.fromFile(photoFile))) }
+        }
+        val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+            if (uri != null) scope.launch { join(QrPhoto.read(contentResolver, uri)) }
+        }
+
+        // 1.4: escáner en vivo. Sin permiso de cámara (o si falla), la foto con la cámara del sistema.
+        var scanning by rememberSaveable { mutableStateOf(false) }
+        fun photoInstead() {
+            val target = FileProvider.getUriForFile(this, "$packageName.archivos", photoFile)
+            runCatching { takePhoto.launch(target) }.onFailure { problem = JoinProblem.NoCamera }
+        }
+        val askCamera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+            if (ok) scanning = true else photoInstead()
+        }
+        if (scanning) {
+            LiveQrScanner(
+                title = getString(R.string.join_scan),
+                onResult = {
+                    scanning = false
+                    join(it)
+                },
+                onFallback = {
+                    scanning = false
+                    photoInstead()
+                },
+                onClose = { scanning = false },
+            )
+        }
+
+        // Al arrancar una sesión se pasa a su pantalla; al cerrarse, el chat del anfitrión se cierra.
+        LaunchedEffect(state.isActive) {
+            if (state.isActive) screen = Screen.SERVER
+        }
+        // Al detener el servidor se vuelve al inicio (Unirse / Crear), no al paso 1 de crear.
+        var wasSharing by remember { mutableStateOf(false) }
+        LaunchedEffect(state) {
+            if (state is SessionState.Sharing) {
+                wasSharing = true
+            } else if (state == SessionState.Idle && wasSharing) {
+                wasSharing = false
+                screen = Screen.HOME
+            }
+        }
+        BackHandler(enabled = editingNick) { editingNick = false }
+        BackHandler(enabled = screen == Screen.SERVER && state == SessionState.Idle && offer == null) {
+            screen = Screen.HOME
+        }
+        BackHandler(enabled = screen == Screen.JOIN && !editingNick && chatUrl == null) { screen = Screen.HOME }
+        // Servidores de la red en los que ya se entró solos: al salir no se vuelve a entrar sin pedirlo.
+        var autoOpened by rememberSaveable { mutableStateOf(emptyList<String>()) }
+        // Enlaces de los servidores de este móvil: nunca se abren como «otro servidor de la red».
+        var ownLinks by rememberSaveable { mutableStateOf(emptyList<String>()) }
+        LaunchedEffect(state) {
+            val own = (state as? SessionState.Sharing)?.linkQr ?: return@LaunchedEffect
+            if (own !in ownLinks) ownLinks = ownLinks + own
+        }
+
+        val current = profile ?: return
+        val openChat = chatUrl
+        val homeActions = HomeActions(
+            onScanQr = {
+                problem = null
+                if (cameraGranted()) scanning = true else askCamera.launch(Manifest.permission.CAMERA)
+            },
+            onPickQrPhoto = {
+                problem = null
+                pickPhoto.launch("image/*")
+            },
+            onJoinText = ::join,
+            onOpenWifiSettings = { startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) },
+            onChangeNick = { editingNick = true },
+            onJoin = {
+                problem = null
+                screen = Screen.JOIN
+            },
+            onBack = { screen = Screen.HOME },
+            onCreate = { screen = Screen.SERVER },
+            onOpenPeer = { link -> openRooms(link) },
+            onCheckAntenna = {
+                if (WifiSignal.canScan(this)) checkAntenna() else askLocation.launch(WifiSignal.locationPermissions())
+            },
+        )
+        when {
+            current.nick.isEmpty() -> NickScreen(
+                initial = current.nick,
+                initialColor = current.color,
+                onSave = { nick, color -> app.setProfile(current.copy(nick = nick, color = color)) },
+                onCancel = null,
+            )
+
+            // Salas de otro servidor (visitante): barra de la app con volver y ⚙.
+            openChat != null -> {
+                ChatWebScreen(
+                    url = "$openChat#" + chatFragment(current) + chatExtra,
+                    onClose = { chatUrl = null },
+                    onLoadFailed = {
+                        chatUrl = null
+                        Toast.makeText(this, R.string.join_unreachable, Toast.LENGTH_LONG).show()
+                    },
+                    title = getString(R.string.app_name),
+                ) {
+                    GearButton(onClick = { editingNick = true })
+                }
+                if (editingNick) {
+                    SettingsDialog(
+                        profile = current,
+                        onSave = {
+                            app.setProfile(it)
+                            editingNick = false
+                        },
+                        onClose = { editingNick = false },
+                        server = null,
+                    )
+                }
+            }
+
+            editingNick && screen != Screen.SERVER -> SettingsScreen(
+                profile = current,
+                onSave = {
+                    app.setProfile(it)
+                    editingNick = false
+                },
+                onClose = { editingNick = false },
+                server = null,
+            )
+
+            screen == Screen.HOME && offer == null && state == SessionState.Idle -> {
+                // Solo se busca en la red mientras se ve el inicio: al salir se para el descubrimiento.
+                val announced by remember { app.discovery.browse() }.collectAsState(initial = emptyList())
+                // El servidor propio recién detenido puede seguir anunciado unos segundos: fuera.
+                val found = announced.filter { it.link !in ownLinks }
+                // C5-21: si en esta red ya hay un servidor, se entra directo (el más antiguo, el de #ayuda),
+                // pero solo si responde: un anuncio viejo abriría una página vacía.
+                LaunchedEffect(found) {
+                    for (server in found.sortedBy { it.since }) {
+                        if (server.link in autoOpened) return@LaunchedEffect
+                        if (reachable(server.link)) {
+                            autoOpened = autoOpened + server.link
+                            openRooms(server.link)
+                            return@LaunchedEffect
+                        }
+                    }
+                }
+                HomeScreen(
+                    nick = current.nick,
+                    nickColor = nickColor(current),
+                    servers = found.sortedBy { it.name.lowercase() },
+                    version = BuildConfigInfo.versionName(this),
+                    actions = homeActions,
+                )
+            }
+
+            screen == Screen.JOIN && offer == null && state == SessionState.Idle -> {
+                var signal by remember { mutableStateOf(WifiSignal.current(this)) }
+                LaunchedEffect(Unit) {
+                    while (true) {
+                        signal = WifiSignal.current(this@MainActivity)
+                        delay(SIGNAL_REFRESH_MILLIS)
+                    }
+                }
+                JoinScreen(
+                    problem = problem,
+                    signal = signal,
+                    antenna = antenna,
+                    bridge = bridge,
+                    actions = homeActions,
+                )
+            }
+
+            else -> SendRoute(
+                profile = current,
+                chatReady = hostChatUrl != null,
+                hostChatUrl = hostChatUrl,
+                onBackHome = { screen = Screen.HOME },
+                onSettings = { editingNick = true },
+                settingsOpen = editingNick,
+                onCloseSettings = { editingNick = false },
+            )
+        }
+    }
+
+    @Composable
+    private fun SendRoute(
+        profile: Profile,
+        chatReady: Boolean,
+        hostChatUrl: String?,
+        onBackHome: () -> Unit,
+        onSettings: () -> Unit,
+        settingsOpen: Boolean,
+        onCloseSettings: () -> Unit,
+    ) {
+        val state by session.state.collectAsState()
+        val items by session.items.collectAsState()
+        val uploadsAllowed by session.uploadsAllowed.collectAsState()
+        val offer by app.shared.collectAsState()
+        val network by app.network.collectAsState()
+        val bridge by session.bridgeState.collectAsState()
+        val scope = rememberCoroutineScope()
+        var pendingMode by rememberSaveable { mutableStateOf(SendMode.OWN_NETWORK) }
+        var notice by rememberSaveable { mutableStateOf<Int?>(null) }
+        // Archivos con los que arranca la sesión tras pedir permisos (los compartidos o un reintento).
+        var pendingFiles by remember { mutableStateOf<List<ServedFile>>(emptyList()) }
+        var saving by remember { mutableStateOf<LibraryItem?>(null) }
+
+        val addFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+            if (uris.isNotEmpty()) scope.launch { session.addFiles(readFiles(uris)) }
+        }
+
+        val saveAs = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
+            val item = saving
+            saving = null
+            if (uri != null && item != null) {
+                scope.launch { notice = if (export(item, uri)) R.string.saved else R.string.save_failed }
+            }
+        }
+
+        // Puente entre redes (C5-09): QR por foto, como en «Unirse con QR».
+        val bridgePhotoFile = remember { File(File(cacheDir, "qr").apply { mkdirs() }, "puente.jpg") }
+
+        fun joinBridge(text: String?) {
+            notice = if (text != null && session.joinBridge(text)) null else R.string.bridge_bad_qr
+        }
+        val bridgeTakePhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+            if (ok) scope.launch { joinBridge(QrPhoto.read(contentResolver, Uri.fromFile(bridgePhotoFile))) }
+        }
+        val bridgePickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+            if (uri != null) scope.launch { joinBridge(QrPhoto.read(contentResolver, uri)) }
+        }
+        var bridgeNext by remember { mutableStateOf<BridgeAction?>(null) }
+        var bridgeScanning by rememberSaveable { mutableStateOf(false) }
+
+        fun bridgePhotoInstead() {
+            val target = FileProvider.getUriForFile(this, "$packageName.archivos", bridgePhotoFile)
+            runCatching { bridgeTakePhoto.launch(target) }.onFailure { bridgePickPhoto.launch("image/*") }
+        }
+        val bridgeAskCamera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+            if (ok) bridgeScanning = true else bridgePhotoInstead()
+        }
+        if (bridgeScanning) {
+            LiveQrScanner(
+                title = getString(R.string.bridge_join),
+                onResult = {
+                    bridgeScanning = false
+                    joinBridge(it)
+                },
+                onFallback = {
+                    bridgeScanning = false
+                    bridgePhotoInstead()
+                },
+                onClose = { bridgeScanning = false },
+            )
+        }
+
+        fun runBridge(action: BridgeAction) {
+            when (action) {
+                BridgeAction.HOST -> if (session.startBridgeHost() == null) notice = R.string.bridge_unsupported
+
+                BridgeAction.PHOTO ->
+                    if (cameraGranted()) bridgeScanning = true else bridgeAskCamera.launch(Manifest.permission.CAMERA)
+
+                BridgeAction.GALLERY -> bridgePickPhoto.launch("image/*")
+            }
+        }
+        val bridgePermissions = rememberLauncherForActivityResult(
+            ActivityResultContracts.RequestMultiplePermissions(),
+        ) { result ->
+            val action = bridgeNext
+            bridgeNext = null
+            if (action != null && result.values.all { it }) runBridge(action) else notice = R.string.bridge_permission
+        }
+
+        fun askBridge(action: BridgeAction) {
+            notice = null
+            val missing = BridgePermissions.missing(this)
+            if (missing.isEmpty()) {
+                runBridge(action)
+            } else {
+                bridgeNext = action
+                bridgePermissions.launch(missing)
+            }
+        }
+
+        fun proceed() {
+            val files = pendingFiles
+            pendingFiles = emptyList()
+            app.startSharing(files, pendingMode)
+        }
+
+        val permissions = rememberLauncherForActivityResult(
+            ActivityResultContracts.RequestMultiplePermissions(),
+        ) {
+            when {
+                pendingMode == SendMode.SAME_WIFI -> proceed()
+
+                // Sin permiso para la red propia se comparte igual por la Wi-Fi actual, avisando.
+                !HotspotPermissions.hotspotGranted(this) -> {
+                    notice = R.string.permission_denied
+                    pendingMode = SendMode.SAME_WIFI
+                    proceed()
+                }
+
+                !HotspotPermissions.locationReady(this) -> notice = R.string.location_off
+
+                else -> proceed()
+            }
+        }
+
+        fun choose(mode: SendMode, files: List<ServedFile>) {
+            notice = null
+            pendingMode = mode
+            pendingFiles = files
+            val missing = HotspotPermissions.missing(this, mode)
+            when {
+                missing.isNotEmpty() -> permissions.launch(missing)
+
+                mode == SendMode.OWN_NETWORK && !HotspotPermissions.locationReady(this) ->
+                    notice = R.string.location_off
+
+                else -> proceed()
+            }
+        }
+
+        val actions = SendActions(
+            onChoose = { mode -> choose(mode, offer?.files.orEmpty()) },
+            onRetry = { files, mode -> choose(mode, files) },
+            onCancelOffer = { app.offerShared(null) },
+            onNetworkChange = { app.setNetwork(it) },
+            onAddFiles = { addFiles.launch(arrayOf("*/*")) },
+            onRemove = { app.removeItem(it) },
+            onSave = { item ->
+                saving = item
+                saveAs.launch(item.file.name)
+            },
+            onUploadsAllowed = { session.setUploadsAllowed(it) },
+            onOpenLocationSettings = { startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) },
+            onStop = {
+                notice = null
+                scope.launch { session.stop() }
+            },
+            onProfileChange = { app.setProfile(it) },
+            onBackHome = onBackHome,
+            onSettings = onSettings,
+            onBridge = ::askBridge,
+            onBridgeStop = { session.stopBridge() },
+        )
+        val bridgeUi = BridgeUi(bridge, session.bridgeSupported)
+        val sharing = state as? SessionState.Sharing
+        val hostUrl = hostChatUrl
+        if (sharing != null && hostUrl != null) {
+            // C5-23: con el servidor en marcha, la app ES las salas. Arriba a la derecha: subidas,
+            // QR y ajustes (Usuario y Servidor), encima de las salas sin recargarlas.
+            HostRooms(sharing, items, hostUrl + "&" + chatFragment(profile), profile, actions)
+            if (settingsOpen) {
+                SettingsDialog(
+                    profile = profile,
+                    onSave = {
+                        app.setProfile(it)
+                        onCloseSettings()
+                    },
+                    onClose = onCloseSettings,
+                ) {
+                    ServerSettings(profile, uploadsAllowed, chatReady, bridgeUi, actions) {
+                        onCloseSettings()
+                        actions.onStop()
+                    }
+                }
+            }
+            if (notice != null) {
+                LaunchedEffect(notice) {
+                    notice?.let { Toast.makeText(this@MainActivity, it, Toast.LENGTH_LONG).show() }
+                    notice = null
+                }
+            }
+            return
+        }
+        if (settingsOpen) {
+            // Ajustes (C5-22): bloque «Usuario» y, con el servidor en marcha, bloque «Servidor».
+            SettingsScreen(
+                profile = profile,
+                onSave = {
+                    app.setProfile(it)
+                    onCloseSettings()
+                },
+                onClose = onCloseSettings,
+                server = null,
+            )
+            return
+        }
+        SendScreen(
+            state = state,
+            items = items,
+            offer = offer,
+            network = network,
+            profile = profile,
+            chatReady = chatReady,
+            version = BuildConfigInfo.versionName(this),
+            notice = notice,
+            actions = actions,
+        )
+    }
+}
