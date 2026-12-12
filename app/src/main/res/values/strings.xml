@@ -208,4 +208,6 @@
     <string name="local_yielded">Ya había otro Sendo en esta red: te hemos llevado a él.</string>
     <string name="station">Modo estación</string>
     <string name="station_hint">Para un móvil enchufado junto al router: no se apaga por inactividad y la pantalla se puede apagar.</string>
+    <string name="visitor_qr_hint">Quien lo escanee tiene que estar ya en esta misma Wi-Fi. Si no la conoce, en #ayuda escribe /unirse: sale también el QR de la Wi-Fi.</string>
+    <string name="relay_taken">El anfitrión se ha ido: ahora el servidor es tu móvil. Todos siguen en sus salas.</string>
 </resources>

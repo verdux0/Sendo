@@ -197,4 +197,6 @@
     <string name="local_yielded">There was already a Sendo on this network: we took you there.</string>
     <string name="station">Station mode</string>
     <string name="station_hint">For a phone plugged in next to the router: it never closes for inactivity and the screen can turn off.</string>
+    <string name="visitor_qr_hint">Whoever scans it must already be on this same Wi-Fi. If they are not, type /unirse in #ayuda: it also shows the Wi-Fi QR.</string>
+    <string name="relay_taken">The host left: your phone is the server now. Everyone stays in their rooms.</string>
 </resources>

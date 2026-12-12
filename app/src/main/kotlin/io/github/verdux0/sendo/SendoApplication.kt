@@ -26,8 +26,12 @@ import io.github.verdux0.sendo.core.server.KtorTransferServer
 import io.github.verdux0.sendo.core.server.LibraryItem
 import io.github.verdux0.sendo.core.server.ServedFile
 import io.github.verdux0.sendo.core.session.ChatOptions
+import io.github.verdux0.sendo.core.session.Handoff
 import io.github.verdux0.sendo.core.session.KnownWifi
+import io.github.verdux0.sendo.core.session.RelayFollower
+import io.github.verdux0.sendo.core.session.RelayProbe
 import io.github.verdux0.sendo.core.session.SendSession
+import io.github.verdux0.sendo.core.session.Takeover
 import io.github.verdux0.sendo.core.session.isActive
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
@@ -43,6 +47,7 @@ import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** Cómo consigue red la sesión. */
@@ -203,6 +208,39 @@ class SendoApplication : Application() {
     }
 
     /**
+     * Mientras se está de visita en [link], la app se apunta para el relevo (R7-12). Termina con el
+     * relevo que hay que tomar, o con null si ese servidor no lo admite. Se cancela al salir.
+     */
+    suspend fun followRelay(link: String): Takeover? {
+        if (session.state.value.isActive) return null
+        val nick = _profile.value?.nick?.takeIf { it.isNotBlank() } ?: return null
+        return withContext(Dispatchers.IO) { RelayFollower(link, nick).run() }
+    }
+
+    /** Toma el relevo: servidor en la Wi-Fi actual con el mismo token y la copia del chat. */
+    fun takeOver(takeover: Takeover) {
+        val profile = _profile.value ?: Profile()
+        val chat = ChatOptions(
+            hostNick = profile.nick,
+            serverName = takeover.name.ifBlank { profile.serverName },
+            allowRooms = true,
+            restore = takeover.snapshot,
+        )
+        session.station = profile.station
+        session.start(emptyList(), sources(SendMode.SAME_WIFI), chat = chat, takeover = takeover)
+        runCatching { ContextCompat.startForegroundService(this, Intent(this, TransferService::class.java)) }
+    }
+
+    /** Tras ceder el sitio, el enlace del nuevo servidor en cuanto responda (unos segundos como mucho). */
+    suspend fun handoffLink(handoff: Handoff): String? = withContext(Dispatchers.IO) {
+        repeat(HANDOFF_TRIES) {
+            RelayProbe.serverAt(handoff.ip, handoff.token)?.let { return@withContext "$it/s/${handoff.token}" }
+            delay(HANDOFF_STEP_MILLIS)
+        }
+        null
+    }
+
+    /**
      * Servidor Sendo que ya haya en la Wi-Fi actual (R7-05, R7-06): primero por el anuncio mDNS y,
      * si el router o un repetidor no lo dejan pasar, preguntando a la red. El más antiguo que
      * responde, o null si no hay ninguno.
@@ -238,5 +276,7 @@ class SendoApplication : Application() {
     private companion object {
         const val SAVE_DELAY_MILLIS = 400L
         const val MDNS_WAIT_MILLIS = 2_000L
+        const val HANDOFF_TRIES = 20
+        const val HANDOFF_STEP_MILLIS = 500L
     }
 }

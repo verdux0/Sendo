@@ -4,6 +4,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -187,6 +188,17 @@ object Out {
     }
 
     fun error(text: String): String = obj("error") { put("text", text) }
+
+    /**
+     * El servidor se apaga (R7-12). [state]: `closed` (no queda nadie con la app para seguir) o
+     * `moving` (otro móvil toma el relevo; la página prueba las direcciones de [relay]).
+     */
+    fun serverEnd(state: String): String = obj("server") { put("state", state) }
+
+    /** Direcciones (IP) de los móviles que tomarían el relevo, por orden de llegada (R7-12). */
+    fun relay(hosts: List<String>): String = obj("relay") {
+        putJsonArray("hosts") { hosts.forEach { add(JsonPrimitive(it)) } }
+    }
 
     /**
      * Invitación a una sala, solo para quien la pidió: la página enseña su QR. Sin [code] es una

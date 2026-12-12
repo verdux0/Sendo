@@ -172,6 +172,8 @@ class SendSession(
         chat: ChatOptions? = null,
         /** Red del router, para enseñar su QR cuando el servidor va por una Wi-Fi existente (C5-12). */
         knownWifi: KnownWifi? = null,
+        /** Esta sesión toma el relevo de otro servidor (R7-12): mismo token y misma antigüedad. */
+        takeover: Takeover? = null,
     ) {
         require(sources.isNotEmpty()) { "Hace falta al menos una fuente de red" }
         job?.cancel()
@@ -184,6 +186,7 @@ class SendSession(
         // Síncrono: quien arranca la sesión (y el servicio) ya la ve activa.
         _state.value = SessionState.StartingNetwork
         _yieldedTo.value = null
+        _handoff.value = null
         localNetwork = false
         job = scope.launch {
             var net: LocalNetwork? = null
@@ -204,7 +207,9 @@ class SendSession(
                 val wifi = acquired.net.ssid?.let { KnownWifi(it, acquired.net.passphrase) } ?: knownWifi
                 val link = AtomicReference<String?>(null)
                 val directory = AtomicReference(Directory())
-                val since = clock()
+                val since = takeover?.since?.takeIf { it > 0 } ?: clock()
+                val desk = RelayDesk(clock).also { d -> takeover?.let { d.seed(it.next) } }
+                currentDesk = desk
                 val serverName = AtomicReference(chat?.serverName.orEmpty())
                 val extras = if (rooms == null) {
                     ServerExtras()
@@ -221,11 +226,16 @@ class SendSession(
                                     ?.let { Beacon(DiscoveryRules.name(serverName.get()), it, since) }
                             }
                         },
+                        relay = { body, ip ->
+                            if (!localNetwork) null else relayAnswer(rooms, desk, body, ip, since, serverName.get())
+                        },
                     )
                 }
                 // Nunca quedarse en «Preparando…»: si el servidor no arranca a tiempo, se informa.
                 val first = try {
-                    withTimeout(START_TIMEOUT_MILLIS) { server.start(acquired.net.ipv4, library, ttlMillis, extras) }
+                    withTimeout(START_TIMEOUT_MILLIS) {
+                        server.start(acquired.net.ipv4, library, ttlMillis, extras, takeover?.token)
+                    }
                 } catch (e: TimeoutCancellationException) {
                     return@launch fail(SessionError.ServerFailed(e), library)
                 } catch (e: CancellationException) {
@@ -235,6 +245,7 @@ class SendSession(
                 }
                 live.set(first)
                 link.set(first.linkUrl)
+                currentToken = first.token
                 // Los eventos de todos los servidores de la sesión (uno, o varios si la IP cambia) van aquí.
                 val serverEvents = MutableSharedFlow<ServerEvent>(extraBufferCapacity = EVENT_BUFFER)
                 var forward = launch { first.events.collect { serverEvents.emit(it) } }
@@ -255,6 +266,15 @@ class SendSession(
                             delay(KEEPALIVE_MILLIS)
                             // En modo estación no se apaga nunca por inactividad (R7-09).
                             if (station || r.hub.onlineCount() > 0) ownerActivity.tryEmit(Unit)
+                        }
+                    }
+                }
+                // Las páginas saben siempre quién tomaría el relevo, por si este servidor cae (R7-12).
+                val relayList = rooms?.let { r ->
+                    launch {
+                        while (true) {
+                            r.hub.setRelayHosts(if (localNetwork) desk.hosts() else emptyList())
+                            delay(RELAY_REFRESH_MILLIS)
                         }
                     }
                 }
@@ -358,6 +378,7 @@ class SendSession(
                     bridgeJob.cancel()
                     _bridgeState.value = BridgeState.Off
                     keepAlive?.cancel()
+                    relayList?.cancel()
                     browsing?.cancel()
                     reannounce = null
                     runCatching { announcement?.close() }
@@ -365,6 +386,13 @@ class SendSession(
                 _state.value = SessionReducer.finish(_state.value, end)
             } finally {
                 withContext(NonCancellable) {
+                    // Aviso a las páginas (R7-12): o sigue otro móvil, o el servidor se ha cerrado.
+                    if (rooms != null && live.get() != null) {
+                        val moving = localNetwork && (desk.handoff || desk.hasFollowers())
+                        runCatching { rooms.hub.announceEnd(moving) }
+                        delay(END_NOTICE_MILLIS)
+                    }
+                    if (currentDesk === desk) currentDesk = null
                     // El chat se olvida antes de cerrar nada: no queda ni un mensaje en memoria.
                     runCatching { rooms?.shutdown() }
                     if (currentChat.compareAndSet(rooms, null)) _hostChatUrl.value = null
@@ -398,8 +426,34 @@ class SendSession(
         ownerActivity.tryEmit(Unit)
     }
 
-    /** Cierra servidor y red, borra las subidas y vuelve a [SessionState.Idle]. */
+    @Volatile
+    private var currentDesk: RelayDesk? = null
+
+    @Volatile
+    private var currentToken: String? = null
+
+    private val _handoff = MutableStateFlow<Handoff?>(null)
+
+    /** A quién cedió el sitio el último «Detener» (R7-12); null si nadie siguió. */
+    val handoff: StateFlow<Handoff?> = _handoff.asStateFlow()
+
+    /**
+     * Cierra servidor y red, borra las subidas y vuelve a [SessionState.Idle]. En la red del local,
+     * si hay otra app conectada, antes le cede el sitio (R7-12) y espera a que se entere.
+     */
     suspend fun stop() {
+        val desk = currentDesk
+        _handoff.value = null
+        if (localNetwork && desk != null && desk.hasFollowers()) {
+            val token = currentToken
+            if (token != null) {
+                _handoff.value = Handoff(desk.hosts().first(), token, currentChat.value?.hostKey)
+            }
+            desk.startHandoff()
+            withTimeoutOrNull(HANDOFF_WAIT_MILLIS) {
+                while (!desk.firstKnows()) delay(HANDOFF_CHECK_MILLIS)
+            }
+        }
         job?.let {
             it.cancel()
             it.join()
@@ -468,6 +522,36 @@ class SendSession(
         }
     }
 
+    /** Respuesta a una app que se apunta para el relevo (R7-12). */
+    private fun relayAnswer(
+        rooms: ChatRooms,
+        desk: RelayDesk,
+        body: String,
+        ip: String,
+        since: Long,
+        name: String,
+    ): String? {
+        val req = RelayWire.parseRequest(body) ?: return null
+        if (!RelayWire.IPV4.matches(ip)) return null
+        // Solo cuenta quien está de verdad en el chat (su página conectada con ese nickname).
+        val rank = if (rooms.hub.isOnline(req.nick)) desk.register(req.id, ip) else 0
+        val hosts = desk.hosts()
+        rooms.hub.setRelayHosts(hosts)
+        val snapshot = if (rank > 0) rooms.hub.snapshot() else null
+        val hash = snapshot?.let(RelayWire::hash)
+        return RelayWire.answer(
+            RelayWire.Answer(
+                rank = rank,
+                handoff = desk.handoff,
+                hosts = hosts,
+                since = since,
+                name = name,
+                hash = hash,
+                snapshot = snapshot?.takeIf { hash != req.hash },
+            ),
+        )
+    }
+
     private fun joinInfo(wifi: KnownWifi?, link: String) = JoinInfo(
         ssid = wifi?.ssid,
         passphrase = wifi?.passphrase,
@@ -485,5 +569,12 @@ class SendSession(
 
         /** Un servidor recién creado cede ante otro más antiguo solo durante este rato (R7-07). */
         const val YIELD_WINDOW_MILLIS = 2 * 60_000L
+
+        private const val RELAY_REFRESH_MILLIS = 5_000L
+
+        /** Lo que espera «Detener» a que el sucesor se entere antes de apagar (R7-12). */
+        const val HANDOFF_WAIT_MILLIS = 4_000L
+        private const val HANDOFF_CHECK_MILLIS = 100L
+        private const val END_NOTICE_MILLIS = 300L
     }
 }

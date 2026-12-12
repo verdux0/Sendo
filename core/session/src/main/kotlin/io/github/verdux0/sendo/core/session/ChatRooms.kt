@@ -17,6 +17,8 @@ data class ChatOptions(
     val serverName: String = ChatHub.DEFAULT_SERVER_NAME,
     /** Si los visitantes pueden crear salas. */
     val allowRooms: Boolean = true,
+    /** Copia del chat de otro servidor cuando este toma el relevo (R7-12); null si empieza vacío. */
+    val restore: String? = null,
 )
 
 /** Wi-Fi conocida para el QR de la red cuando el servidor va por un router (modo C, C5-12). */
@@ -59,12 +61,16 @@ internal class ChatRooms(
         },
     )
 
+    /** Si la copia del relevo se pudo cargar (R7-12). */
+    val restored: Boolean = options.restore?.let { hub.restore(it, options.hostNick) } ?: false
+
     /** Pase del dueño del servidor: la app lo pone en el fragmento del enlace (`#pase=…`). */
     val hostKey: String = hub.hostKey(options.hostNick)
 
     init {
         hub.setAllowRooms(options.allowRooms)
-        hub.createHostRoom(MAIN_ROOM)
+        // Tras un relevo la sala principal ya viene en la copia (de su dueño de antes).
+        if (!restored) hub.createHostRoom(MAIN_ROOM)
     }
 
     fun library(roomId: String): SharedLibrary? = libraries[roomId]

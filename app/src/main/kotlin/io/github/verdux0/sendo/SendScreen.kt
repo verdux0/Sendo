@@ -312,6 +312,39 @@ internal fun QrDialog(state: SessionState.Sharing, onClose: () -> Unit) {
     }
 }
 
+/**
+ * QR para que otro se una al servidor en el que estás de visita: el mismo enlace que abriste.
+ * La contraseña de la Wi-Fi no la sabe la app aquí; la página «¿Quieres que otro se una?» la da.
+ */
+@Composable
+internal fun VisitorQrDialog(link: String, onClose: () -> Unit) {
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .safeDrawingPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(R.string.qr_title),
+                    style = MaterialTheme.typography.headlineSmall,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = onClose, modifier = Modifier.heightIn(min = BigButton)) {
+                    Text(stringResource(R.string.qr_close))
+                }
+            }
+            FramedQr(text = link, size = 260.dp)
+            Text(stringResource(R.string.visitor_qr_hint), style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
 /** Nombre y contraseña de la red propia (N6-01). Solo Android 17 o superior deja elegirlos. */
 @Composable
 private fun NetworkCard(settings: NetworkSettings, onChange: (NetworkSettings) -> Unit) {

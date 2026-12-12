@@ -170,6 +170,7 @@ class MainActivity : ComponentActivity() {
         var editingNick by rememberSaveable { mutableStateOf(false) }
         // Salas de otro servidor: el enlace y, aparte, la sala o invitación; el pase se añade al abrir.
         var chatUrl by rememberSaveable { mutableStateOf<String?>(null) }
+        var showVisitorQr by rememberSaveable { mutableStateOf(false) }
         var chatExtra by rememberSaveable { mutableStateOf("") }
         var problem by remember { mutableStateOf<JoinProblem?>(null) }
         val bridge = remember { BridgeCaps.of(this) }
@@ -261,6 +262,12 @@ class MainActivity : ComponentActivity() {
             } else if (state == SessionState.Idle && wasSharing) {
                 wasSharing = false
                 screen = Screen.HOME
+                // R7-12: si otro móvil tomó el relevo, se entra en su servidor como uno más.
+                val handoff = session.handoff.value
+                if (handoff != null) {
+                    val link = app.handoffLink(handoff)
+                    if (link != null) openRooms(link, handoff.passKey?.let { "&pase=" + Uri.encode(it) }.orEmpty())
+                }
             }
         }
         BackHandler(enabled = editingNick) { editingNick = false }
@@ -312,6 +319,13 @@ class MainActivity : ComponentActivity() {
 
             // Salas de otro servidor (visitante): barra de la app con volver y ⚙.
             openChat != null -> {
+                // R7-12: mientras se está de visita, la app se apunta para tomar el relevo.
+                LaunchedEffect(openChat) {
+                    val takeover = app.followRelay(openChat) ?: return@LaunchedEffect
+                    app.takeOver(takeover)
+                    chatUrl = null
+                    Toast.makeText(this@MainActivity, R.string.relay_taken, Toast.LENGTH_LONG).show()
+                }
                 ChatWebScreen(
                     url = "$openChat#" + chatFragment(current) + chatExtra,
                     onClose = { chatUrl = null },
@@ -321,7 +335,12 @@ class MainActivity : ComponentActivity() {
                     },
                     title = getString(R.string.app_name),
                 ) {
+                    // También el visitante puede enseñar el QR para que otro entre.
+                    QrButton(onClick = { showVisitorQr = true })
                     GearButton(onClick = { editingNick = true })
+                }
+                if (showVisitorQr) {
+                    VisitorQrDialog(link = openChat.substringBefore('#'), onClose = { showVisitorQr = false })
                 }
                 if (editingNick) {
                     SettingsDialog(

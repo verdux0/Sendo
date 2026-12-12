@@ -62,6 +62,7 @@ class TransferContext(
  * - `GET /g/{token}?sala=…`: galería de una sala (B4-03, C5-01).
  * - `WS /ws/{token}`: chat (C5-03), en [chatModule].
  * - `GET /ayuda/{token}/{pagina}`: páginas de ayuda de #ayuda (C5-16).
+ * - `POST /relevo/{token}`: sucesores del relevo (R7-12).
  * - `GET /qr/{token}?sala=&inv=`: QR de una sala (C5-08). `GET /api/servidores/{token}`: directorio (C5-18).
  * - `GET /sendo`: baliza sin token para que otra app Sendo de la red lo encuentre sin mDNS (R7-06).
  * - `GET /speed/{token}/down` y `POST /speed/{token}/up`: prueba de velocidad (C5-17).
@@ -83,6 +84,8 @@ fun Application.transferModule(context: TransferContext) {
                 return@get
             }
             call.response.header(HttpHeaders.CacheControl, "no-store")
+            // Sin datos privados: la página de otro servidor lo lee para mudarse tras un relevo (R7-12).
+            call.response.header(HttpHeaders.AccessControlAllowOrigin, "*")
             val json = "{\"n\":\"" + ReceptorPage.json(b.name) + "\",\"p\":\"" + ReceptorPage.json(b.path) +
                 "\",\"t\":" + b.since + "}"
             call.respondText(json, ContentType.Application.Json)
@@ -203,6 +206,20 @@ fun Application.transferModule(context: TransferContext) {
                 context.zipCompleted()
             }
         }
+        // Relevo (R7-12): otra app Sendo de la red se apunta como sucesora y recibe la copia del chat.
+        post("/relevo/{token}") {
+            call.findShare(context) ?: return@post
+            val body = withContext(Dispatchers.IO) {
+                call.receiveChannel().toInputStream().use { readCapped(it, RELAY_BODY_MAX) }
+            }
+            val answer = body?.let { context.extras.relay(it, call.request.local.remoteAddress) }
+            if (answer == null) {
+                call.respond(HttpStatusCode.NotFound)
+                return@post
+            }
+            call.response.header(HttpHeaders.CacheControl, "no-store")
+            call.respondText(answer, ContentType.Application.Json)
+        }
         post("/u/{token}") {
             call.findShare(context) ?: return@post
             val library = call.roomLibrary(context) ?: return@post
@@ -212,6 +229,20 @@ fun Application.transferModule(context: TransferContext) {
 }
 
 private const val ZIP_NAME = "sendo.zip"
+private const val RELAY_BODY_MAX = 2_048
+
+/** Texto de [input] si no pasa de [max] bytes; null si es más largo. */
+private fun readCapped(input: java.io.InputStream, max: Int): String? {
+    val out = java.io.ByteArrayOutputStream()
+    val buf = ByteArray(512)
+    while (true) {
+        val n = input.read(buf)
+        if (n < 0) break
+        out.write(buf, 0, n)
+        if (out.size() > max) return null
+    }
+    return out.toString(Charsets.UTF_8.name())
+}
 
 /** La biblioteca de `?sala=`, o 404 si esa sala no existe. */
 private suspend fun ApplicationCall.roomLibrary(context: TransferContext): SharedLibrary? {
