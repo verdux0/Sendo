@@ -11,8 +11,8 @@ android {
         applicationId = "io.github.verdux0.sendo"
         minSdk = 26
         targetSdk = 36
-        versionCode = 12
-        versionName = "1.5.1"
+        versionCode = 13
+        versionName = "1.5.2"
     }
 
     // Clave de desarrollo compartida (keystore/README.md): permite instalar cada APK
