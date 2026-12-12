@@ -191,6 +191,8 @@ class SendSession(
         job = scope.launch {
             var net: LocalNetwork? = null
             val live = AtomicReference<ServerHandle?>(null)
+            // Sucesores del relevo (R7-12); tras un relevo, los que iban detrás conservan su puesto.
+            val desk = RelayDesk(clock).also { d -> takeover?.let { d.seed(it.next) } }
             try {
                 val acquired = try {
                     acquire(sources)
@@ -208,7 +210,6 @@ class SendSession(
                 val link = AtomicReference<String?>(null)
                 val directory = AtomicReference(Directory())
                 val since = takeover?.since?.takeIf { it > 0 } ?: clock()
-                val desk = RelayDesk(clock).also { d -> takeover?.let { d.seed(it.next) } }
                 currentDesk = desk
                 val serverName = AtomicReference(chat?.serverName.orEmpty())
                 val extras = if (rooms == null) {
