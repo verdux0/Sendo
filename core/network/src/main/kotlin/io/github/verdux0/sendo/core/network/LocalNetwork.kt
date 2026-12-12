@@ -27,9 +27,10 @@ data class LocalNetwork(
     val ipv4: Inet4Address,
     /** Cifrado de la red propia, si el sistema lo dice (Android 11+). null: no se sabe. */
     val security: WifiSecurity? = null,
-    val close: suspend () -> Unit,
     /** Emite si el sistema apaga la red por su cuenta (p. ej. Android para el hotspot) (R7-01). */
     val stopped: Flow<Unit> = emptyFlow(),
+    /** Va el último para poder pasarlo como lambda final. */
+    val close: suspend () -> Unit,
 )
 
 /** Cifrado de la Wi-Fi propia (C5-06), para enseñarlo en la pantalla. */
