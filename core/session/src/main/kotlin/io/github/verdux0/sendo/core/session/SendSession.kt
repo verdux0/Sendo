@@ -8,11 +8,13 @@ import io.github.verdux0.sendo.core.network.InterfaceAddress
 import io.github.verdux0.sendo.core.network.LocalNetwork
 import io.github.verdux0.sendo.core.network.NetCheck
 import io.github.verdux0.sendo.core.network.NetError
+import io.github.verdux0.sendo.core.network.NetMode
 import io.github.verdux0.sendo.core.network.NetWatch
 import io.github.verdux0.sendo.core.network.NetworkSource
 import io.github.verdux0.sendo.core.network.ServerDiscovery
 import io.github.verdux0.sendo.core.qr.QrSvg
 import io.github.verdux0.sendo.core.qr.WifiQr
+import io.github.verdux0.sendo.core.server.Beacon
 import io.github.verdux0.sendo.core.server.Directory
 import io.github.verdux0.sendo.core.server.JoinInfo
 import io.github.verdux0.sendo.core.server.LibraryItem
@@ -124,7 +126,20 @@ class SendSession(
     @Volatile
     private var reannounce: ((String) -> Unit)? = null
 
-    fun setAllowRooms(allowed: Boolean) = currentChat.value?.hub?.setAllowRooms(allowed)
+    /** En la red del local se ignora: allí todos pueden crear salas (R7-08). */
+    fun setAllowRooms(allowed: Boolean) = currentChat.value?.hub?.setAllowRooms(allowed || localNetwork)
+
+    @Volatile
+    private var localNetwork = false
+
+    /** Modo estación (R7-09): un móvil fijo junto al router; la sesión no se apaga por inactividad. */
+    @Volatile
+    var station: Boolean = false
+
+    private val _yieldedTo = MutableStateFlow<String?>(null)
+
+    /** Enlace del servidor más antiguo al que esta sesión cedió el sitio (R7-07); null si no cedió. */
+    val yieldedTo: StateFlow<String?> = _yieldedTo.asStateFlow()
 
     private val _bridgeState = MutableStateFlow<BridgeState>(BridgeState.Off)
 
@@ -168,6 +183,8 @@ class SendSession(
         currentChat.value = rooms
         // Síncrono: quien arranca la sesión (y el servicio) ya la ve activa.
         _state.value = SessionState.StartingNetwork
+        _yieldedTo.value = null
+        localNetwork = false
         job = scope.launch {
             var net: LocalNetwork? = null
             val live = AtomicReference<ServerHandle?>(null)
@@ -187,6 +204,8 @@ class SendSession(
                 val wifi = acquired.net.ssid?.let { KnownWifi(it, acquired.net.passphrase) } ?: knownWifi
                 val link = AtomicReference<String?>(null)
                 val directory = AtomicReference(Directory())
+                val since = clock()
+                val serverName = AtomicReference(chat?.serverName.orEmpty())
                 val extras = if (rooms == null) {
                     ServerExtras()
                 } else {
@@ -196,6 +215,12 @@ class SendSession(
                         joinInfo = { link.get()?.let { joinInfo(wifi, it) } },
                         qrSvg = { runCatching { QrSvg.render(it) }.getOrNull() },
                         directory = { directory.get() },
+                        beacon = {
+                            link.get()?.let { l ->
+                                runCatching { URI(l).rawPath }.getOrNull()
+                                    ?.let { Beacon(DiscoveryRules.name(serverName.get()), it, since) }
+                            }
+                        },
                     )
                 }
                 // Nunca quedarse en «Preparando…»: si el servidor no arranca a tiempo, se informa.
@@ -228,16 +253,15 @@ class SendSession(
                     launch {
                         while (true) {
                             delay(KEEPALIVE_MILLIS)
-                            if (r.hub.onlineCount() > 0) ownerActivity.tryEmit(Unit)
+                            // En modo estación no se apaga nunca por inactividad (R7-09).
+                            if (station || r.hub.onlineCount() > 0) ownerActivity.tryEmit(Unit)
                         }
                     }
                 }
                 // Anuncio en la red y directorio de servidores (C5-18); solo con chat.
                 var announcement: AutoCloseable? = null
-                var announcedName = chat?.serverName.orEmpty()
-                val since = clock()
                 fun announce(name: String) {
-                    announcedName = name
+                    serverName.set(name)
                     runCatching { announcement?.close() }
                     val entry = runCatching { URI(live.get()?.linkUrl.orEmpty()) }.getOrNull()
                     announcement = entry?.let { u ->
@@ -254,14 +278,25 @@ class SendSession(
                         }.getOrNull()
                     }
                 }
+                // En la red del local todos pueden crear salas: el interruptor es solo del punto Wi-Fi (R7-08).
+                localNetwork = acquired.net.mode == NetMode.SAME_WIFI
+                rooms?.hub?.setAllowRooms(chat?.allowRooms != false || localNetwork)
                 val browsing = rooms?.let { r ->
-                    announce(announcedName)
+                    announce(serverName.get())
                     reannounce = ::announce
                     launch {
                         discovery.browse().collect { found ->
                             val dir = NetworkDirectory.of(link.get().orEmpty(), since, found)
                             directory.set(dir)
                             r.hub.setHelpHidden(dir.helpAt != null)
+                            // R7-07: en la red del local solo hay un servidor. Si otro más antiguo
+                            // aparece justo al crear este y aún no ha entrado nadie, este cede.
+                            val older = dir.helpAt
+                            val young = clock() - since < YIELD_WINDOW_MILLIS
+                            if (localNetwork && older != null && young && r.hub.onlineCount() <= 1) {
+                                _yieldedTo.value = older
+                                netEnd.value = EndReason.YIELDED
+                            }
                         }
                     }
                 }
@@ -287,7 +322,7 @@ class SendSession(
                     _state.update {
                         if (it is SessionState.Sharing) it.copy(net = current, linkQr = moved.linkUrl) else it
                     }
-                    if (rooms != null) announce(announcedName)
+                    if (rooms != null) announce(serverName.get())
                     ownerActivity.tryEmit(Unit)
                     return true
                 }
@@ -447,5 +482,8 @@ class SendSession(
 
         private const val KEEPALIVE_MILLIS = 60_000L
         private const val EVENT_BUFFER = 64
+
+        /** Un servidor recién creado cede ante otro más antiguo solo durante este rato (R7-07). */
+        const val YIELD_WINDOW_MILLIS = 2 * 60_000L
     }
 }

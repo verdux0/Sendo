@@ -14,7 +14,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -26,16 +30,20 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.lifecycleScope
 import io.github.verdux0.sendo.core.chat.Names
 import io.github.verdux0.sendo.core.data.Profile
+import io.github.verdux0.sendo.core.network.FoundServer
+import io.github.verdux0.sendo.core.network.NetMode
 import io.github.verdux0.sendo.core.qr.JoinTarget
 import io.github.verdux0.sendo.core.server.ContentUriFile
 import io.github.verdux0.sendo.core.server.LibraryItem
 import io.github.verdux0.sendo.core.server.ServedFile
+import io.github.verdux0.sendo.core.session.EndReason
 import io.github.verdux0.sendo.core.session.SendSession
 import io.github.verdux0.sendo.core.session.SessionState
 import io.github.verdux0.sendo.core.session.isActive
@@ -60,7 +68,7 @@ private fun Context.cameraGranted(): Boolean =
     ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
 
 /** Si el servidor de [link] contesta ya (1,5 s como mucho). Solo red local: la app no sale a internet. */
-private suspend fun reachable(link: String): Boolean = withContext(Dispatchers.IO) {
+internal suspend fun reachable(link: String): Boolean = withContext(Dispatchers.IO) {
     runCatching {
         val connection = URL(link).openConnection() as HttpURLConnection
         connection.connectTimeout = REACH_MILLIS
@@ -234,6 +242,17 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(state.isActive) {
             if (state.isActive) screen = Screen.SERVER
         }
+        // R7-07: si este servidor cedió ante otro más antiguo de la red del local, se entra en ese.
+        val yieldedTo by session.yieldedTo.collectAsState()
+        LaunchedEffect(state, yieldedTo) {
+            val to = yieldedTo
+            if ((state as? SessionState.Finished)?.reason == EndReason.YIELDED && to != null) {
+                session.stop()
+                screen = Screen.HOME
+                openRooms(to)
+                Toast.makeText(this@MainActivity, R.string.local_yielded, Toast.LENGTH_LONG).show()
+            }
+        }
         // Al detener el servidor se vuelve al inicio (Unirse / Crear), no al paso 1 de crear.
         var wasSharing by remember { mutableStateOf(false) }
         LaunchedEffect(state) {
@@ -378,6 +397,10 @@ class MainActivity : ComponentActivity() {
                 onSettings = { editingNick = true },
                 settingsOpen = editingNick,
                 onCloseSettings = { editingNick = false },
+                onEnter = { link ->
+                    screen = Screen.HOME
+                    openRooms(link)
+                },
             )
         }
     }
@@ -391,6 +414,8 @@ class MainActivity : ComponentActivity() {
         onSettings: () -> Unit,
         settingsOpen: Boolean,
         onCloseSettings: () -> Unit,
+        /** Entrar en el servidor que ya hay en la red del local (R7-05). */
+        onEnter: (String) -> Unit,
     ) {
         val state by session.state.collectAsState()
         val items by session.items.collectAsState()
@@ -508,7 +533,11 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        fun choose(mode: SendMode, files: List<ServedFile>) {
+        // R7-05: en la red del local solo hay un servidor. Antes de crear se mira si ya hay uno.
+        var checking by remember { mutableStateOf(false) }
+        var existing by remember { mutableStateOf<FoundServer?>(null) }
+
+        fun chooseChecked(mode: SendMode, files: List<ServedFile>) {
             notice = null
             pendingMode = mode
             pendingFiles = files
@@ -521,6 +550,49 @@ class MainActivity : ComponentActivity() {
 
                 else -> proceed()
             }
+        }
+
+        fun choose(mode: SendMode, files: List<ServedFile>) {
+            if (mode != SendMode.SAME_WIFI) return chooseChecked(mode, files)
+            notice = null
+            checking = true
+            scope.launch {
+                val found = app.existingServer()
+                checking = false
+                if (found == null) {
+                    chooseChecked(mode, files)
+                } else {
+                    pendingFiles = files
+                    existing = found
+                }
+            }
+        }
+        if (checking) {
+            AlertDialog(
+                onDismissRequest = {},
+                confirmButton = {},
+                text = { Text(stringResource(R.string.local_checking)) },
+            )
+        }
+        existing?.let { found ->
+            AlertDialog(
+                onDismissRequest = { existing = null },
+                title = { Text(stringResource(R.string.local_exists_title)) },
+                text = { Text(stringResource(R.string.local_exists_text, found.name)) },
+                confirmButton = {
+                    Button(onClick = {
+                        existing = null
+                        pendingFiles = emptyList()
+                        onEnter(found.link)
+                    }) { Text(stringResource(R.string.local_exists_enter)) }
+                },
+                dismissButton = {
+                    TextButton(onClick = {
+                        existing = null
+                        chooseChecked(SendMode.OWN_NETWORK, pendingFiles)
+                    }) { Text(stringResource(R.string.local_exists_own)) }
+                },
+            )
         }
 
         val actions = SendActions(
@@ -562,7 +634,14 @@ class MainActivity : ComponentActivity() {
                     },
                     onClose = onCloseSettings,
                 ) {
-                    ServerSettings(profile, uploadsAllowed, chatReady, bridgeUi, actions) {
+                    ServerSettings(
+                        profile,
+                        uploadsAllowed,
+                        chatReady,
+                        bridgeUi,
+                        actions,
+                        local = sharing.net.mode == NetMode.SAME_WIFI,
+                    ) {
                         onCloseSettings()
                         actions.onStop()
                     }

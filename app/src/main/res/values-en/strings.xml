@@ -18,10 +18,10 @@
     <string name="network_unsupported">Android picks the name and password (choosing them needs Android 17).</string>
     <string name="show">Show</string>
     <string name="hide">Hide</string>
-    <string name="send_own_network">Create my network</string>
-    <string name="send_own_network_hint">Your phone becomes the Wi-Fi. It does not use your data.</string>
-    <string name="send_same_wifi">Use the current Wi-Fi</string>
-    <string name="send_same_wifi_hint">If you are already on the same Wi-Fi or on your hotspot.</string>
+    <string name="send_own_network">Create my Wi-Fi spot</string>
+    <string name="send_own_network_hint">Your phone becomes the Wi-Fi and the server. It does not use your data.</string>
+    <string name="send_same_wifi">Venue network (router and repeaters)</string>
+    <string name="send_same_wifi_hint">One server for the whole network. If there is one already, you will join it.</string>
     <plurals name="shared_title">
         <item quantity="one">You will share %1$d file:</item>
         <item quantity="other">You will share %1$d files:</item>
@@ -64,7 +64,7 @@
     <string name="remove">Remove</string>
     <string name="saved">File saved.</string>
     <string name="save_failed">Could not save the file.</string>
-    <string name="retry_same_wifi">Use the current Wi-Fi</string>
+    <string name="retry_same_wifi">Try the venue network</string>
     <string name="retry_own_network">Retry creating my network</string>
     <string name="error_no_network">No local network. Join a Wi-Fi or turn on the hotspot.</string>
     <string name="error_hotspot">Could not create the network: %1$s</string>
@@ -189,4 +189,12 @@
     <string name="antenna_best">You are on the best access point.</string>
     <string name="antenna_found">There is a better access point (%1$d dBm vs %2$d). Move closer or reconnect the Wi-Fi.</string>
     <string name="diag_speed">Speed is measured in #ayuda with /lento.</string>
+    <string name="local_checking">Checking whether there is already a Sendo on this network…</string>
+    <string name="local_exists_title">There is already a Sendo here</string>
+    <string name="local_exists_text">A venue network has a single server, and “%1$s” is already running. Join it and create your rooms there: they are yours.</string>
+    <string name="local_exists_enter">Join</string>
+    <string name="local_exists_own">Create my Wi-Fi spot</string>
+    <string name="local_yielded">There was already a Sendo on this network: we took you there.</string>
+    <string name="station">Station mode</string>
+    <string name="station_hint">For a phone plugged in next to the router: it never closes for inactivity and the screen can turn off.</string>
 </resources>

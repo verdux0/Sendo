@@ -12,6 +12,7 @@ import io.github.verdux0.sendo.core.data.NetworkSettingsStore
 import io.github.verdux0.sendo.core.data.Profile
 import io.github.verdux0.sendo.core.data.ProfileStore
 import io.github.verdux0.sendo.core.network.BleBridgeTransport
+import io.github.verdux0.sendo.core.network.FoundServer
 import io.github.verdux0.sendo.core.network.HotspotCredentialRules
 import io.github.verdux0.sendo.core.network.InterfaceResolver
 import io.github.verdux0.sendo.core.network.LocalOnlyHotspotSource
@@ -19,6 +20,7 @@ import io.github.verdux0.sendo.core.network.NetworkSource
 import io.github.verdux0.sendo.core.network.NsdDiscovery
 import io.github.verdux0.sendo.core.network.SameWifiSource
 import io.github.verdux0.sendo.core.network.ServerDiscovery
+import io.github.verdux0.sendo.core.network.SubnetProbe
 import io.github.verdux0.sendo.core.server.ContentUriFile
 import io.github.verdux0.sendo.core.server.KtorTransferServer
 import io.github.verdux0.sendo.core.server.LibraryItem
@@ -41,6 +43,7 @@ import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Cómo consigue red la sesión. */
 enum class SendMode {
@@ -122,6 +125,7 @@ class SendoApplication : Application() {
                 if (value == null) return@collectLatest
                 session.setServerName(value.serverName)
                 session.setAllowRooms(value.allowRooms)
+                session.station = value.station
                 delay(SAVE_DELAY_MILLIS)
                 runCatching { profileStore.save(value) }
             }
@@ -193,8 +197,26 @@ class SendoApplication : Application() {
         val router = profile.routerSsid.trim().takeIf { it.isNotEmpty() }?.let {
             KnownWifi(it, profile.routerPassword.ifEmpty { null })
         }
+        session.station = profile.station
         session.start(files, sources(mode), chat = chat, knownWifi = router)
         runCatching { ContextCompat.startForegroundService(this, Intent(this, TransferService::class.java)) }
+    }
+
+    /**
+     * Servidor Sendo que ya haya en la Wi-Fi actual (R7-05, R7-06): primero por el anuncio mDNS y,
+     * si el router o un repetidor no lo dejan pasar, preguntando a la red. El más antiguo que
+     * responde, o null si no hay ninguno.
+     */
+    suspend fun existingServer(): FoundServer? {
+        val announced = withTimeoutOrNull(MDNS_WAIT_MILLIS) {
+            discovery.browse().first { it.isNotEmpty() }
+        }.orEmpty().sortedBy { it.since }
+        announced.firstOrNull { reachable(it.link) }?.let { return it }
+        val self = InterfaceResolver.pick(
+            InterfaceResolver.systemCandidates().filter { it.name in InterfaceResolver.WIFI_NAMES },
+            InterfaceResolver.WIFI_NAMES,
+        ) ?: return null
+        return runCatching { SubnetProbe().find(self) }.getOrDefault(emptyList()).firstOrNull()
     }
 
     /** Recurso automático (S7-03): primero la red propia y, si falla, la Wi-Fi actual. */
@@ -215,5 +237,6 @@ class SendoApplication : Application() {
 
     private companion object {
         const val SAVE_DELAY_MILLIS = 400L
+        const val MDNS_WAIT_MILLIS = 2_000L
     }
 }

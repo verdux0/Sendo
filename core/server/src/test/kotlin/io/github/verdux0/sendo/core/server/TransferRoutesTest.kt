@@ -184,4 +184,22 @@ class TransferRoutesTest {
         assertEquals(HttpStatusCode.NotFound, client.get("/").status)
         assertEquals(HttpStatusCode.NotFound, client.get("/etc/passwd").status)
     }
+
+    @Test
+    fun beaconAnswersWithoutTokenOnlyWhenTheSessionGivesOne() = testApplication {
+        application { transferModule(context) }
+        assertEquals(HttpStatusCode.NotFound, client.get("/sendo").status)
+    }
+
+    @Test
+    fun beaconSaysNamePathAndStart() = testApplication {
+        val withBeacon = TransferContext(
+            registry,
+            library,
+            extras = ServerExtras(beacon = { Beacon("Bar \"Ana\"", "/s/$t", 1234) }),
+        ) { events.add(it) }
+        application { transferModule(withBeacon) }
+        val body = client.get("/sendo").bodyAsText()
+        assertEquals("{\"n\":\"Bar \\\"Ana\\\"\",\"p\":\"/s/$t\",\"t\":1234}", body)
+    }
 }

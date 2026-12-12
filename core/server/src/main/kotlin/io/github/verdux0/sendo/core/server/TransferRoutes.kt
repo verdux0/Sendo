@@ -63,6 +63,7 @@ class TransferContext(
  * - `WS /ws/{token}`: chat (C5-03), en [chatModule].
  * - `GET /ayuda/{token}/{pagina}`: páginas de ayuda de #ayuda (C5-16).
  * - `GET /qr/{token}?sala=&inv=`: QR de una sala (C5-08). `GET /api/servidores/{token}`: directorio (C5-18).
+ * - `GET /sendo`: baliza sin token para que otra app Sendo de la red lo encuentre sin mDNS (R7-06).
  * - `GET /speed/{token}/down` y `POST /speed/{token}/up`: prueba de velocidad (C5-17).
  * Todas las rutas de archivos aceptan `?sala=` para la biblioteca de una sala.
  * - `GET /api/files/{token}`: lista de la biblioteca en JSON (B4-02).
@@ -75,6 +76,17 @@ fun Application.transferModule(context: TransferContext) {
     install(PartialContent)
     chatModule(context)
     routing {
+        get("/sendo") {
+            val b = context.extras.beacon()
+            if (b == null) {
+                call.respond(HttpStatusCode.NotFound)
+                return@get
+            }
+            call.response.header(HttpHeaders.CacheControl, "no-store")
+            val json = "{\"n\":\"" + ReceptorPage.json(b.name) + "\",\"p\":\"" + ReceptorPage.json(b.path) +
+                "\",\"t\":" + b.since + "}"
+            call.respondText(json, ContentType.Application.Json)
+        }
         get("/s/{token}") {
             val share = call.findShare(context) ?: return@get
             context.peerOpened()

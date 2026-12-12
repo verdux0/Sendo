@@ -466,9 +466,22 @@ fun ColumnScope.ServerSettings(
     chatReady: Boolean,
     bridge: BridgeUi,
     actions: SendActions,
+    /** Red del local (router y repetidores): todos crean salas, sin interruptor (R7-08). */
+    local: Boolean,
     onStop: () -> Unit,
 ) {
-    AllowRoomsRow(profile, actions.onProfileChange)
+    if (!local) AllowRoomsRow(profile, actions.onProfileChange)
+    // Modo estación (R7-09): un móvil fijo junto al router.
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(stringResource(R.string.station), style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(R.string.station_hint), style = MaterialTheme.typography.bodySmall)
+        }
+        Switch(
+            checked = profile.station,
+            onCheckedChange = { actions.onProfileChange(profile.copy(station = it)) },
+        )
+    }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(modifier = Modifier.weight(1f)) {
             Text(stringResource(R.string.allow_uploads), style = MaterialTheme.typography.titleSmall)
@@ -502,7 +515,8 @@ fun HostRooms(
     profile: Profile,
     actions: SendActions,
 ) {
-    KeepScreenOn()
+    // En modo estación la pantalla se puede apagar: el servicio mantiene el servidor (R7-09).
+    if (!profile.station) KeepScreenOn()
     var showQr by rememberSaveable { mutableStateOf(false) }
     var showUploads by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
@@ -761,6 +775,7 @@ private fun FinishedContent(state: SessionState.Finished, actions: SendActions) 
     val text = when (state.reason) {
         EndReason.IDLE -> R.string.finished_idle
         EndReason.NETWORK_LOST -> R.string.finished_network_lost
+        EndReason.YIELDED -> R.string.local_yielded
         EndReason.EXPIRED -> R.string.error_expired
     }
     Text(stringResource(text))

@@ -19,10 +19,10 @@
     <string name="network_unsupported">Android elige nombre y contraseña (elegirlos requiere Android 17).</string>
     <string name="show">Mostrar</string>
     <string name="hide">Ocultar</string>
-    <string name="send_own_network">Crear mi red</string>
-    <string name="send_own_network_hint">Tu móvil hace de Wi-Fi. No gasta tus datos.</string>
-    <string name="send_same_wifi">Usar la Wi-Fi actual</string>
-    <string name="send_same_wifi_hint">Si ya estáis en la misma Wi-Fi o en tu punto de acceso.</string>
+    <string name="send_own_network">Crear mi punto Wi-Fi</string>
+    <string name="send_own_network_hint">Tu móvil hace de Wi-Fi y de servidor. No gasta tus datos.</string>
+    <string name="send_same_wifi">Red del local (router y repetidores)</string>
+    <string name="send_same_wifi_hint">Un solo servidor para toda la red. Si ya hay uno, entrarás en él.</string>
     <plurals name="shared_title">
         <item quantity="one">Vas a compartir %1$d archivo:</item>
         <item quantity="many">Vas a compartir %1$d archivos:</item>
@@ -69,7 +69,7 @@
     <string name="remove">Quitar</string>
     <string name="saved">Archivo guardado.</string>
     <string name="save_failed">No se pudo guardar el archivo.</string>
-    <string name="retry_same_wifi">Usar la Wi-Fi actual</string>
+    <string name="retry_same_wifi">Probar con la red del local</string>
     <string name="retry_own_network">Reintentar creando mi red</string>
     <string name="error_no_network">No hay red local. Conéctate a una Wi-Fi o activa el punto de acceso.</string>
     <string name="error_hotspot">No se pudo crear la red: %1$s</string>
@@ -200,4 +200,12 @@
     <string name="antenna_best">Estás en la mejor antena.</string>
     <string name="antenna_found">Hay una antena mejor (%1$d dBm frente a %2$d). Acércate a ella o reconecta la Wi-Fi.</string>
     <string name="diag_speed">La velocidad se mide en #ayuda con /lento.</string>
+    <string name="local_checking">Buscando si ya hay un Sendo en esta red…</string>
+    <string name="local_exists_title">Aquí ya hay un Sendo</string>
+    <string name="local_exists_text">En la red del local solo hay un servidor, y ya está «%1$s». Entra y crea tus salas en él: son tuyas.</string>
+    <string name="local_exists_enter">Entrar</string>
+    <string name="local_exists_own">Crear mi punto Wi-Fi</string>
+    <string name="local_yielded">Ya había otro Sendo en esta red: te hemos llevado a él.</string>
+    <string name="station">Modo estación</string>
+    <string name="station_hint">Para un móvil enchufado junto al router: no se apaga por inactividad y la pantalla se puede apagar.</string>
 </resources>

@@ -22,6 +22,8 @@ data class Profile(
     val allowRooms: Boolean = true,
     val routerSsid: String = "",
     val routerPassword: String = "",
+    /** Modo estación (R7-09): móvil fijo junto al router, no se apaga por inactividad. */
+    val station: Boolean = false,
 )
 
 /** Escala de letra de cada tamaño de Ajustes; la misma que usa la web del chat. */
@@ -46,6 +48,7 @@ class ProfileStore(context: Context) {
             allowRooms = it[ALLOW_ROOMS] ?: true,
             routerSsid = it[ROUTER_SSID].orEmpty(),
             routerPassword = it[ROUTER_PASS].orEmpty(),
+            station = it[STATION] ?: false,
         )
     }
 
@@ -58,6 +61,7 @@ class ProfileStore(context: Context) {
             it[ALLOW_ROOMS] = value.allowRooms
             it[ROUTER_SSID] = value.routerSsid
             it[ROUTER_PASS] = value.routerPassword
+            it[STATION] = value.station
         }
     }
 
@@ -69,5 +73,6 @@ class ProfileStore(context: Context) {
         val ALLOW_ROOMS = booleanPreferencesKey("servidor_salas_abiertas")
         val ROUTER_SSID = stringPreferencesKey("router_nombre")
         val ROUTER_PASS = stringPreferencesKey("router_contrasena")
+        val STATION = booleanPreferencesKey("servidor_estacion")
     }
 }

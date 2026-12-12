@@ -48,6 +48,9 @@ enum class EndReason {
 
     /** La red del servidor se apagó o desapareció y no se pudo seguir en otra IP (R7-01). */
     NETWORK_LOST,
+
+    /** Había otro servidor más antiguo en la red del local y este le cedió el sitio (R7-07). */
+    YIELDED,
 }
 
 sealed interface SessionError {
