@@ -1,16 +1,10 @@
 package io.github.verdux0.sendo
 
-import android.app.Notification
-import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
-import android.content.pm.ServiceInfo
 import android.net.wifi.WifiManager
-import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
-import androidx.core.app.NotificationCompat
-import androidx.core.app.ServiceCompat
 import io.github.verdux0.sendo.core.server.LibraryItem
 import io.github.verdux0.sendo.core.session.SessionState
 import io.github.verdux0.sendo.core.session.isActive
@@ -69,40 +63,15 @@ class TransferService : Service() {
     }
 
     private fun showForeground(model: NotificationModel) {
-        ServiceCompat.startForeground(
+        val notification = Foreground.notification(
             this,
-            NOTIFICATION_ID,
-            build(model),
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE,
+            ACTION_STOP,
+            getString(R.string.stop),
+            model.title,
+            model.text,
+            model.percent,
         )
-    }
-
-    private fun build(model: NotificationModel): Notification {
-        val open = PendingIntent.getActivity(
-            this,
-            0,
-            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-        val stop = PendingIntent.getService(
-            this,
-            1,
-            Intent(this, TransferService::class.java).setAction(ACTION_STOP),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-        return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_stat_sendo)
-            .setContentTitle(model.title)
-            .setContentText(model.text)
-            .setContentIntent(open)
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .setSilent(true)
-            .setCategory(NotificationCompat.CATEGORY_SERVICE)
-            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            .apply { model.percent?.let { setProgress(100, it, false) } }
-            .addAction(0, getString(R.string.stop), stop)
-            .build()
+        Foreground.show(this, NOTIFICATION_ID, notification)
     }
 
     /**
@@ -112,20 +81,7 @@ class TransferService : Service() {
      */
     @Suppress("DEPRECATION")
     private fun holdLocks(station: Boolean) {
-        if (wifiLock == null) {
-            // HIGH_PERF deja de hacer efecto en Android 14; allí LOW_LATENCY solo vale con la pantalla encendida.
-            val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                WifiManager.WIFI_MODE_FULL_LOW_LATENCY
-            } else {
-                WifiManager.WIFI_MODE_FULL_HIGH_PERF
-            }
-            wifiLock = runCatching {
-                getSystemService(WifiManager::class.java)?.createWifiLock(mode, "sendo:servidor")?.apply {
-                    setReferenceCounted(false)
-                    acquire()
-                }
-            }.getOrNull()
-        }
+        if (wifiLock == null) wifiLock = Foreground.wifiLock(this, "sendo:servidor")
         if (station && wakeLock == null) {
             wakeLock = runCatching {
                 getSystemService(
@@ -152,8 +108,7 @@ class TransferService : Service() {
 
     private fun finish() {
         releaseLocks()
-        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        Foreground.stop(this)
     }
 
     override fun onDestroy() {

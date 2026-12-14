@@ -115,7 +115,7 @@ class ReferenceClient(
     private suspend fun startDirect() {
         val server = direct ?: return
         val ip = (localIp?.invoke() ?: localIpTowards()) ?: return
-        runCatching { server.start(ip) }.onSuccess {
+        attempt { server.start(ip) }.onSuccess {
             directPort = it
             directIp = ip.hostAddress
         }

@@ -1,14 +1,9 @@
 package io.github.verdux0.sendo
 
-import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
-import android.content.pm.ServiceInfo
 import android.net.wifi.WifiManager
-import android.os.Build
 import android.os.IBinder
-import androidx.core.app.NotificationCompat
-import androidx.core.app.ServiceCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -53,60 +48,20 @@ class SharingService : Service() {
             state.direct -> getString(R.string.refs_direct)
             else -> getString(R.string.refs_via_server)
         }
-        val open = PendingIntent.getActivity(
-            this,
-            0,
-            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-        val stop = PendingIntent.getService(
-            this,
-            1,
-            Intent(this, SharingService::class.java).setAction(ACTION_STOP),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-        val notification = NotificationCompat.Builder(this, TransferService.CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_stat_sendo)
-            .setContentTitle(resources.getQuantityString(R.plurals.refs_sharing, files, files))
-            .setContentText(text)
-            .setContentIntent(open)
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .setSilent(true)
-            .setCategory(NotificationCompat.CATEGORY_SERVICE)
-            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            .addAction(0, getString(R.string.refs_stop), stop)
-            .build()
-        ServiceCompat.startForeground(
-            this,
-            NOTIFICATION_ID,
-            notification,
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE,
-        )
+        val title = resources.getQuantityString(R.plurals.refs_sharing, files, files)
+        val notification = Foreground.notification(this, ACTION_STOP, getString(R.string.refs_stop), title, text)
+        Foreground.show(this, NOTIFICATION_ID, notification)
     }
 
     /** Que la Wi-Fi no se duerma mientras otros pueden pedir estos archivos. */
-    @Suppress("DEPRECATION")
     private fun holdWifi() {
-        if (wifiLock != null) return
-        val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            WifiManager.WIFI_MODE_FULL_LOW_LATENCY
-        } else {
-            WifiManager.WIFI_MODE_FULL_HIGH_PERF
-        }
-        wifiLock = runCatching {
-            getSystemService(WifiManager::class.java)?.createWifiLock(mode, "sendo:referencias")?.apply {
-                setReferenceCounted(false)
-                acquire()
-            }
-        }.getOrNull()
+        if (wifiLock == null) wifiLock = Foreground.wifiLock(this, "sendo:referencias")
     }
 
     private fun finish() {
         runCatching { wifiLock?.release() }
         wifiLock = null
-        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        Foreground.stop(this)
     }
 
     override fun onDestroy() {

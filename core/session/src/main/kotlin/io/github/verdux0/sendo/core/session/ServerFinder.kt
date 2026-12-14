@@ -44,7 +44,7 @@ class ServerFinder(
             mdns.browse().collect { list -> oldestAnswering(list)?.let(winner::complete) }
         }
         val bySubnet = launch {
-            val found = self?.let { runCatching { subnet.first(it, hints) }.getOrNull() }
+            val found = self?.let { attempt { subnet.first(it, hints) }.getOrNull() }
             if (found != null) {
                 winner.complete(found)
             } else {
@@ -92,7 +92,7 @@ class ServerFinder(
                 }
                 var done = 0L
                 while (done++ < sweeps) {
-                    val found = runCatching { subnet.find(self) }.getOrDefault(emptyList())
+                    val found = attempt { subnet.find(self) }.getOrDefault(emptyList())
                     lock.withLock { fromSweep = found }
                     publish()
                     delay(sweepEveryMillis)

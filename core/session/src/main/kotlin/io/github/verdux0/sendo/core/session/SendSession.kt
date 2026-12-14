@@ -391,7 +391,7 @@ class SendSession(
                 suspend fun moveTo(ip: Inet4Address): Boolean {
                     val old = live.get() ?: return false
                     forward.cancel()
-                    runCatching { old.stop() }
+                    attempt { old.stop() }
                     val moved = try {
                         withTimeout(START_TIMEOUT_MILLIS) { server.start(ip, library, ttlMillis, extras, old.token) }
                     } catch (e: CancellationException) {
