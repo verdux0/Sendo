@@ -62,13 +62,20 @@ internal class ChatRooms(
     )
 
     /** Si la copia del relevo se pudo cargar (R7-12). */
-    val restored: Boolean = options.restore?.let { hub.restore(it, options.hostNick) } ?: false
+    val restored: Boolean = options.restore?.let { hub.restore(it) } ?: false
 
-    /** Pase del dueño del servidor: la app lo pone en el fragmento del enlace (`#pase=…`). */
-    val hostKey: String = hub.hostKey(options.hostNick)
+    /**
+     * Pase con el que la app entra en su propio chat (`#pase=…`): el del dueño o, tras un relevo,
+     * uno normal (v2: quien hereda no tiene los poderes del dueño).
+     */
+    val hostKey: String = if (restored) hub.memberKey(options.hostNick) else hub.hostKey(options.hostNick)
+
+    /** Tras un relevo, el nickname del dueño de verdad; null si este móvil es el dueño. */
+    val inheritedFrom: String? = if (restored) hub.ownerNick() ?: "?" else null
 
     init {
-        hub.setAllowRooms(options.allowRooms)
+        // Tras un relevo mandan los ajustes del dueño, que vienen en la copia (v2).
+        if (!restored) hub.setAllowRooms(options.allowRooms)
         // Tras un relevo la sala principal ya viene en la copia (de su dueño de antes).
         if (!restored) hub.createHostRoom(MAIN_ROOM)
     }

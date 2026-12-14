@@ -748,6 +748,7 @@ class MainActivity : ComponentActivity() {
         )
         val bridgeUi = BridgeUi(bridge, session.bridgeSupported)
         val localAddress by session.localAddress.collectAsState()
+        val inheritedFrom by session.inheritedFrom.collectAsState()
         // Ajustes › Red (v2): nombre y contraseña nuevos para la Wi-Fi propia, y cuántos se caerán.
         var wifiChange by remember { mutableStateOf<Pair<NetworkSettings, Int>?>(null) }
 
@@ -773,20 +774,33 @@ class MainActivity : ComponentActivity() {
                     },
                     onClose = onCloseSettings,
                     server = {
-                        ServerSettings(
-                            profile,
-                            uploadsAllowed,
-                            chatReady,
-                            bridgeUi,
-                            actions,
-                            local = sharing.net.mode == NetMode.SAME_WIFI,
-                        ) {
-                            onCloseSettings()
-                            actions.onStop()
+                        val owner = inheritedFrom
+                        if (owner != null) {
+                            // Relevo (v2): este móvil solo sirve; los ajustes son del dueño.
+                            HeirSettings(owner) {
+                                onCloseSettings()
+                                actions.onStop()
+                            }
+                        } else {
+                            ServerSettings(
+                                profile,
+                                uploadsAllowed,
+                                chatReady,
+                                bridgeUi,
+                                actions,
+                                local = sharing.net.mode == NetMode.SAME_WIFI,
+                            ) {
+                                onCloseSettings()
+                                actions.onStop()
+                            }
                         }
                     },
                     diagnostics = diagnostics,
-                    network = {
+                    network = network@{
+                        if (inheritedFrom != null) {
+                            HeirNetwork(sharing.knownWifi?.ssid, localAddress)
+                            return@network
+                        }
                         ServerNameEditor(profile.serverName, localAddress) {
                             app.setProfile(profile.copy(serverName = it))
                         }
@@ -808,7 +822,10 @@ class MainActivity : ComponentActivity() {
                             if (others > 0) wifiChange = wanted to others else applyWifi(wanted)
                         }
                     },
-                    signal = { SignalSettings(chatReady, bridgeUi, actions) },
+                    signal = {
+                        val owner = inheritedFrom
+                        if (owner != null) HeirNote(owner) else SignalSettings(chatReady, bridgeUi, actions)
+                    },
                 )
                 wifiChange?.let { (wanted, others) ->
                     ConfirmDialog(

@@ -164,6 +164,19 @@ class ChatHub(
     }
 
     /**
+     * Pase normal (sin poderes) de [nick] para quien sirve tras un relevo (v2): el suyo de antes si
+     * ya estaba en la copia; si no, uno nuevo.
+     */
+    fun memberKey(nick: String): String = synchronized(lock) {
+        val clean = Names.cleanNick(nick) ?: DEFAULT_HOST_NICK
+        passesByNick[Names.key(clean)]?.takeIf { !it.serverOwner }?.let { return it.key }
+        newPass(clean, serverOwner = false).key
+    }
+
+    /** Nickname del dueño del servidor, o null si no hay (para decir de quién es lo que se sirve). */
+    fun ownerNick(): String? = synchronized(lock) { passesByKey.values.firstOrNull { it.serverOwner }?.nick }
+
+    /**
      * Crea una sala a nombre del dueño del servidor (la sala inicial). Devuelve su id o null si
      * el nombre no vale o ya existe.
      */
@@ -267,6 +280,8 @@ class ChatHub(
                         put("key", p.key)
                         put("nick", p.nick)
                         put("color", p.color)
+                        // v2: el dueño viaja en la copia; quien hereda solo sirve.
+                        if (p.serverOwner) put("owner", true)
                     }
                 }
             }
@@ -303,10 +318,11 @@ class ChatHub(
 
     /**
      * Carga una copia de [snapshot] en un hub recién creado: quien toma el relevo sigue con las
-     * mismas salas y los mismos pases, así cada página entra con su pase de siempre. El pase cuyo
-     * nickname es [ownerNick] pasa a ser el dueño del servidor. False si la copia no vale.
+     * mismas salas y los mismos pases, así cada página entra con su pase de siempre. El dueño del
+     * servidor sigue siendo el de la copia (v2: quien hereda solo hereda la función de servir; si
+     * el dueño vuelve con su pase, tiene sus poderes). False si la copia no vale.
      */
-    fun restore(json: String, ownerNick: String?): Boolean = synchronized(lock) {
+    fun restore(json: String): Boolean = synchronized(lock) {
         val root = runCatching { Json.parseToJsonElement(json).jsonObject }.getOrNull() ?: return false
         fun JsonObject.s(name: String): String? = runCatching { get(name)?.jsonPrimitive?.contentOrNull }.getOrNull()
         fun JsonObject.b(name: String): Boolean = s(name) == "true"
@@ -314,7 +330,6 @@ class ChatHub(
             runCatching { get(name)?.jsonArray?.mapNotNull { it.jsonPrimitive.contentOrNull } }.getOrNull().orEmpty()
         root.s("server")?.let { serverName = Names.cleanLine(it, Names.SERVER_MAX).ifEmpty { DEFAULT_SERVER_NAME } }
         allowRooms = root.s("allowRooms") != "false"
-        val ownerKey = ownerNick?.let { Names.key(it) }
         val passes = runCatching { root["passes"]?.jsonArray }.getOrNull().orEmpty()
         passes.take(limits.maxPasses).forEach { el ->
             val o = runCatching { el.jsonObject }.getOrNull() ?: return@forEach
@@ -322,13 +337,11 @@ class ChatHub(
             val key = o.s("key")?.takeIf { RESTORED_ID.matches(it) } ?: return@forEach
             val nick = o.s("nick")?.let(Names::cleanNick) ?: return@forEach
             if (key in passesByKey || Names.key(nick) in passesByNick) return@forEach
-            val pass = Pass(id, key, nick, serverOwner = false)
+            val pass = Pass(id, key, nick, serverOwner = o.b("owner"))
             Names.cleanColor(o.s("color"))?.let { pass.color = it }
             passesByKey[key] = pass
             passesByNick[Names.key(nick)] = pass
         }
-        passesByKey.values.forEach { it.serverOwner = false }
-        ownerKey?.let { passesByNick[it]?.serverOwner = true }
         val ids = passesByKey.values.map { it.id }.toSet()
         val list = runCatching { root["rooms"]?.jsonArray }.getOrNull().orEmpty()
         list.take(limits.maxRooms).forEach { el ->

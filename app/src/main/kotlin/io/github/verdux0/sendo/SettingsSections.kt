@@ -8,6 +8,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.PersistableBundle
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ColumnScope
@@ -305,4 +306,35 @@ private fun copy(context: Context, text: String, secret: Boolean) {
 private fun share(context: Context, text: String) {
     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
     runCatching { context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+}
+
+/** Tras un relevo (v2): de quién es el servidor que se sirve; sus ajustes no se cambian aquí. */
+@Composable
+fun HeirNote(owner: String) {
+    Text(stringResource(R.string.heir_note, owner), style = MaterialTheme.typography.bodyMedium)
+}
+
+/** «Servidor» tras un relevo: solo la nota y «Detener» (pasa el servidor al siguiente). */
+@Composable
+fun ColumnScope.HeirSettings(owner: String, onStop: () -> Unit) {
+    HeirNote(owner)
+    OutlinedButton(
+        onClick = onStop,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+        modifier = Modifier.fillMaxWidth().heightIn(min = BigButton),
+    ) {
+        Text(stringResource(R.string.stop_server), color = MaterialTheme.colorScheme.error)
+    }
+}
+
+/** «Red» tras un relevo: solo lectura (es la Wi-Fi de un router y el nombre es del dueño). */
+@Composable
+fun ColumnScope.HeirNetwork(ssid: String?, localAddress: String?) {
+    if (localAddress != null) {
+        Text(stringResource(R.string.net_local_title), style = MaterialTheme.typography.titleSmall)
+        Text(localAddress, style = MaterialTheme.typography.bodyLarge, color = SendoColors.GreenLight)
+        FieldButtons(copyText = localAddress, onSave = null)
+    }
+    if (ssid != null) Text(stringResource(R.string.diag_ssid, ssid), style = MaterialTheme.typography.bodyMedium)
+    Text(stringResource(R.string.net_wifi_router), style = MaterialTheme.typography.bodySmall, color = SendoColors.Grey)
 }

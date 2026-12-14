@@ -118,6 +118,14 @@ class SendSession(
     private val _hostChatUrl = MutableStateFlow<String?>(null)
     val hostChatUrl: StateFlow<String?> = _hostChatUrl.asStateFlow()
 
+    private val _inheritedFrom = MutableStateFlow<String?>(null)
+
+    /**
+     * Tras tomar el relevo, el nickname del dueño de verdad (v2): este móvil solo sirve y sus
+     * ajustes no se pueden cambiar. Null si este móvil es el dueño o no hay servidor.
+     */
+    val inheritedFrom: StateFlow<String?> = _inheritedFrom.asStateFlow()
+
     /** Nombre del servidor y si otros pueden crear salas, para cambiarlos en marcha desde la app. */
     fun setServerName(name: String) {
         currentChat.value?.hub?.setServerName(name)
@@ -129,7 +137,11 @@ class SendSession(
     private var reannounce: ((String) -> Unit)? = null
 
     /** En la red del local se ignora: allí todos pueden crear salas (R7-08). */
-    fun setAllowRooms(allowed: Boolean) = currentChat.value?.hub?.setAllowRooms(allowed || localNetwork)
+    fun setAllowRooms(allowed: Boolean) {
+        // v2: quien hereda el servidor no cambia los ajustes del dueño.
+        val rooms = currentChat.value?.takeIf { !it.restored } ?: return
+        rooms.hub.setAllowRooms(allowed || localNetwork)
+    }
 
     @Volatile
     private var localNetwork = false
@@ -185,6 +197,7 @@ class SendSession(
         currentLibrary.value = library
         val rooms = chat?.let { ChatRooms(it, library, uploadDir, onActivity = { ownerActivity.tryEmit(Unit) }) }
         currentChat.value = rooms
+        _inheritedFrom.value = rooms?.inheritedFrom
         // Síncrono: quien arranca la sesión (y el servicio) ya la ve activa.
         _state.value = SessionState.StartingNetwork
         _yieldedTo.value = null
@@ -319,7 +332,7 @@ class SendSession(
                 }
                 // En la red del local todos pueden crear salas: el interruptor es solo del punto Wi-Fi (R7-08).
                 localNetwork = acquired.net.mode == NetMode.SAME_WIFI
-                rooms?.hub?.setAllowRooms(chat?.allowRooms != false || localNetwork)
+                if (rooms?.restored == false) rooms.hub.setAllowRooms(chat?.allowRooms != false || localNetwork)
                 val browsing = rooms?.let { r ->
                     announce(serverName.get())
                     reannounce = ::announce
@@ -472,7 +485,10 @@ class SendSession(
                     if (currentDesk === desk) currentDesk = null
                     // El chat se olvida antes de cerrar nada: no queda ni un mensaje en memoria.
                     runCatching { rooms?.shutdown() }
-                    if (currentChat.compareAndSet(rooms, null)) _hostChatUrl.value = null
+                    if (currentChat.compareAndSet(rooms, null)) {
+                        _hostChatUrl.value = null
+                        _inheritedFrom.value = null
+                    }
                     runCatching { live.get()?.stop?.invoke() }
                     runCatching { net?.close?.invoke() }
                     // Las subidas de visitantes no sobreviven a la sesión.
@@ -516,6 +532,7 @@ class SendSession(
 
     /** Interruptor «Permitir que los visitantes suban archivos» (B4-05). */
     fun setUploadsAllowed(allowed: Boolean) {
+        if (_inheritedFrom.value != null) return
         currentLibrary.value?.setUploadsAllowed(allowed)
         currentChat.value?.mainUploads(allowed)
         ownerActivity.tryEmit(Unit)

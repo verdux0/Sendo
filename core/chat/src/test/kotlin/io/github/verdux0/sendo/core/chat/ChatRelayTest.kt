@@ -37,6 +37,7 @@ class ChatRelayTest {
     @Test
     fun snapshotCarriesRoomsPassesRolesAndHistory() {
         val old = ChatHub(serverName = "Fiesta")
+        val owner = Client(old).apply { hello(null, old.hostKey("dueño")) }
         val ana = Client(old).apply { hello("ana") }
         val leo = Client(old).apply { hello("leo") }
         ana.say("ayuda", "/crear fotos")
@@ -53,7 +54,7 @@ class ChatRelayTest {
                 }
             },
         )
-        assertTrue(fresh.restore(copy, ownerNick = "leo"))
+        assertTrue(fresh.restore(copy))
         assertEquals(listOf("fotos"), created)
 
         // Ana entra en el nuevo servidor con su pase de siempre: mismo nickname, sigue siendo dueña.
@@ -65,16 +66,23 @@ class ChatRelayTest {
         assertEquals("owner", joined.str("role"))
         assertEquals(listOf("hola"), joined["history"]!!.jsonArray.map { it.jsonObject.str("text") })
 
-        // Leo, que toma el relevo, es ahora el dueño del servidor y conserva su papel en la sala.
-        val leo2 = Client(fresh).apply { hello(null, leo.key) }
-        assertEquals("true", leo2.last("welcome")!!.str("serverOwner"))
-        assertEquals(leo.key, fresh.hostKey("leo"))
+        // Leo toma el relevo: sirve, pero sigue con su pase normal y sin poderes (v2).
+        assertEquals(leo.key, fresh.memberKey("leo"))
+        val leo2 = Client(fresh).apply { hello(null, fresh.memberKey("leo")) }
+        assertEquals("false", leo2.last("welcome")!!.str("serverOwner"))
         assertEquals("Fiesta", leo2.last("rooms")!!.str("server"))
+
+        // El dueño vuelve con su pase y tiene sus poderes.
+        assertEquals("dueño", fresh.ownerNick())
+        val back = Client(fresh).apply { hello(null, owner.key) }
+        assertEquals("true", back.last("welcome")!!.str("serverOwner"))
+        // Alguien nuevo que sirve sin estar en la copia recibe un pase normal.
+        assertTrue(fresh.memberKey("nuevo") != owner.key)
     }
 
     @Test
     fun aBrokenSnapshotIsRejected() {
-        assertFalse(ChatHub().restore("no es json", ownerNick = "leo"))
+        assertFalse(ChatHub().restore("no es json"))
     }
 
     @Test

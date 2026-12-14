@@ -262,4 +262,5 @@
     <string name="net_local_title">Dirección opcional, para teclearla a mano</string>
     <string name="net_local_hint">Funciona en ordenadores, iPhone y Android 12 o superior. El QR y el enlace usan la IP, que funciona siempre.</string>
     <string name="net_local_old">En este móvil no funciona (Android 11 o anterior); sí en ordenadores, iPhone y Android 12 o superior. El QR y el enlace usan la IP.</string>
+    <string name="heir_note">Sirves el servidor de %1$s porque se fue. Los ajustes son suyos y no se pueden cambiar desde aquí; si vuelve, recupera sus poderes.</string>
 </resources>
