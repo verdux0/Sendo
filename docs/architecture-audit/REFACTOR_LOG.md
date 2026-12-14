@@ -38,3 +38,16 @@
 - Sin verificar en móvil: reinicio real del hotspot con la sesión vieja cerrándose.
 - Pendientes de sesión documentados y no tocados: N3 (variables del bucle `watch`), N4 (sockets
   BLE), N7 (mDNS): sin pruebas posibles fuera del móvil, riesgo de romper más que de arreglar.
+
+## Etapa 3.4 — fallos de la app
+- Objetivo: P1, P2, P3, P4.
+- Archivos: `SendoApplication.kt`, `MainActivity.kt`, `ReferenceSharing.kt`, `SharedHistory.kt`.
+- Cambios: el perfil guardado se aplica a la sesión al cargarse (`applyProfile`, también quita la
+  repetición de las cuatro llamadas); la variable local que tapaba `checking` se llama
+  `lookingHere`; el arranque de `SharingService` va protegido; `SharedHistory.update {}` lee y
+  guarda bajo el mismo cerrojo y sustituye a los tres `save(load() …)`.
+- Pruebas: `app` no tiene pruebas (0 archivos). Verificado: compila y `lintDebug` sin errores.
+  Sin verificar en móvil: «permitir visitantes» activo desde el arranque; aviso «comprobando tu
+  Wi-Fi» mientras se busca en segundo plano.
+- Pendientes de app documentados y no tocados: P5 (relevo atado a la actividad), P6 (fugas de
+  cámara QR), P7 (dividir `AppRoute`/`SendRoute`): sin pruebas de app, riesgo alto.

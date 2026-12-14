@@ -689,7 +689,7 @@ class MainActivity : ComponentActivity() {
         }
 
         // R7-05: en la red del local solo hay un servidor. Antes de crear se mira si ya hay uno.
-        var checking by remember { mutableStateOf(false) }
+        var lookingHere by remember { mutableStateOf(false) }
         var existing by remember { mutableStateOf<FoundServer?>(null) }
 
         fun chooseChecked(mode: SendMode, files: List<ServedFile>) {
@@ -710,10 +710,10 @@ class MainActivity : ComponentActivity() {
         fun choose(mode: SendMode, files: List<ServedFile>) {
             if (mode != SendMode.SAME_WIFI) return chooseChecked(mode, files)
             notice = null
-            checking = true
+            lookingHere = true
             scope.launch {
                 val found = app.existingServer()
-                checking = false
+                lookingHere = false
                 if (found == null) {
                     chooseChecked(mode, files)
                 } else {
@@ -722,7 +722,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        if (checking) {
+        if (lookingHere) {
             AlertDialog(
                 onDismissRequest = {},
                 confirmButton = {},

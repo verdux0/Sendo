@@ -68,7 +68,11 @@ class SharedHistory(private val context: Context) {
         }
     }.getOrDefault(emptyList())
 
-    /** Guarda [list]; solo las últimas [MAX_NETWORKS] redes. Devuelve los permisos que sobran. */
+    /** Cambia la lista leyendo y guardando bajo el mismo cerrojo: dos cambios a la vez no se pisan. */
+    @Synchronized
+    fun update(change: (List<Entry>) -> List<Entry>) = save(change(load()))
+
+    /** Guarda [list]; solo las últimas [MAX_NETWORKS] redes. Devuelve los permisos de las que salen. */
     @Synchronized
     fun save(list: List<Entry>) {
         val nets = list.map { it.net }.distinct().takeLast(MAX_NETWORKS).toSet()

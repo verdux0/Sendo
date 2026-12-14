@@ -259,14 +259,13 @@ class SendoApplication : Application() {
         val files = hostFiles
         hostFiles = emptyList()
         val keep = files.map { it.first }.toSet()
-        val before = history.load()
-        val ids = before.filter { it.host && it.net == net }.associate { it.uri to it.fileId }
-        history.save(
+        history.update { before ->
+            val ids = before.filter { it.host && it.net == net }.associate { it.uri to it.fileId }
             before.filter { !(it.host && it.net == net) } +
                 files.map { (uri, name) ->
                     SharedHistory.Entry(net, "", "", ids[uri] ?: uri.hashCode().toString(), uri, name, host = true)
-                },
-        )
+                }
+        }
         keep.forEach { persisted.remove(Uri.parse(it)) }
     }
 
@@ -324,13 +323,14 @@ class SendoApplication : Application() {
             }
         }
         appScope.launch {
-            _profile.value = runCatching { profileStore.profile.first() }.getOrDefault(Profile())
+            val loaded = runCatching { profileStore.profile.first() }.getOrDefault(Profile())
+            _profile.value = loaded
+            // Lo guardado vale desde el principio (antes, «permitir visitantes» no llegaba a la
+            // sesión hasta que se tocaba el ajuste).
+            applyProfile(loaded)
             _profile.drop(1).collectLatest { value ->
                 if (value == null) return@collectLatest
-                session.setServerName(value.serverName)
-                session.setAllowRooms(value.allowRooms)
-                session.station = value.station
-                session.setAllowVisitors(value.allowVisitors)
+                applyProfile(value)
                 delay(SAVE_DELAY_MILLIS)
                 runCatching { profileStore.save(value) }
             }
@@ -412,6 +412,13 @@ class SendoApplication : Application() {
         if (files.isEmpty()) return
         if (session.state.value.isActive && session.addFiles(files)) return
         _shared.value = SharedOffer(files)
+    }
+
+    private fun applyProfile(value: Profile) {
+        session.setServerName(value.serverName)
+        session.setAllowRooms(value.allowRooms)
+        session.station = value.station
+        session.setAllowVisitors(value.allowVisitors)
     }
 
     /** Arranca el servidor (primero) y el servicio en primer plano; luego se añaden archivos. */

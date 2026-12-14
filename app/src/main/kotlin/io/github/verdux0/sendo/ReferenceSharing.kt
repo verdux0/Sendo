@@ -75,7 +75,7 @@ class ReferenceSharing(
                 }
             }
             if (refs.isEmpty()) return@launch
-            history.save(history.load() + refs.map { it.first })
+            history.update { it + refs.map { r -> r.first } }
             clientFor(base, token).share(refs.map { (e, file) -> SharedRef(e.fileId, e.room, file) })
         }
     }
@@ -107,7 +107,7 @@ class ReferenceSharing(
                 val moved = alive.map { e ->
                     if (e.token == token) e else e.copy(token = token, room = "", net = net ?: e.net)
                 }
-                history.save(history.load().filter { e -> e.host || alive.none { it.uri == e.uri } } + moved)
+                history.update { list -> list.filter { e -> e.host || alive.none { it.uri == e.uri } } + moved }
                 val files = moved.mapNotNull { e ->
                     runCatching {
                         SharedRef(e.fileId, e.room, ContentUriFile.from(context.contentResolver, Uri.parse(e.uri)))
@@ -148,7 +148,8 @@ class ReferenceSharing(
             launch { created.state.collect { s -> _active.value = ActiveReferences(token, s) } }
             created.run()
         }
-        ContextCompat.startForegroundService(context, Intent(context, SharingService::class.java))
+        // Desde segundo plano Android 12+ puede negarse: sin aviso, pero sin tumbar la app.
+        runCatching { ContextCompat.startForegroundService(context, Intent(context, SharingService::class.java)) }
         return created
     }
 
