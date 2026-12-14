@@ -352,4 +352,37 @@ class SendSessionTest {
         runCurrent()
         assertEquals(SessionState.Finished(EndReason.IDLE, 0), session.state.value)
     }
+
+    @Test
+    fun closesWhenTheSystemTakesTheNetworkAway() = runTest {
+        val lost = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+        val hotspot = object : NetworkSource {
+            override val mode = NetMode.HOTSPOT_LOCAL
+
+            override suspend fun acquire() =
+                LocalNetwork(mode, "AndroidShare_1", "clave123", ip, lost = lost) { netClosed = true }
+        }
+        val session = SendSession(backgroundScope, hotspot, server)
+        session.start(listOf(foto), chat = ChatOptions(hostNick = "verdu", serverName = "Fiesta"))
+        runCurrent()
+        assertTrue(session.state.value is SessionState.Sharing)
+        lost.emit(Unit)
+        runCurrent()
+        assertEquals(SessionState.Finished(EndReason.NETWORK_LOST, 0), session.state.value)
+        assertTrue(serverStopped)
+        assertTrue(netClosed)
+    }
+
+    @Test
+    fun chatServerDoesNotCloseForIdleness() = runTest {
+        val session = SendSession(backgroundScope, network, server, idleMillis = 10_000)
+        session.start(emptyList(), chat = ChatOptions(hostNick = "verdu", serverName = "Fiesta"))
+        runCurrent()
+        // Una hora sin nadie conectado: un servidor con chat sigue abierto hasta «Detener».
+        advanceTimeBy(60 * 60_000L)
+        runCurrent()
+        assertTrue(session.state.value is SessionState.Sharing)
+        session.stop()
+        assertTrue(serverStopped)
+    }
 }

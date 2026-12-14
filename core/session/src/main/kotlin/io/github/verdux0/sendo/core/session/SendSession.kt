@@ -33,7 +33,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -42,6 +41,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.produceIn
 import kotlinx.coroutines.flow.stateIn
@@ -203,15 +203,6 @@ class SendSession(
                     fallbackFrom = acquired.fallbackFrom,
                     knownWifi = wifi,
                 )
-                // Mientras haya alguien conectado al chat, la sesión no se apaga por inactividad.
-                val keepAlive = rooms?.let { r ->
-                    launch {
-                        while (true) {
-                            delay(KEEPALIVE_MILLIS)
-                            if (r.hub.onlineCount() > 0) ownerActivity.tryEmit(Unit)
-                        }
-                    }
-                }
                 // Anuncio en la red y directorio de servidores (C5-18); solo con chat.
                 var announcement: AutoCloseable? = null
                 val browsing = rooms?.let { r ->
@@ -248,12 +239,14 @@ class SendSession(
                     BridgeLinks(CoroutineScope(coroutineContext + bridgeJob), bridgeTransport, it.hub, _bridgeState)
                 }
                 val end = try {
-                    follow(handle.events)
+                    // Un servidor con chat no se apaga por inactividad: los móviles de los demás cortan
+                    // su conexión al bloquearse, y eso no significa que la fiesta haya terminado.
+                    // Se cierra con «Detener» o si el sistema quita la red.
+                    follow(handle.events, acquired.net.lost, idle = if (rooms == null) idleMillis else null)
                 } finally {
                     bridges = null
                     bridgeJob.cancel()
                     _bridgeState.value = BridgeState.Off
-                    keepAlive?.cancel()
                     browsing?.cancel()
                     reannounce = null
                     runCatching { announcement?.close() }
@@ -330,21 +323,27 @@ class SendSession(
     }
 
     /**
-     * Sigue los eventos del servidor hasta que caduca el enlace o pasan [idleMillis] sin actividad.
-     * Cuenta como actividad cualquier evento (abrir la galería, bytes enviados, subidas) y lo que
-     * hace el dueño en la app.
+     * Sigue los eventos del servidor hasta que caduca el enlace, el sistema quita la red ([lost]) o
+     * pasan [idle] ms sin actividad (null: sin apagado por inactividad). Cuenta como actividad
+     * cualquier evento (abrir la galería, bytes enviados, subidas) y lo que hace el dueño en la app.
      */
-    private suspend fun follow(events: Flow<ServerEvent>): EndReason = coroutineScope {
-        val ticks = merge(events, ownerActivity).produceIn(this)
+    private suspend fun follow(events: Flow<ServerEvent>, lost: Flow<Unit>, idle: Long?): EndReason = coroutineScope {
+        val ticks = merge(events, ownerActivity, lost.map { NetworkLost }).produceIn(this)
         try {
             val loop: suspend () -> EndReason = {
                 var end: EndReason? = null
                 while (end == null) {
-                    val next = withTimeoutOrNull(idleMillis) { ticks.receiveCatching() }
+                    val next = if (idle == null) {
+                        ticks.receiveCatching()
+                    } else {
+                        withTimeoutOrNull(idle) { ticks.receiveCatching() }
+                    }
                     end = when {
                         next == null -> EndReason.IDLE
 
                         next.isClosed -> EndReason.EXPIRED
+
+                        next.getOrNull() === NetworkLost -> EndReason.NETWORK_LOST
 
                         else -> {
                             val event = next.getOrNull()
@@ -370,10 +369,11 @@ class SendSession(
         link = link,
     )
 
+    /** Marca interna: el sistema ha quitado la red sobre la que se sirve. */
+    private object NetworkLost
+
     companion object {
         /** Tiempo máximo para conseguir red (por fuente) y arrancar el servidor. */
         const val START_TIMEOUT_MILLIS = 15_000L
-
-        private const val KEEPALIVE_MILLIS = 60_000L
     }
 }
