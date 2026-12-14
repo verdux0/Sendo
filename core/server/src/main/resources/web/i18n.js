@@ -10,6 +10,10 @@
     // Comunes
     '«Sin internet» es normal: todo va por esta red.': '«No internet» is normal: everything goes over this network.',
     'Cerrar': 'Close', 'Cancelar': 'Cancel', 'Guardar': 'Save', 'Crear': 'Create', 'Nombre': 'Name',
+    'Buscando el móvil que sigue con el servidor': 'Looking for the phone that takes over the server',
+    'Reconectando con': 'Reconnecting to', 'intento': 'attempt',
+    'Puede que su móvil haya cambiado de red o se haya ido. Si tienes su QR, vuelve a escanearlo.': 'Its phone may have changed network or left. If you have its QR, scan it again.',
+    'Ver': 'View', 'Foto': 'Photo', 'Pellizca o toca dos veces para ampliar.': 'Pinch or double-tap to zoom.',
     'Lista': 'List', 'Cuadros': 'Grid', 'Vista': 'View', 'Ajustes': 'Settings', 'ajustes': 'settings',
     'Nickname': 'Nickname', 'Color del nombre': 'Name color', 'Tamaño de letra': 'Text size',
     // Chat: registro, índice y sala
@@ -22,9 +26,7 @@
     'Archivos de la sala': 'Room files', 'Archivos de #': 'Files of #', 'Crear sala': 'Create room', 'Mensaje': 'Message', 'El anfitrión se ha ido. Pasando al siguiente móvil…': 'The host left. Moving to the next phone…', 'El servidor se ha cerrado: ya no queda nadie con Sendo para seguir.': 'The server has closed: nobody with Sendo is left to carry on.', 'No encuentro al siguiente servidor. Si tienes su QR, escanéalo.': 'Cannot find the next server. If you have its QR, scan it.', 'QR para que otro se una': 'QR so others can join', 'Enviar': 'Send',
     'Descargar QR': 'Download QR', '[privado]': '[private]', 'Mensaje privado': 'Private message',
     'Este enlace ya no vale. Escanea el QR de nuevo.': 'This link is no longer valid. Scan the QR again.',
-    'Sin conexión con el servidor. Reintentando…': 'No connection to the server. Retrying…',
     'Subes como': 'Uploading as',
-    'El servidor no responde. Puede que su móvil haya cambiado de red o se haya ido. Sigue intentándolo; si tienes su QR, vuelve a escanearlo.': 'The server is not answering. Its phone may have changed network or left. Still trying; if you have its QR, scan it again.',
     'Sin conexión: espera un momento.': 'No connection: wait a moment.',
     'Ese nickname no vale: de 2 a 20 letras o números, sin espacios.': 'That nickname is not valid: 2 to 20 letters or numbers, no spaces.',
     'dentro': 'in', 'subidas': 'uploads', 'privada': 'private', 'puente': 'bridge',

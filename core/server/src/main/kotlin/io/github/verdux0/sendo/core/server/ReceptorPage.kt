@@ -47,6 +47,7 @@ object ReceptorPage {
                     append(",\"owner\":\"visitor\",\"ownerName\":\"").append(json(owner.nickname)).append('"')
             }
             append(",\"added\":").append(item.addedAtMillis)
+            if (item.autoName) append(",\"auto\":true")
             append('}')
         }
         append("]}")

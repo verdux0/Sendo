@@ -85,6 +85,39 @@ class TransferRoutesTest {
     }
 
     @Test
+    fun thumbnailsAreSmallCachedAndOnlyForPhotosAndVideos() = testApplication {
+        var made = 0
+        val thumbs = Thumbnails {
+            made++
+            byteArrayOf(1, 2, 3)
+        }
+        val withThumbs = TransferContext(registry, library, thumbnails = thumbs) {}
+        application { transferModule(withThumbs) }
+        val pdf = library.add(InMemoryFile("nota.pdf", ByteArray(10), "application/pdf"))
+        val first = client.get("/t/$t/${video.id}")
+        assertEquals(HttpStatusCode.OK, first.status)
+        assertEquals("image/jpeg", first.headers[HttpHeaders.ContentType])
+        assertArrayEquals(byteArrayOf(1, 2, 3), first.bodyAsBytes())
+        client.get("/t/$t/${video.id}")
+        assertEquals("la segunda vez sale de la caché", 1, made)
+        assertEquals(HttpStatusCode.NotFound, client.get("/t/$t/${pdf.id}").status)
+        assertEquals(HttpStatusCode.NotFound, client.get("/t/$t/nada").status)
+    }
+
+    @Test
+    fun automaticNamesAreMarkedInTheList() = testApplication {
+        application { transferModule(context) }
+        library.add(InMemoryFile("IMG_20261214_123456.jpg", ByteArray(10), "image/jpeg"))
+        val list = client.get("/api/files/$t").bodyAsText()
+        assertTrue(
+            list,
+            list.contains("\"name\":\"IMG_20261214_123456.jpg\",\"size\":10,\"mime\":\"image/jpeg\",\"kind\":\"foto\""),
+        )
+        assertTrue(list, list.contains("\"auto\":true"))
+        assertTrue("«Vídeo de Ana» lo escribió alguien", list.substringBefore("IMG_").contains("\"auto\"").not())
+    }
+
+    @Test
     fun rangeRequestReturnsPartialContent() = testApplication {
         application { transferModule(context) }
         val response = client.get("/d/$t/${video.id}") { header(HttpHeaders.Range, "bytes=1000-1999") }

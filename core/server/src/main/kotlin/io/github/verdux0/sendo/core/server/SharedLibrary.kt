@@ -17,7 +17,17 @@ sealed interface Owner {
     data class Visitor(val nickname: String) : Owner
 }
 
-data class LibraryItem(val id: String, val file: ServedFile, val owner: Owner, val addedAtMillis: Long)
+/**
+ * Un archivo de la biblioteca. [autoName]: su nombre lo puso el sistema o una app (v2); se calcula
+ * una vez al añadirlo y la galería lo recorta con «…» en vez de enseñarlo entero.
+ */
+data class LibraryItem(
+    val id: String,
+    val file: ServedFile,
+    val owner: Owner,
+    val addedAtMillis: Long,
+    val autoName: Boolean = FileNames.isAutomatic(file.name),
+)
 
 /**
  * Límites de las subidas de visitantes (B4-05). Se guardan en [dir], dentro de la carpeta

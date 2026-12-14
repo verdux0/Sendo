@@ -12,6 +12,7 @@ import io.ktor.server.request.contentLength
 import io.ktor.server.request.receiveChannel
 import io.ktor.server.response.header
 import io.ktor.server.response.respond
+import io.ktor.server.response.respondBytes
 import io.ktor.server.response.respondOutputStream
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
@@ -30,6 +31,7 @@ class TransferContext(
     val library: SharedLibrary,
     private val freeBytes: (File) -> Long = { it.usableSpace },
     val extras: ServerExtras = ServerExtras(),
+    val thumbnails: Thumbnails = Thumbnails(),
     private val onEvent: (ServerEvent) -> Unit,
 ) {
     /** Biblioteca de una sala (`?sala=`); sin sala, la principal. */
@@ -68,7 +70,8 @@ class TransferContext(
  * - `GET /speed/{token}/down` y `POST /speed/{token}/up`: prueba de velocidad (C5-17).
  * Todas las rutas de archivos aceptan `?sala=` para la biblioteca de una sala.
  * - `GET /api/files/{token}`: lista de la biblioteca en JSON (B4-02).
- * - `GET /d/{token}/{id}`: un archivo, con rangos HTTP; `?inline=1` para miniaturas, sin contar.
+ * - `GET /d/{token}/{id}`: un archivo, con rangos HTTP; `?inline=1` para verlo en la página, sin contar.
+ * - `GET /t/{token}/{id}`: miniatura JPEG de una foto o un vídeo (v2); 404 si no tiene.
  * - `GET /zip/{token}`: todo en un ZIP al vuelo (B4-04).
  * - `POST /u/{token}?name=…&nick=…`: subida de un visitante, si el dueño lo permite (B4-05).
  * Todo lo demás responde 404; un enlace caducado, 410.
@@ -190,6 +193,18 @@ fun Application.transferModule(context: TransferContext) {
             }
             val inline = call.request.queryParameters["inline"] == "1"
             call.respond(ServedFileContent(item.file, if (inline) null else context.progressFor(item), inline))
+        }
+        get("/t/{token}/{id}") {
+            call.findShare(context) ?: return@get
+            val library = call.roomLibrary(context) ?: return@get
+            val bytes = library.find(call.parameters["id"])?.let { context.thumbnails.of(it) }
+            if (bytes == null) {
+                call.respond(HttpStatusCode.NotFound)
+                return@get
+            }
+            // El archivo de un id no cambia: el navegador puede guardarla un rato.
+            call.response.header(HttpHeaders.CacheControl, "private, max-age=3600")
+            call.respondBytes(bytes, ContentType.Image.JPEG)
         }
         get("/zip/{token}") {
             call.findShare(context) ?: return@get

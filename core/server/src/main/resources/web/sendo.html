@@ -62,12 +62,6 @@
   .hint { color: var(--muted); font-size: 0.85rem; margin: 0.4rem 0; }
   .err { color: var(--danger); }
   .rooms { display: grid; gap: 0.75rem; }
-  .rooms.grid { grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); }
-  .rooms.grid .room { flex-direction: column; align-items: flex-start; min-height: 8rem; padding: 1rem; }
-  .rooms.grid .room .hash { font-size: 1.8rem; width: auto; }
-  .rooms.grid .room .meta { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-  .rooms.grid .room .badge { position: absolute; top: 0.6rem; right: 0.6rem; }
-  .rooms.grid .room .body { width: 100%; }
 
   .room { position: relative; }
   .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
@@ -92,8 +86,6 @@
   }
   .libbtn svg { width: 1.7rem; height: 1.7rem; }
   .libbtn:active, .libbtn:hover { border-color: #2d5c3f; background: rgba(29, 58, 40, 0.45); }
-  .rooms.grid .roomrow { flex-direction: column; }
-  .rooms.grid .libbtn { width: auto; min-height: 3rem; }
   .modal {
     position: fixed; inset: 0; z-index: 30; background: rgba(0, 0, 0, 0.72); display: flex;
     align-items: center; justify-content: center; padding: 1rem;
@@ -105,15 +97,13 @@
   .room .body { flex: 1; min-width: 0; }
   .room .name { font-family: var(--mono); font-weight: 600; display: flex; align-items: center; gap: 0.3rem; }
   .room .name .nm { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  /* Etiquetas en una sola línea: si no caben, pasan en bucle de derecha a izquierda. */
-  .room .tags { flex: 1 1 0; min-width: 2.5rem; overflow: hidden; white-space: nowrap; }
-  .room .tags .track { display: inline-flex; gap: 0.3rem; }
+  /* Etiquetas en una sola línea (v2): si no caben, se desliza con el dedo; nunca se salen de la fila.
+     El borde derecho se difumina para que se note que hay más. */
+  .room .tags { flex: 1 1 0; min-width: 2.5rem; overflow-x: auto; overflow-y: hidden; white-space: nowrap; scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+  .room .tags::-webkit-scrollbar { display: none; }
+  .room .tags .track { display: inline-flex; gap: 0.3rem; padding-right: 0.6rem; }
   .room .tags .tag { margin-left: 0; }
-  .room .tags.loop { mask-image: linear-gradient(90deg, transparent, #000 0.6rem, #000 calc(100% - 0.6rem), transparent); -webkit-mask-image: linear-gradient(90deg, transparent, #000 0.6rem, #000 calc(100% - 0.6rem), transparent); }
-  .room .tags.loop .track { padding-right: 0.3rem; animation: tagloop var(--loop, 8s) linear infinite; }
-  .room:hover .tags.loop .track, .room:focus-visible .tags.loop .track { animation-play-state: paused; }
-  @keyframes tagloop { from { transform: translateX(0); } to { transform: translateX(-50%); } }
-  @media (prefers-reduced-motion: reduce) { .room .tags { overflow-x: auto; } .room .tags.loop .track { animation: none; } }
+  .room .tags.more { mask-image: linear-gradient(90deg, #000 calc(100% - 1.2rem), transparent); -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 1.2rem), transparent); }
   .room .meta { color: var(--muted); font-size: 0.82rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tag { font-size: 0.72rem; border: 1px solid var(--line); border-radius: 999px; padding: 0.05rem 0.5rem; color: var(--muted); margin-left: 0.3rem; }
   .tag.on { border-color: #2d5c3f; color: var(--green-light); }
@@ -215,13 +205,7 @@
     <button class="btn ghost small gear" id="ajustes" type="button" aria-label="Ajustes" title="Ajustes">⚙</button>
   </header>
   <p id="estado" hidden></p>
-  <div class="row" style="justify-content:space-between">
-    <h2>Salas</h2>
-    <div class="seg" role="group" aria-label="Vista">
-      <button type="button" id="vistaLista" aria-pressed="true">Lista</button>
-      <button type="button" id="vistaCuadros" aria-pressed="false">Cuadros</button>
-    </div>
-  </div>
+  <h2>Salas</h2>
   <div class="rooms" id="listaSalas"></div>
   <button class="btn wide" id="abrirCrear" type="button" style="margin-top:1rem">Crear sala</button>
   <div id="otros" hidden>
@@ -321,7 +305,6 @@
   var CURRENT_KEY = 'sendo:actual:' + TOKEN;
   var COLOR_KEY = 'sendo:color';
   var TEXT_KEY = 'sendo:texto';
-  var VIEW_KEY = 'sendo:vista:salas';
   var COLORS = ['#4fe08a', '#9df0bd', '#6be3e0', '#5cc8ff', '#8fa8ff', '#c49bff',
     '#ff8fd0', '#ff9a6b', '#ffd36b', '#b8e06b', '#ff7a90', '#e8ece8'];
   function safeColor(c) { return COLORS.indexOf(String(c || '').toLowerCase()) >= 0 ? c : null; }
@@ -389,6 +372,32 @@
   var ws = null, retry = 1000, helloSent = false, leaving = false, fails = 0;
   // Tras tantos intentos seguidos se explica qué puede pasar (R7-02), sin dejar de reintentar.
   var FAILS_BEFORE_HELP = 6;
+  // «Reintentando» con detalle (v2): qué se reintenta, desde hace cuánto y en qué intento va.
+  var downSince = 0, retryClock = null, retryNote = '';
+  function retryText() {
+    var secs = Math.max(0, Math.floor((Date.now() - downSince) / 1000));
+    var clock = Math.floor(secs / 60) + ':' + ('0' + (secs % 60)).slice(-2);
+    var name = $('servidor').textContent;
+    var what = moving
+      ? T('Buscando el móvil que sigue con el servidor')
+      : T('Reconectando con') + ' ' + (name ? '«' + name + '» (' + location.host + ')' : location.host);
+    var line = what + ' · ' + clock + ' · ' + T('intento') + ' ' + fails;
+    if (retryNote) line = retryNote + ' ' + line;
+    else if (fails >= FAILS_BEFORE_HELP && !moving) {
+      line += '. ' + T('Puede que su móvil haya cambiado de red o se haya ido. Si tienes su QR, vuelve a escanearlo.');
+    }
+    return line;
+  }
+  function showRetry() {
+    if (!downSince) return;
+    $('estado').hidden = false;
+    $('estado').textContent = retryText();
+  }
+  function connected() {
+    downSince = 0;
+    retryNote = '';
+    if (retryClock) { clearInterval(retryClock); retryClock = null; }
+  }
   function connect() {
     var proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
     ws = new WebSocket(proto + location.host + '/ws/' + TOKEN);
@@ -397,6 +406,7 @@
       retry = 1000;
       fails = 0;
       moving = false;
+      connected();
       $('estado').hidden = true;
       var key = get(PASS_KEY);
       if (key) hello(null);
@@ -414,10 +424,9 @@
       fails++;
       // Caída sin aviso (R7-12): mientras se reintenta, se busca a quien haya tomado el relevo.
       if (fails === 2 && relayHosts.length && !moving) { moving = true; relayProbe(Date.now() + RELAY_SEARCH_MS); }
-      $('estado').hidden = false;
-      $('estado').textContent = fails >= FAILS_BEFORE_HELP
-        ? T('El servidor no responde. Puede que su móvil haya cambiado de red o se haya ido. Sigue intentándolo; si tienes su QR, vuelve a escanearlo.')
-        : T('Sin conexión con el servidor. Reintentando…');
+      if (!downSince) downSince = Date.now();
+      if (!retryClock) retryClock = setInterval(showRetry, 1000);
+      showRetry();
       setTimeout(connect, retry);
       retry = Math.min(retry * 2, 8000);
     };
@@ -428,6 +437,7 @@
   var relayHosts = [], moving = false;
   var RELAY_SEARCH_MS = 40000, RELAY_PORTS = [8080, 8081, 8082];
   function serverNotice(text) {
+    retryNote = text;
     $('estado').hidden = false;
     $('estado').textContent = text;
     toast(text);
@@ -615,31 +625,21 @@
   }
 
   // ---------------------------------------------------------------- Índice
-  // Etiquetas que no caben junto al nombre: se duplican y pasan en bucle (sin cortar nada).
-  function loopTags() {
+  // Etiquetas que no caben junto al nombre (v2): se marcan para difuminar el borde; al llegar al
+  // final del desplazamiento se quita el difuminado.
+  function markTags() {
     var all = document.querySelectorAll('#listaSalas .tags');
-    for (var i = 0; i < all.length; i++) {
-      var box = all[i], track = box.firstChild;
-      if (!track || box.classList.contains('loop')) continue;
-      var w = track.scrollWidth;
-      if (w <= box.clientWidth + 1) continue;
-      var copy = track.cloneNode(true);
-      copy.setAttribute('aria-hidden', 'true');
-      while (copy.firstChild) track.appendChild(copy.firstChild);
-      box.style.setProperty('--loop', Math.max(4, Math.round(w / 30)) + 's');
-      box.classList.add('loop');
-    }
+    for (var i = 0; i < all.length; i++) fadeTags(all[i]);
+  }
+  function fadeTags(box) {
+    box.classList.toggle('more', box.scrollLeft + box.clientWidth < box.scrollWidth - 2);
   }
   window.addEventListener('resize', function () { renderRooms(); });
 
   function renderRooms() {
-    setTimeout(loopTags, 0);
+    setTimeout(markTags, 0);
     var list = $('listaSalas');
     list.textContent = '';
-    var grid = get(VIEW_KEY) === 'cuadros';
-    list.className = 'rooms' + (grid ? ' grid' : '');
-    $('vistaLista').setAttribute('aria-pressed', String(!grid));
-    $('vistaCuadros').setAttribute('aria-pressed', String(grid));
     state.rooms.forEach(function (r) {
       var b = el('button', 'room' + (r.help ? ' help' : ''));
       b.type = 'button';
@@ -655,6 +655,7 @@
       if (r.private) track.appendChild(el('span', 'tag', T('privada')));
       if (r.bridged) track.appendChild(el('span', 'tag', T('puente')));
       tags.appendChild(track);
+      tags.addEventListener('scroll', function () { fadeTags(tags); }, { passive: true });
       if (track.childNodes.length) name.appendChild(tags);
       body.appendChild(name);
       var meta = r.help ? T('Ayuda y velocidad') : (r.topic || (r.owner ? T('de ' + r.owner) : ''));
@@ -808,7 +809,7 @@
     var area = $('sala');
     area.addEventListener('touchstart', function (e) {
       var t = e.target;
-      if (e.touches.length !== 1 || (t.closest && t.closest('.tools, .bar, .tabs, input'))) { x0 = null; return; }
+      if (e.touches.length !== 1 || (t.closest && t.closest('.tools, .bar, .tabs, .tags, input'))) { x0 = null; return; }
       x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; t0 = Date.now();
     }, { passive: true });
     area.addEventListener('touchend', function (e) {
@@ -1044,8 +1045,6 @@
     });
   }
   renderColors('coloresRegistro', function () { return safeColor(get(COLOR_KEY)); }, function (c) { set(COLOR_KEY, c); });
-  $('vistaLista').addEventListener('click', function () { set(VIEW_KEY, 'lista'); renderRooms(); });
-  $('vistaCuadros').addEventListener('click', function () { set(VIEW_KEY, 'cuadros'); renderRooms(); });
 
   // Al cerrar o salir de la página se corta la conexión en el acto: nadie se queda contando.
   window.addEventListener('pagehide', function () {

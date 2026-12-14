@@ -1,15 +1,19 @@
 package io.github.verdux0.sendo
 
+import android.graphics.BitmapFactory
 import android.widget.Toast
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,6 +23,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -41,21 +47,27 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -82,11 +94,14 @@ import io.github.verdux0.sendo.core.server.LibraryItem
 import io.github.verdux0.sendo.core.server.Owner
 import io.github.verdux0.sendo.core.server.ReceptorPage
 import io.github.verdux0.sendo.core.server.ServedFile
+import io.github.verdux0.sendo.core.server.Thumbnails
 import io.github.verdux0.sendo.core.session.BridgeState
 import io.github.verdux0.sendo.core.session.EndReason
 import io.github.verdux0.sendo.core.session.SessionError
 import io.github.verdux0.sendo.core.session.SessionState
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withContext
 
 /** Lo que la pantalla puede pedir; lo resuelve [MainActivity]. */
 class SendActions(
@@ -608,38 +623,45 @@ internal fun UploadsDialog(
     onClose: () -> Unit,
 ) {
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(
+        // v2: lista perezosa: con muchos archivos solo se dibujan (y piden miniatura) los que se ven.
+        LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
-                .safeDrawingPadding()
-                .verticalScroll(rememberScrollState())
-                .padding(24.dp),
+                .safeDrawingPadding(),
+            contentPadding = PaddingValues(24.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    stringResource(R.string.uploads_title),
-                    style = MaterialTheme.typography.headlineSmall,
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(onClick = onClose, modifier = Modifier.heightIn(min = BigButton)) {
-                    Text(stringResource(R.string.qr_close))
-                }
-            }
-            Text(
-                pluralStringResource(R.plurals.uploads_by_visitors, state.uploadsReceived, state.uploadsReceived),
-                style = MaterialTheme.typography.titleMedium,
-            )
-            Button(onClick = actions.onAddFiles, modifier = Modifier.fillMaxWidth().heightIn(min = BigButton)) {
-                Text(stringResource(R.string.add_files))
-            }
-            SectionTitle(pluralStringResource(R.plurals.library_title, items.size, items.size))
+            item { UploadsHeader(state, items.size, actions, onClose) }
             if (items.isEmpty()) {
-                Text(stringResource(R.string.library_empty), style = MaterialTheme.typography.bodyMedium)
+                item { Text(stringResource(R.string.library_empty), style = MaterialTheme.typography.bodyMedium) }
             }
-            items.forEach { LibraryRow(it, actions) }
+            items(items, key = { it.id }) { LibraryRow(it, actions) }
         }
+    }
+}
+
+@Composable
+private fun UploadsHeader(state: SessionState.Sharing, count: Int, actions: SendActions, onClose: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(R.string.uploads_title),
+                style = MaterialTheme.typography.headlineSmall,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onClose, modifier = Modifier.heightIn(min = BigButton)) {
+                Text(stringResource(R.string.qr_close))
+            }
+        }
+        Text(
+            pluralStringResource(R.plurals.uploads_by_visitors, state.uploadsReceived, state.uploadsReceived),
+            style = MaterialTheme.typography.titleMedium,
+        )
+        Button(onClick = actions.onAddFiles, modifier = Modifier.fillMaxWidth().heightIn(min = BigButton)) {
+            Text(stringResource(R.string.add_files))
+        }
+        SectionTitle(pluralStringResource(R.plurals.library_title, count, count))
     }
 }
 
@@ -742,25 +764,69 @@ private fun StatusLine(state: SessionState.Sharing, items: List<LibraryItem>) {
 @Composable
 private fun LibraryRow(item: LibraryItem, actions: SendActions) {
     Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                item.file.name,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            val owner = when (val o = item.owner) {
-                Owner.Host -> stringResource(R.string.owner_you)
-                is Owner.Visitor -> stringResource(R.string.owner_visitor, o.nickname)
+        Row(modifier = Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Thumbnail(item)
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                FileName(item, MaterialTheme.typography.titleMedium)
+                LibraryDetails(item, actions)
             }
-            val size = item.file.size?.let(ReceptorPage::humanSize) ?: stringResource(R.string.size_unknown)
-            Text("$size · $owner", style = MaterialTheme.typography.bodySmall)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (item.owner is Owner.Visitor) {
-                    TextButton(onClick = { actions.onSave(item) }) { Text(stringResource(R.string.save)) }
-                }
-                TextButton(onClick = { actions.onRemove(item) }) { Text(stringResource(R.string.remove)) }
+        }
+    }
+}
+
+/**
+ * Nombre en una línea (v2): si lo puso el sistema (IMG_2026…), recortado con «…»; si lo escribió
+ * alguien, entero y se desliza con el dedo.
+ */
+@Composable
+private fun FileName(item: LibraryItem, style: TextStyle) {
+    if (item.autoName) {
+        Text(item.file.name, style = style, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+    } else {
+        Text(
+            item.file.name,
+            style = style,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+        )
+    }
+}
+
+/** Miniatura cuadrada de fotos y vídeos (como en la galería); el resto, sin imagen. */
+@Composable
+private fun Thumbnail(item: LibraryItem) {
+    val image by produceState<ImageBitmap?>(null, item.id) {
+        value = AppThumbnails.of(item)?.let { bytes ->
+            withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }
+        }
+    }
+    val shown = image ?: return
+    Image(
+        bitmap = shown,
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        modifier = Modifier.size(64.dp).clip(RoundedCornerShape(10.dp)),
+    )
+}
+
+/** Miniaturas de la lista de la app: las mismas reglas y caché que las de la galería. */
+private val AppThumbnails = Thumbnails()
+
+@Composable
+private fun LibraryDetails(item: LibraryItem, actions: SendActions) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        val owner = when (val o = item.owner) {
+            Owner.Host -> stringResource(R.string.owner_you)
+            is Owner.Visitor -> stringResource(R.string.owner_visitor, o.nickname)
+        }
+        val size = item.file.size?.let(ReceptorPage::humanSize) ?: stringResource(R.string.size_unknown)
+        Text("$size · $owner", style = MaterialTheme.typography.bodySmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (item.owner is Owner.Visitor) {
+                TextButton(onClick = { actions.onSave(item) }) { Text(stringResource(R.string.save)) }
             }
+            TextButton(onClick = { actions.onRemove(item) }) { Text(stringResource(R.string.remove)) }
         }
     }
 }

@@ -65,9 +65,15 @@
     background: rgba(15, 17, 15, 0.92); border: 1px solid var(--line); border-radius: 1rem; overflow: hidden;
     display: flex; flex-direction: column;
   }
+  /* v2: todas las miniaturas del mismo tamaño (cuadradas); las fotos y vídeos se recortan al centro. */
   .thumb {
-    aspect-ratio: 4 / 3; background: #0c0f0d; border-bottom: 1px solid var(--line); display: flex;
-    align-items: center; justify-content: center; position: relative;
+    aspect-ratio: 1 / 1; background: #0c0f0d; border-bottom: 1px solid var(--line); display: flex;
+    align-items: center; justify-content: center; position: relative; overflow: hidden;
+  }
+  button.thumb { width: 100%; padding: 0; border: 0; border-bottom: 1px solid var(--line); cursor: zoom-in; font: inherit; color: inherit; }
+  .play {
+    position: absolute; bottom: 0.45rem; right: 0.45rem; width: 1.9rem; height: 1.9rem; border-radius: 50%;
+    background: rgba(7, 8, 7, 0.75); color: var(--text); display: flex; align-items: center; justify-content: center; font-size: 0.8rem;
   }
   .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .thumb svg { width: 2.6rem; height: 2.6rem; }
@@ -76,7 +82,12 @@
     font-size: 0.75rem; font-weight: 600; padding: 0.15rem 0.5rem; border-radius: 999px;
   }
   .info { padding: 0.6rem 0.75rem 0.75rem; display: flex; flex-direction: column; gap: 0.2rem; flex: 1; }
-  .name { font-weight: 600; word-break: break-word; font-size: 0.95rem; }
+  /* v2: el nombre en una sola línea. Los automáticos (IMG_2026…) se recortan con «…»; los que
+     escribió alguien se ven enteros deslizando el dedo. */
+  .name { font-weight: 600; font-size: 0.95rem; white-space: nowrap; min-width: 0; }
+  .name.cut { overflow: hidden; text-overflow: ellipsis; }
+  .name.scroll { overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .name.scroll::-webkit-scrollbar { display: none; }
   .meta { color: var(--muted); font-size: 0.8rem; }
   .owner { color: var(--muted); font-size: 0.8rem; }
   .owner b { color: var(--text); font-weight: 600; }
@@ -89,7 +100,8 @@
   .grid.list .thumb svg { width: 1.8rem; height: 1.8rem; }
   .grid.list .badge { font-size: 0.65rem; top: 0.3rem; left: 0.3rem; }
   .grid.list .info { flex-direction: row; flex-wrap: wrap; align-items: center; column-gap: 0.75rem; }
-  .grid.list .info > :not(.btn) { flex: 1 1 60%; }
+  .grid.list .info > :not(.btn) { flex: 1 1 60%; min-width: 0; }
+  .grid.list .info { min-width: 0; flex: 1; }
   .grid.list .card .btn { width: auto; margin-top: 0; flex: none; }
   .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; flex: none; }
   .seg button { font: inherit; font-size: 0.95rem; background: transparent; color: var(--muted); border: 0; padding: 0.55rem 1rem; min-height: 2.75rem; cursor: pointer; }
@@ -107,6 +119,14 @@
   progress { width: 100%; height: 0.5rem; accent-color: var(--accent); }
   .err { color: var(--danger); }
   .okmsg { color: var(--green-light); }
+  /* Visor a pantalla completa (v2): pellizcar o doble toque para el zoom, arrastrar para moverse. */
+  .lightbox { position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, 0.94); display: flex; flex-direction: column; }
+  .lightbox[hidden] { display: none; }
+  .lbbar { display: flex; align-items: center; gap: 0.5rem; padding: calc(env(safe-area-inset-top) + 0.5rem) 0.75rem 0.5rem; }
+  .lbbar .name { flex: 1; }
+  .lbstage { flex: 1; overflow: hidden; touch-action: none; display: flex; align-items: center; justify-content: center; }
+  .lbstage img { max-width: 100%; max-height: 100%; transform-origin: center center; user-select: none; -webkit-user-drag: none; will-change: transform; }
+  .lbhint { color: var(--muted); font-size: 0.8rem; text-align: center; padding: 0.4rem 0 calc(env(safe-area-inset-bottom) + 0.6rem); }
   body.embed header, body.embed .hint, body.embed .art { display: none; }
   body.embed { background-image: none; }
 </style>
@@ -162,6 +182,15 @@
   <div class="grid" id="lista"></div>
   <p class="empty" id="vacio" hidden></p>
 </main>
+<div class="lightbox" id="visor" role="dialog" aria-modal="true" aria-label="Foto" hidden>
+  <div class="lbbar">
+    <div class="name scroll" id="visorNombre"></div>
+    <a class="btn ghost" id="visorBajar">Descargar</a>
+    <button class="btn ghost" id="visorCerrar" type="button" aria-label="Cerrar">✕</button>
+  </div>
+  <div class="lbstage" id="visorEscena"><img id="visorImg" alt=""></div>
+  <p class="lbhint">Pellizca o toca dos veces para ampliar.</p>
+</div>
 <!--{{I18N}}-->
 <script>
   // Tamaño de letra de Ajustes (lo guarda la página del chat en el mismo navegador).
@@ -187,7 +216,7 @@
     var x0 = null, y0 = 0, t0 = 0;
     document.addEventListener('touchstart', function (e) {
       var t = e.target;
-      if (e.touches.length !== 1 || (t.closest && t.closest('.chips, input, select'))) { x0 = null; return; }
+      if (e.touches.length !== 1 || (t.closest && t.closest('.chips, input, select, .name.scroll, .lightbox'))) { x0 = null; return; }
       x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; t0 = Date.now();
     }, { passive: true });
     document.addEventListener('touchend', function (e) {
@@ -307,35 +336,138 @@
     });
   }
 
+  function fileUrl(f) { return '/d/' + TOKEN + '/' + encodeURIComponent(f.id); }
+
   function card(f) {
     var c = el('article', 'card' + (downloaded[f.id] ? ' done' : ''));
-    var thumb = el('div', 'thumb');
+    var media = f.kind === 'foto' || f.kind === 'video';
+    // Las fotos se abren en el visor; el resto, solo con «Descargar».
+    var thumb = el(f.kind === 'foto' ? 'button' : 'div', 'thumb');
     if (f.kind === 'foto') {
+      thumb.type = 'button';
+      thumb.setAttribute('aria-label', T('Ver') + ' ' + f.name);
+      thumb.addEventListener('click', function () { openViewer(f); });
+    }
+    if (media) {
+      // v2: miniatura pequeña hecha por el móvil (/t/…), pedida solo al acercarse a la vista.
       var img = document.createElement('img');
       img.loading = 'lazy';
+      img.decoding = 'async';
       img.alt = '';
-      img.src = '/d/' + TOKEN + '/' + encodeURIComponent(f.id) + '?inline=1' + AMP;
-      img.onerror = function () { thumb.textContent = ''; thumb.appendChild(icon('foto')); };
+      img.src = '/t/' + TOKEN + '/' + encodeURIComponent(f.id) + Q;
+      img.onerror = function () { img.remove(); thumb.insertBefore(icon(f.kind), thumb.firstChild); };
       thumb.appendChild(img);
+      if (f.kind === 'video') thumb.appendChild(el('span', 'play', '▶'));
     } else {
       thumb.appendChild(icon(f.kind));
     }
     if (downloaded[f.id]) thumb.appendChild(el('span', 'badge', T('✓ Descargado')));
     c.appendChild(thumb);
     var info = el('div', 'info');
-    info.appendChild(el('div', 'name', f.name));
+    var nm = el('div', 'name ' + (f.auto ? 'cut' : 'scroll'), f.name);
+    nm.title = f.name;
+    info.appendChild(nm);
     info.appendChild(el('div', 'meta', humanSize(f.size)));
     var owner = el('div', 'owner', T('Subido por '));
     owner.appendChild(el('b', '', f.owner === 'host' ? T('Dueño') : f.ownerName));
     info.appendChild(owner);
     var a = el('a', 'btn', T(downloaded[f.id] ? 'Descargar otra vez' : 'Descargar'));
-    a.href = '/d/' + TOKEN + '/' + encodeURIComponent(f.id) + Q;
+    a.href = fileUrl(f) + Q;
     a.setAttribute('download', f.name);
     a.addEventListener('click', function () { setTimeout(function () { markDownloaded([f.id]); }, 300); });
     info.appendChild(a);
     c.appendChild(info);
     return c;
   }
+
+  // ---------------------------------------------------------------- Visor (v2)
+  var view = { s: 1, x: 0, y: 0 }, pointers = {}, pinch = null, lastTap = 0, viewing = null, gesture = false;
+  var vImg = $('visorImg'), stage = $('visorEscena');
+  function applyZoom() {
+    if (view.s <= 1) { view.s = 1; view.x = 0; view.y = 0; }
+    vImg.style.transform = 'translate(' + view.x + 'px,' + view.y + 'px) scale(' + view.s + ')';
+  }
+  function openViewer(f) {
+    viewing = f;
+    view = { s: 1, x: 0, y: 0 };
+    applyZoom();
+    vImg.src = fileUrl(f) + '?inline=1' + AMP;
+    vImg.alt = f.name;
+    $('visorNombre').textContent = f.name;
+    $('visorNombre').className = 'name ' + (f.auto ? 'cut' : 'scroll');
+    $('visorBajar').href = fileUrl(f) + Q;
+    $('visorBajar').setAttribute('download', f.name);
+    $('visor').hidden = false;
+    $('visorCerrar').focus();
+  }
+  function closeViewer() {
+    $('visor').hidden = true;
+    vImg.removeAttribute('src');
+    viewing = null;
+  }
+  function zoomAt(scale, cx, cy) {
+    // Amplía alrededor del punto (cx, cy) de la pantalla, no del centro de la foto.
+    var r = stage.getBoundingClientRect();
+    var px = cx - (r.left + r.width / 2), py = cy - (r.top + r.height / 2);
+    var next = Math.max(1, Math.min(6, scale));
+    view.x = px - (px - view.x) * next / view.s;
+    view.y = py - (py - view.y) * next / view.s;
+    view.s = next;
+    applyZoom();
+  }
+  function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
+  stage.addEventListener('pointerdown', function (e) {
+    stage.setPointerCapture(e.pointerId);
+    pointers[e.pointerId] = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY };
+    var ids = Object.keys(pointers);
+    if (ids.length === 1) gesture = false;
+    if (ids.length === 2) {
+      gesture = true;
+      var a = pointers[ids[0]], b = pointers[ids[1]];
+      pinch = { d: dist(a, b), s: view.s };
+    }
+  });
+  stage.addEventListener('pointermove', function (e) {
+    var p = pointers[e.pointerId];
+    if (!p) return;
+    var ids = Object.keys(pointers);
+    if (ids.length === 2 && pinch) {
+      p.x = e.clientX; p.y = e.clientY;
+      var a = pointers[ids[0]], b = pointers[ids[1]];
+      zoomAt(pinch.s * dist(a, b) / pinch.d, (a.x + b.x) / 2, (a.y + b.y) / 2);
+    } else if (ids.length === 1 && view.s > 1) {
+      view.x += e.clientX - p.x;
+      view.y += e.clientY - p.y;
+      p.x = e.clientX; p.y = e.clientY;
+      applyZoom();
+    }
+  });
+  function pointerEnd(e) {
+    var was = pointers[e.pointerId];
+    delete pointers[e.pointerId];
+    if (Object.keys(pointers).length < 2) pinch = null;
+    // Solo cuenta como toque si no se pellizcó ni se arrastró.
+    if (!was || e.type !== 'pointerup' || gesture || Math.hypot(e.clientX - was.x0, e.clientY - was.y0) > 12) return;
+    var now = Date.now();
+    if (now - lastTap < 300) {
+      lastTap = 0;
+      if (view.s > 1) { view.s = 1; applyZoom(); } else zoomAt(2.5, e.clientX, e.clientY);
+    } else {
+      lastTap = now;
+    }
+  }
+  stage.addEventListener('pointerup', pointerEnd);
+  stage.addEventListener('pointercancel', pointerEnd);
+  stage.addEventListener('wheel', function (e) {
+    e.preventDefault();
+    zoomAt(view.s * (e.deltaY < 0 ? 1.2 : 1 / 1.2), e.clientX, e.clientY);
+  }, { passive: false });
+  $('visorCerrar').addEventListener('click', closeViewer);
+  $('visorBajar').addEventListener('click', function () {
+    var f = viewing;
+    if (f) setTimeout(function () { markDownloaded([f.id]); }, 300);
+  });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('visor').hidden) closeViewer(); });
 
   function render() {
     if (expired) return;
