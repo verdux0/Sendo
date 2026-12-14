@@ -42,8 +42,38 @@ historial de las salas privadas al móvil que hereda. Es el modelo de confianza 
 
 ## core:session, core:network, core:qr, core:data
 
-(pendiente: informe del agente)
+Límites de módulos: correctos (ningún módulo de abajo importa a otro; comprobado con grep).
+
+| # | G | Hallazgo | Evidencia |
+|---|---|----------|-----------|
+| N1 | A | `start()` cancela la sesión anterior sin esperarla: su `finally` corre a la vez que la nueva, le resetea estado y `ChatRooms.shutdown` borra la carpeta `salas` compartida (subidas de la sesión nueva). | `SendSession.kt:224,510-547`, `ChatRooms.kt:122` |
+| N2 | M | `stop()`: `hasFollowers()` y luego `hosts().first()`; si entre medias caduca, `NoSuchElementException` antes de cancelar. `appScope` no tiene manejador: tumba la app. | `SendSession.kt:609-612`, `SendoApplication.kt:102` |
+| N3 | M | Variables compartidas sin sincronizar entre el bucle `watch` y `restartOwnNetwork`; `moveTo` puede correr dos veces; `announce()` desde dos hilos puede dejar anuncios NSD colgados. | `SendSession.kt:336-487` |
+| N4 | M | Sockets BLE que no se cierran si `startAdvertising` falla o al cancelar; `BridgeChannel.open` bloquea sin atender cancelación. | `BleBridgeTransport.kt:57-130`, `NearbyTransport.kt:81-103`, `BridgeLinks.kt:98` |
+| N5 | M | `runCatching` alrededor de funciones `suspend` se traga la cancelación. | `SendSession.kt:494-498`, `ReferenceClient.kt:76-99` |
+| N6 | M | Puertos: el servidor prueba 8080-8099, pero el relevo busca en 8080-8082 y el sondeo de subred en 8080-8081: un servidor en 8083+ no se encuentra. `Defaults.PORT` no se usa. | `KtorTransferServer.kt:63`, `Relay.kt:184`, `SubnetProbe.kt:77`, `Defaults.kt:11` |
+| N7 | B | `NsdDiscovery.announceHost`: si arrancar tarda más de 2 s, el respondedor mDNS sigue en el 5353 tras cerrar. | `NsdDiscovery.kt:64-65` |
+| N8 | B | `start()` mide ~338 líneas con tres funciones locales y ~12 variables capturadas; 9 `StateFlow` fuera de `SessionState`. | `SendSession.kt:213-550` |
 
 ## app
 
-(pendiente: informe del agente)
+| # | G | Hallazgo | Evidencia |
+|---|---|----------|-----------|
+| P1 | M | El ajuste guardado «permitir visitantes» no se aplica al arrancar el servidor: se pierde el valor cargado (`drop(1)`) y `startSharing`/`takeOver` no lo pasan. | `SendoApplication.kt:327-328,418-450`, `SendSession.kt:159` |
+| P2 | M | `SendRoute` recibe `checking` pero una variable local con el mismo nombre lo tapa: el aviso «comprobando la Wi-Fi» no refleja la búsqueda en segundo plano. | `MainActivity.kt:561,692,919` |
+| P3 | M | `ReferenceSharing` arranca un servicio en primer plano sin protegerlo; en Android 12+ desde segundo plano lanza excepción y tumba la app. | `ReferenceSharing.kt:151` |
+| P4 | M | Historial compartido: `save(load() + …)` sin cerrojo entre medias; se pierden entradas. | `ReferenceSharing.kt:78,110`, `SendoApplication.kt:262-269` |
+| P5 | M | Seguir el relevo vive en un `LaunchedEffect`: solo funciona con la actividad abierta. | `MainActivity.kt:443-448` |
+| P6 | B | Fugas: `Surface` de la cámara QR sin liberar; bitmap sin reciclar si falla la lectura. | `LiveQrScanner.kt:196`, `QrPhoto.kt:39-42` |
+| P7 | B | `AppRoute` ~383 líneas y ~20 estados; `SendRoute` ~367; `SendScreen.kt` 1.018 líneas. Lógica que corresponde a `core:session` (descubrimiento, relevo, `handoffLink`). | `MainActivity.kt:171-922` |
+
+## Código muerto comprobado (grep en todo el repositorio)
+
+`Defaults.PORT`; `TransferProgress.sent`; `AntennaCheck.Checking` (nunca se crea);
+parámetros `yes`/`no`/`dismissIsNo` de `ConfirmDialog`; `ReferenceSharing.forget`; `onCancel` de
+`NickScreen` (siempre null); parámetros `chatReady`/`bridge` de `ServerSettings`; rama
+`is ClientMessage.Hello -> Unit` (inalcanzable); `helloSent` en `sendo.html`; CSS `.seg`,
+`.preview`, `.visor .cargando` en `sendo.html`; claves de `i18n.js` sin uso («Solo un apodo. Nada
+más.», «Pueden subir archivos», clave repetida «¿Quieres que otro se una?»). Solo usados por
+pruebas (se dejan): `ChatHub.roomIds/roomList/bridgeCount`, `InterfaceResolver.pickForMode`,
+`SubnetProbe.find`.

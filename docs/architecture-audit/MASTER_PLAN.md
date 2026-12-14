@@ -20,11 +20,20 @@ retoma leyendo los dos.
 
 | # | Etapa | Estado |
 |---|-------|--------|
-| 0 | Preparación: rama, carpeta, verificación de partida | en curso |
-| 1 | Auditoría por subsistemas (4 agentes de solo lectura) y verificación de sus conclusiones | en curso |
-| 2 | Documentar arquitectura, flujos y duplicidades; decidir refactorizaciones | pendiente |
-| 3 | Refactorizaciones, una por commit, con pruebas | pendiente |
-| 4 | Verificación final, diagramas al día, limitaciones | pendiente |
+| 0 | Preparación: rama, carpeta, verificación de partida | hecha |
+| 1 | Auditoría por subsistemas (4 agentes) y verificación | hecha (`AUDIT.md`) |
+| 2 | Duplicidades y decisiones | hecha (`DUPLICATIONS.md`) |
+| 3.1 | Seguridad del servidor: S1, S2 | hecha (f7ee9e8) |
+| 3.2 | Fallos de chat: C1 (expulsar de sala privada), C2 (ritmo en hello/join/part y pases por conexión) | pendiente |
+| 3.3 | Fallos de sesión: N1 (sesiones solapadas), N2 (stop), N5 (cancelación tragada) | pendiente |
+| 3.4 | Fallos de app: P1 (visitantes), P2 (aviso Wi-Fi), P3 (servicio sin proteger), P4 (historial) | pendiente |
+| 3.5 | Código muerto comprobado | pendiente |
+| 3.6 | Duplicidades marcadas U | pendiente |
+| 4 | Verificación final, `ARCHITECTURE.md`, `FLOW_DIAGRAMS.md`, limitaciones | pendiente |
+
+Necesitan decisión del usuario (no se tocan sin ella): S3 (proteger archivos de salas privadas:
+cambia cómo piden archivos las páginas), N6 (rango de puertos), dividir `ChatHub`,
+`SendSession.start` y `AppRoute` (sin pruebas de app ni de dispositivo, riesgo alto).
 
 Cada etapa anota objetivo, archivos, cambios, pruebas, resultado y pendientes en
 `REFACTOR_LOG.md` (cambios) y `TEST_RESULTS.md` (pruebas).
