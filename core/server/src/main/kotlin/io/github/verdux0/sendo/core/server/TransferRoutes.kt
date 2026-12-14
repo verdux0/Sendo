@@ -32,6 +32,8 @@ class TransferContext(
     private val freeBytes: (File) -> Long = { it.usableSpace },
     val extras: ServerExtras = ServerExtras(),
     val thumbnails: Thumbnails = Thumbnails(),
+    /** Archivos de otros móviles compartidos por referencia (v2). */
+    val references: References = References(),
     private val onEvent: (ServerEvent) -> Unit,
 ) {
     /** Biblioteca de una sala (`?sala=`); sin sala, la principal. */
@@ -74,12 +76,14 @@ class TransferContext(
  * - `GET /t/{token}/{id}`: miniatura JPEG de una foto o un vídeo (v2); 404 si no tiene.
  * - `GET /zip/{token}`: todo en un ZIP al vuelo (B4-04).
  * - `POST /u/{token}?name=…&nick=…`: subida de un visitante, si el dueño lo permite (B4-05).
+ * - `/ref/{token}/…`: archivos de otros móviles por referencia (v2), en [referenceRoutes].
  * Todo lo demás responde 404; un enlace caducado, 410.
  */
 fun Application.transferModule(context: TransferContext) {
     install(PartialContent)
     chatModule(context)
     routing {
+        referenceRoutes(context)
         get("/sendo") {
             val b = context.extras.beacon()
             if (b == null) {
@@ -192,12 +196,40 @@ fun Application.transferModule(context: TransferContext) {
                 return@get
             }
             val inline = call.request.queryParameters["inline"] == "1"
+            val remote = item.file as? RemoteFile
+            if (remote != null) {
+                // Por referencia (v2): si su dueño se fue, no está; si puede, directo a su móvil.
+                if (!remote.sharer.present) {
+                    call.respondText(
+                        remote.sharer.nick + " se ha ido",
+                        ContentType.Text.Plain.withCharset(Charsets.UTF_8),
+                        HttpStatusCode.Conflict,
+                    )
+                    return@get
+                }
+                val direct = if (call.request.queryParameters["via"] == "servidor") {
+                    null
+                } else {
+                    remote.sharer.openDirect(remote.fileId, inline)
+                }
+                if (direct != null) {
+                    call.response.header(HttpHeaders.CacheControl, "no-store")
+                    call.response.header(HttpHeaders.Location, direct)
+                    call.respond(HttpStatusCode.Found)
+                    return@get
+                }
+                call.respond(ServedFileContent(item.file, null, inline))
+                return@get
+            }
             call.respond(ServedFileContent(item.file, if (inline) null else context.progressFor(item), inline))
         }
         get("/t/{token}/{id}") {
             call.findShare(context) ?: return@get
             val library = call.roomLibrary(context) ?: return@get
-            val bytes = library.find(call.parameters["id"])?.let { context.thumbnails.of(it) }
+            val bytes = library.find(call.parameters["id"])?.let { item ->
+                val remote = item.file as? RemoteFile
+                if (remote != null) remote.sharer.thumbnail(remote.fileId) else context.thumbnails.of(item)
+            }
             if (bytes == null) {
                 call.respond(HttpStatusCode.NotFound)
                 return@get
@@ -209,7 +241,8 @@ fun Application.transferModule(context: TransferContext) {
         get("/zip/{token}") {
             call.findShare(context) ?: return@get
             val library = call.roomLibrary(context) ?: return@get
-            val items = library.items.value
+            // Lo de quien se ha ido no está disponible (v2).
+            val items = library.items.value.filter { (it.file as? RemoteFile)?.sharer?.present != false }
             if (items.isEmpty()) {
                 call.respond(HttpStatusCode.NotFound)
                 return@get
@@ -260,7 +293,7 @@ private fun readCapped(input: java.io.InputStream, max: Int): String? {
 }
 
 /** La biblioteca de `?sala=`, o 404 si esa sala no existe. */
-private suspend fun ApplicationCall.roomLibrary(context: TransferContext): SharedLibrary? {
+internal suspend fun ApplicationCall.roomLibrary(context: TransferContext): SharedLibrary? {
     val library = context.libraryFor(request.queryParameters["sala"])
     if (library == null) respond(HttpStatusCode.NotFound)
     return library
@@ -307,7 +340,7 @@ private suspend fun ApplicationCall.reject(rejection: UploadRejection) {
     )
 }
 
-private suspend fun ApplicationCall.findShare(context: TransferContext): Share? =
+internal suspend fun ApplicationCall.findShare(context: TransferContext): Share? =
     when (val found = context.registry.lookup(parameters["token"])) {
         is ShareRegistry.Lookup.Found -> found.share
 
