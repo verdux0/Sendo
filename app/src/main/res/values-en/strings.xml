@@ -248,4 +248,7 @@
     <string name="diag_link_speed">Link speed: %1$d Mbps</string>
     <string name="diag_band">Band: %1$s GHz</string>
     <string name="cap_wifi_direct">Wi-Fi Direct</string>
+    <string name="net_local_title">Optional address, to type by hand</string>
+    <string name="net_local_hint">Works on computers, iPhone and Android 12 or later. The QR and link use the IP, which always works.</string>
+    <string name="net_local_old">Does not work on this phone (Android 11 or earlier); it does on computers, iPhone and Android 12 or later. The QR and link use the IP.</string>
 </resources>

@@ -67,9 +67,12 @@ enum class WifiEditing {
     ROUTER,
 }
 
-/** «Red › Servidor Sendo»: el nombre visible del servidor, con guardar (o Enter). */
+/**
+ * «Red › Servidor Sendo»: el nombre visible del servidor, con guardar (o Enter) y, con el servidor
+ * en marcha, su dirección opcional [localAddress] (`http://nombre.local:puerto`).
+ */
 @Composable
-fun ColumnScope.ServerNameEditor(name: String, onSave: (String) -> Unit) {
+fun ColumnScope.ServerNameEditor(name: String, localAddress: String? = null, onSave: (String) -> Unit) {
     var text by rememberSaveable(name) { mutableStateOf(name) }
     val clean = Names.cleanLine(text, Names.SERVER_MAX)
     val save = { if (clean != name) onSave(clean) }
@@ -86,6 +89,20 @@ fun ColumnScope.ServerNameEditor(name: String, onSave: (String) -> Unit) {
         modifier = Modifier.fillMaxWidth(),
     )
     FieldButtons(copyText = clean, onSave = save.takeIf { clean != name })
+    if (localAddress != null) {
+        Text(stringResource(R.string.net_local_title), style = MaterialTheme.typography.titleSmall)
+        Text(localAddress, style = MaterialTheme.typography.bodyLarge, color = SendoColors.GreenLight)
+        // Android lo resuelve desde la 12; en esta versión, el propio móvil no (que no lo parezca).
+        val note = if (Build.VERSION.SDK_INT >=
+            Build.VERSION_CODES.S
+        ) {
+            R.string.net_local_hint
+        } else {
+            R.string.net_local_old
+        }
+        Text(stringResource(note), style = MaterialTheme.typography.bodySmall, color = SendoColors.Grey)
+        FieldButtons(copyText = localAddress, onSave = null)
+    }
 }
 
 /**

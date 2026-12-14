@@ -6,6 +6,7 @@ import android.net.nsd.NsdServiceInfo
 import android.net.wifi.WifiManager
 import java.net.Inet4Address
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.concurrent.thread
 import kotlin.coroutines.resume
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
@@ -46,6 +47,25 @@ class NsdDiscovery(context: Context) : ServerDiscovery {
         }
         val registered = runCatching { manager.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener) }.isSuccess
         return AutoCloseable { if (registered) runCatching { manager.unregisterService(listener) } }
+    }
+
+    override fun announceHost(host: String, ip: Inet4Address): AutoCloseable {
+        val responder = LocalNameResponder(host, ip)
+        // Sin el permiso de multidifusión, muchos móviles no dejan pasar las preguntas mDNS.
+        val lock = runCatching {
+            wifi?.createMulticastLock("sendo-local")?.apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+        }.getOrNull()
+        val starting = thread(name = "sendo-local-inicio", isDaemon = true) { responder.start() }
+        return AutoCloseable {
+            thread(name = "sendo-local-fin", isDaemon = true) {
+                runCatching { starting.join(START_JOIN_MILLIS) }
+                responder.close()
+                runCatching { lock?.release() }
+            }
+        }
     }
 
     override fun browse(): Flow<List<FoundServer>> = callbackFlow {
@@ -142,6 +162,7 @@ class NsdDiscovery(context: Context) : ServerDiscovery {
     }
 
     private companion object {
+        private const val START_JOIN_MILLIS = 2_000L
         const val RADIX = 36
         const val SUFFIX = 6
         const val RESOLVE_TIMEOUT_MILLIS = 5_000L

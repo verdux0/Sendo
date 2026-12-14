@@ -1,11 +1,13 @@
 package io.github.verdux0.sendo.core.session
 
+import io.github.verdux0.sendo.core.chat.Names
 import io.github.verdux0.sendo.core.data.Defaults
 import io.github.verdux0.sendo.core.network.Announcement
 import io.github.verdux0.sendo.core.network.BridgeTransport
 import io.github.verdux0.sendo.core.network.DiscoveryRules
 import io.github.verdux0.sendo.core.network.InterfaceAddress
 import io.github.verdux0.sendo.core.network.LocalNetwork
+import io.github.verdux0.sendo.core.network.MdnsWire
 import io.github.verdux0.sendo.core.network.NetCheck
 import io.github.verdux0.sendo.core.network.NetError
 import io.github.verdux0.sendo.core.network.NetMode
@@ -206,7 +208,8 @@ class SendSession(
                 // La red puede cambiar de IP mientras dura la sesión (R7-01): todo lo que depende de
                 // ella se lee de aquí, nunca de `acquired`.
                 var current: LocalNetwork = acquired.net
-                val wifiNow = AtomicReference(acquired.net.ssid?.let { KnownWifi(it, acquired.net.passphrase) } ?: knownWifi)
+                val wifiNow =
+                    AtomicReference(acquired.net.ssid?.let { KnownWifi(it, acquired.net.passphrase) } ?: knownWifi)
                 val wifi = wifiNow.get()
                 val link = AtomicReference<String?>(null)
                 val directory = AtomicReference(Directory())
@@ -282,10 +285,24 @@ class SendSession(
                 }
                 // Anuncio en la red y directorio de servidores (C5-18); solo con chat.
                 var announcement: AutoCloseable? = null
+                var hostAnnouncement: AutoCloseable? = null
                 fun announce(name: String) {
                     serverName.set(name)
                     runCatching { announcement?.close() }
+                    runCatching { hostAnnouncement?.close() }
                     val entry = runCatching { URI(live.get()?.linkUrl.orEmpty()) }.getOrNull()
+                    // v2: además, `nombre.local` (un extra; el enlace y el QR siguen por IP).
+                    val host = MdnsWire.host(Names.hostLabel(name))
+                    hostAnnouncement = if (host != null && entry != null) {
+                        runCatching { discovery.announceHost(host, current.ipv4) }.getOrNull()
+                    } else {
+                        null
+                    }
+                    _localAddress.value = if (hostAnnouncement != null && entry != null) {
+                        "http://$host:${entry.port}"
+                    } else {
+                        null
+                    }
                     announcement = entry?.let { u ->
                         runCatching {
                             discovery.announce(
@@ -353,7 +370,7 @@ class SendSession(
                 var restarting = false
                 var stoppedWatch = launch { acquired.net.stopped.collect { netEnd.value = EndReason.NETWORK_LOST } }
 
-                /**
+                /*
                  * Ajustes › Red (v2): vuelve a crear la red propia con el nombre y la contraseña que
                  * den ahora sus ajustes. Mismo enlace y mismo chat; quien estaba conectado tiene que
                  * volver a entrar en la Wi-Fi nueva. False si no es red propia o no se pudo.
@@ -387,7 +404,12 @@ class SendSession(
                         }
                         _state.update {
                             if (it is SessionState.Sharing) {
-                                it.copy(wifiQr = known?.let { k -> WifiQr.encode(k.ssid, k.passphrase) }, knownWifi = known)
+                                it.copy(
+                                    wifiQr = known?.let { k ->
+                                        WifiQr.encode(k.ssid, k.passphrase)
+                                    },
+                                    knownWifi = known,
+                                )
                             } else {
                                 it
                             }
@@ -435,6 +457,8 @@ class SendSession(
                     browsing?.cancel()
                     reannounce = null
                     runCatching { announcement?.close() }
+                    runCatching { hostAnnouncement?.close() }
+                    _localAddress.value = null
                 }
                 _state.value = SessionReducer.finish(_state.value, end)
             } finally {
@@ -478,6 +502,11 @@ class SendSession(
 
     @Volatile
     private var restartNet: (suspend () -> Boolean)? = null
+
+    private val _localAddress = MutableStateFlow<String?>(null)
+
+    /** `http://nombre.local:puerto` mientras se anuncia (v2); null si no hay o el nombre no vale. */
+    val localAddress: StateFlow<String?> = _localAddress.asStateFlow()
 
     /** Rehace la red propia con sus ajustes actuales (v2, Ajustes › Red). False si no se puede. */
     suspend fun restartOwnNetwork(): Boolean = restartNet?.invoke() ?: false

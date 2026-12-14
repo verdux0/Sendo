@@ -31,6 +31,12 @@ interface ServerDiscovery {
     /** Los servidores que se ven ahora; se actualiza al aparecer o desaparecer uno. */
     fun browse(): Flow<List<FoundServer>>
 
+    /**
+     * Contesta por [host] (`nombre.local`) con [ip] hasta que se cierre lo devuelto (v2). Es un
+     * extra: si no se puede, no pasa nada.
+     */
+    fun announceHost(host: String, ip: Inet4Address): AutoCloseable = AutoCloseable {}
+
     object None : ServerDiscovery {
         override fun announce(announcement: Announcement) = AutoCloseable {}
 

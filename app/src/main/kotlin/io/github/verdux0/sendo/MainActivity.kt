@@ -747,6 +747,7 @@ class MainActivity : ComponentActivity() {
             onCheckNetwork = { app.lookForLocalServer() },
         )
         val bridgeUi = BridgeUi(bridge, session.bridgeSupported)
+        val localAddress by session.localAddress.collectAsState()
         // Ajustes › Red (v2): nombre y contraseña nuevos para la Wi-Fi propia, y cuántos se caerán.
         var wifiChange by remember { mutableStateOf<Pair<NetworkSettings, Int>?>(null) }
 
@@ -786,7 +787,9 @@ class MainActivity : ComponentActivity() {
                     },
                     diagnostics = diagnostics,
                     network = {
-                        ServerNameEditor(profile.serverName) { app.setProfile(profile.copy(serverName = it)) }
+                        ServerNameEditor(profile.serverName, localAddress) {
+                            app.setProfile(profile.copy(serverName = it))
+                        }
                         val net = sharing.net
                         val own = net.mode == NetMode.HOTSPOT_LOCAL
                         val running = if (own) {
