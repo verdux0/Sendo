@@ -81,6 +81,8 @@ androidComponents {
             isIgnoreExitValue = true
         }.standardOutput.asText.map { it.trim().ifEmpty { "sin-git" } }
         val copy = tasks.register<Copy>("copyDebugApkByVersion") {
+            // Sin esto Gradle no vería que el commit ha cambiado y se saltaría la copia.
+            inputs.property("commit", commit)
             from(variant.artifacts.get(SingleArtifact.APK)) { include("*.apk") }
             into(rootProject.layout.projectDirectory.dir("debug-apks").dir(version))
             rename { "sendo-${version.get()}-${commit.get()}-debug.apk" }
