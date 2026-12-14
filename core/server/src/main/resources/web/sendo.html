@@ -986,7 +986,10 @@
       img.decoding = 'async';
       img.alt = f.name;
       img.src = fileUrl('t', line.room, f.id);
+      var triedFull = false;
       img.addEventListener('error', function () {
+        // Sin miniatura (formato raro o móvil sin decodificador): la imagen entera, si existe.
+        if (!triedFull) { triedFull = true; img.src = fileUrl('d', line.room, f.id, '&inline=1'); return; }
         var gone = el('span', 'cita ida', '🖼 ' + (f.label || f.name) + ' — ' + T('ya no está'));
         if (b.parentNode) b.parentNode.replaceChild(gone, b);
       });
@@ -1085,6 +1088,12 @@
       img.loading = 'lazy';
       img.alt = '';
       img.src = fileUrl('t', state.current, f.id);
+      var room = state.current;
+      img.addEventListener('error', function () {
+        if (img.dataset.full) { img.removeAttribute('src'); return; }
+        img.dataset.full = '1';
+        img.src = fileUrl('d', room, f.id, '&inline=1');
+      });
       b.appendChild(img);
     } else {
       b.appendChild(el('span', 'ico', { video: '🎬', audio: '🎵', documento: '📄' }[f.kind] || '📎'));

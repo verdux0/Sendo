@@ -354,7 +354,8 @@
     var box = $('filtros');
     box.textContent = '';
     KINDS.forEach(function (k) {
-      var count = k[0] === 'todo' ? state.files.length : state.files.filter(function (f) { return f.kind === k[0]; }).length;
+      var mine = state.files.filter(byPerson);
+      var count = k[0] === 'todo' ? mine.length : mine.filter(function (f) { return f.kind === k[0]; }).length;
       if (k[0] !== 'todo' && count === 0) return;
       var b = el('button', 'chip', T(k[1]));
       b.type = 'button';
