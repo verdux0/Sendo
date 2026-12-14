@@ -79,6 +79,20 @@ data class RoomInfo(
  */
 data class Member(val nick: String, val role: Role, val color: String, val id: String = "")
 
+/**
+ * Un archivo citado en un mensaje (v2) con `{f:id}`. Se resuelve al decirlo, contra la biblioteca
+ * de la sala: así todos ven lo mismo aunque el archivo cambie o desaparezca después.
+ * [kind]: `foto`, `video`, `audio`, `documento` u `otro`.
+ */
+data class FileRef(
+    val id: String,
+    val name: String,
+    val label: String,
+    val kind: String,
+    val by: String?,
+    val byId: String?,
+)
+
 /** Un pase visto desde fuera del chat (v2): id fijo y nickname de ahora. */
 data class PassInfo(val id: String, val nick: String)
 
@@ -94,6 +108,8 @@ data class Said(
     val action: Boolean,
     /** El pase de quien lo dijo (v2); null si vino por el puente de otra red. */
     val fromId: String? = null,
+    /** Archivos citados con `{f:id}` que existían al decirlo (v2). */
+    val files: List<FileRef> = emptyList(),
 )
 
 /** Un enlace a una página de ayuda que sirve el propio servidor (`/ayuda/{token}/{page}`). */
@@ -175,6 +191,20 @@ object Out {
         put("ts", said.ts)
         put("kind", if (said.action) "me" else "text")
         said.fromId?.let { put("fromId", it) }
+        if (said.files.isNotEmpty()) put("files", files(said.files))
+    }
+
+    fun files(list: List<FileRef>): JsonArray = buildJsonArray {
+        list.forEach { f ->
+            addJsonObject {
+                put("id", f.id)
+                put("name", f.name)
+                put("label", f.label)
+                put("kind", f.kind)
+                f.by?.let { put("by", it) }
+                f.byId?.let { put("byId", it) }
+            }
+        }
     }
 
     fun private(from: String, to: String, text: String, ts: Long): String = obj("pm") {

@@ -165,6 +165,21 @@
   #estado { font-size: 0.8rem; color: var(--warn); }
   .cursor::after { content: "▌"; color: var(--accent); animation: blink 1s steps(1) infinite; }
   @keyframes blink { 50% { opacity: 0; } }
+  /* v2: archivos citados en el chat y visor de imágenes */
+  .cita { display: inline-flex; align-items: center; gap: 0.3rem; color: var(--accent); background: var(--card); border: 1px solid var(--line); border-radius: 0.5rem; padding: 0.05rem 0.45rem; text-decoration: none; white-space: normal; word-break: break-all; }
+  .cita.ida { color: var(--muted); text-decoration: line-through; }
+  .cita-img { display: block; margin: 0.35rem 0; padding: 0; border: 1px solid var(--line); border-radius: 0.6rem; background: var(--card); cursor: zoom-in; overflow: hidden; max-width: min(260px, 72vw); }
+  .cita-img img { display: block; width: auto; height: auto; max-width: 100%; max-height: 240px; min-width: 64px; min-height: 48px; object-fit: contain; background: #0a0c0a; }
+  .cita-img span { display: block; padding: 0.2rem 0.5rem; font-size: 0.75rem; color: var(--muted); text-align: left; }
+  .visor { position: fixed; inset: 0; z-index: 40; background: rgba(4, 5, 4, 0.96); display: flex; flex-direction: column; }
+  .visor[hidden] { display: none; }
+  .visor header { display: flex; align-items: center; gap: 0.5rem; padding: 0.6rem 0.75rem; font-family: var(--mono); font-size: 0.85rem; color: var(--muted); }
+  .visor header span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .visor .lienzo { flex: 1; overflow: auto; display: flex; align-items: center; justify-content: center; touch-action: pinch-zoom pan-x pan-y; }
+  .visor img { max-width: 100%; max-height: 100%; object-fit: contain; cursor: zoom-in; }
+  .visor.real .lienzo { display: block; }
+  .visor.real img { max-width: none; max-height: none; cursor: zoom-out; }
+  .visor .cargando { color: var(--muted); font-family: var(--mono); }
 </style>
 </head>
 <body>
@@ -248,7 +263,7 @@
   <div class="tools" id="herramientas" hidden></div>
   <form class="say" id="formDecir">
     <span class="prompt">&gt;</span>
-    <input type="text" id="texto" maxlength="400" autocomplete="off" placeholder="Mensaje" aria-label="Mensaje">
+    <input type="text" id="texto" maxlength="340" autocomplete="off" placeholder="Mensaje" aria-label="Mensaje">
     <button class="btn small" type="submit">Enviar</button>
   </form>
 </section>
@@ -289,6 +304,15 @@
 </div>
 
 <div id="toast" role="status" hidden></div>
+<!-- v2: visor de una imagen citada en el chat. Tocar la imagen alterna «encajar» y «tamaño real». -->
+<div class="visor" id="visor" role="dialog" aria-modal="true" aria-label="Imagen" hidden>
+  <header>
+    <span id="visorTitulo"></span>
+    <a class="btn ghost small" id="visorBajar" href="#" download>Descargar</a>
+    <button class="btn ghost small" id="visorCerrar" type="button" aria-label="Cerrar">✕</button>
+  </header>
+  <div class="lienzo" id="visorLienzo"><img id="visorImg" alt=""></div>
+</div>
 
 <!--{{I18N}}-->
 <script>
@@ -563,7 +587,7 @@
         if (state.joined[m.room]) { state.joined[m.room].members = m.list; if (state.current === m.room) renderHeader(); }
         break;
       case 'msg':
-        addLine(m.room, { ts: m.ts, who: m.from, color: m.color, text: m.text, kind: m.kind === 'me' ? 'action' : 'text' });
+        addLine(m.room, { ts: m.ts, who: m.from, color: m.color, text: m.text, kind: m.kind === 'me' ? 'action' : 'text', room: m.room, fromId: m.fromId, files: m.files });
         break;
       case 'pm':
         var room = state.current || Object.keys(state.joined)[0];
@@ -594,7 +618,7 @@
     // El servidor manda los últimos mensajes de la sala (solo los tiene en memoria).
     if (m.history) {
       r.lines = m.history.map(function (h) {
-        return { ts: h.ts, who: h.from, color: h.color, text: h.text, kind: h.kind === 'me' ? 'action' : 'text' };
+        return { ts: h.ts, who: h.from, color: h.color, text: h.text, kind: h.kind === 'me' ? 'action' : 'text', room: id, fromId: h.fromId, files: h.files };
       });
     }
     state.joined[id] = r;
@@ -854,10 +878,10 @@
     var who = null;
     if (line.kind === 'text') {
       who = div.appendChild(el('span', 'who', line.who + '> '));
-      div.appendChild(document.createTextNode(line.text));
+      rich(div, line);
     } else if (line.kind === 'action') {
       who = div.appendChild(el('span', 'who', '* ' + line.who + ' '));
-      div.appendChild(document.createTextNode(line.text));
+      rich(div, line);
     } else {
       div.appendChild(document.createTextNode(line.text));
       (line.links || []).forEach(function (l) {
@@ -871,6 +895,101 @@
     log.appendChild(div);
     if (atBottom || mine) log.scrollTop = log.scrollHeight;
   }
+
+  // ---------------------------------------------------------------- Citas (v2)
+  // El texto llega con marcas {f:id} (archivo) y {@id} (persona). Solo se pintan las que el
+  // servidor resolvió (vienen en line.files / line.mentions); las demás se quedan como texto.
+  var CITA = /\{(f:|@)([A-Za-z0-9_-]{4,64})\}/g;
+
+  function fileUrl(kind, room, id, extra) {
+    return '/' + kind + '/' + TOKEN + '/' + encodeURIComponent(id) + '?sala=' + encodeURIComponent(room || '') + (extra || '');
+  }
+
+  function find(list, id) {
+    for (var i = 0; list && i < list.length; i++) if (list[i].id === id) return list[i];
+    return null;
+  }
+
+  function rich(div, line) {
+    var text = line.text || '';
+    var last = 0;
+    var m;
+    CITA.lastIndex = 0;
+    while ((m = CITA.exec(text)) !== null) {
+      if (m.index > last) div.appendChild(document.createTextNode(text.slice(last, m.index)));
+      var node = m[1] === 'f:' ? fileNode(line, find(line.files, m[2])) : mentionNode(find(line.mentions, m[2]));
+      div.appendChild(node || document.createTextNode(m[0]));
+      last = CITA.lastIndex;
+    }
+    if (last < text.length) div.appendChild(document.createTextNode(text.slice(last)));
+  }
+
+  /** Imagen: miniatura que se carga al verse y se amplía al tocarla. Lo demás: enlace de descarga. */
+  function fileNode(line, f) {
+    if (!f) return null;
+    var caption = (f.label ? f.label + ' · ' : '') + (f.by || '');
+    if (f.kind === 'foto') {
+      var b = el('button', 'cita-img');
+      b.type = 'button';
+      b.title = f.name;
+      var img = document.createElement('img');
+      img.loading = 'lazy';
+      img.decoding = 'async';
+      img.alt = f.name;
+      img.src = fileUrl('t', line.room, f.id);
+      img.addEventListener('error', function () {
+        var gone = el('span', 'cita ida', '🖼 ' + (f.label || f.name) + ' — ' + T('ya no está'));
+        if (b.parentNode) b.parentNode.replaceChild(gone, b);
+      });
+      b.appendChild(img);
+      b.appendChild(el('span', '', caption));
+      b.addEventListener('click', function () { openViewer(line.room, f); });
+      return b;
+    }
+    var icon = { video: '🎬', audio: '🎵', documento: '📄' }[f.kind] || '📎';
+    var a = el('a', 'cita', icon + ' ' + (f.label ? f.label + ' · ' : '') + f.name);
+    a.href = fileUrl('d', line.room, f.id);
+    a.setAttribute('download', f.name);
+    if (f.by) a.title = T('Compartido por ') + f.by;
+    return a;
+  }
+
+  function mentionNode(p) {
+    return null;
+  }
+
+  var viewerOpen = false;
+  function openViewer(room, f) {
+    var v = $('visor');
+    v.classList.remove('real');
+    $('visorTitulo').textContent = (f.label ? f.label + ' · ' : '') + f.name + (f.by ? ' — ' + f.by : '');
+    $('visorBajar').href = fileUrl('d', room, f.id);
+    $('visorBajar').setAttribute('download', f.name);
+    var img = $('visorImg');
+    img.alt = f.name;
+    // Primero la miniatura (ya está en caché) y luego la imagen entera.
+    img.src = fileUrl('t', room, f.id);
+    var full = new Image();
+    full.onload = function () { if (viewerOpen) img.src = full.src; };
+    full.src = fileUrl('d', room, f.id, '&inline=1');
+    v.hidden = false;
+    viewerOpen = true;
+    try { history.pushState({ visor: 1 }, ''); } catch (e) {}
+    $('visorCerrar').focus();
+  }
+  function closeViewer(fromHistory) {
+    if (!viewerOpen) return;
+    viewerOpen = false;
+    $('visor').hidden = true;
+    $('visorImg').removeAttribute('src');
+    if (!fromHistory) { try { history.back(); } catch (e) {} }
+    $('texto').focus();
+  }
+  $('visorCerrar').addEventListener('click', function () { closeViewer(false); });
+  $('visorImg').addEventListener('click', function () { $('visor').classList.toggle('real'); });
+  $('visorLienzo').addEventListener('click', function (e) { if (e.target === this) closeViewer(false); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && viewerOpen) closeViewer(false); });
+  window.addEventListener('popstate', function () { if (viewerOpen) closeViewer(true); });
 
   function insert(text) {
     var t = $('texto');

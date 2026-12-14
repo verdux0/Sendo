@@ -69,6 +69,8 @@ class ChatHub(
     private val listener: ChatListener = ChatListener.None,
     private val clock: () -> Long = System::currentTimeMillis,
     private val random: SecureRandom = SecureRandom(),
+    /** Busca un archivo en la biblioteca de una sala, para las citas `{f:id}` (v2). */
+    private val files: (roomId: String, fileId: String) -> FileRef? = { _, _ -> null },
 ) {
     private class Pass(val id: String, val key: String, var nick: String, var serverOwner: Boolean) {
         var color: String = Names.defaultColor(nick)
@@ -315,6 +317,7 @@ class ChatHub(
                                     put("ts", h.ts)
                                     put("me", h.action)
                                     h.fromId?.let { put("fromId", it) }
+                                    if (h.files.isNotEmpty()) put("files", Out.files(h.files))
                                 }
                             }
                         }
@@ -377,6 +380,7 @@ class ChatHub(
                         m.s("ts")?.toLongOrNull() ?: 0L,
                         m.b("me"),
                         fromId = m.s("fromId")?.takeIf { RESTORED_ID.matches(it) },
+                        files = restoredFiles(m),
                     ),
                 )
             }
@@ -390,6 +394,22 @@ class ChatHub(
         broadcastRooms()
         true
     }
+
+    /** Las citas de un mensaje de la copia del relevo; lo que no cuadre se descarta. */
+    private fun restoredFiles(m: JsonObject): List<FileRef> =
+        runCatching { m["files"]?.jsonArray }.getOrNull().orEmpty().take(MAX_CITES).mapNotNull { el ->
+            val o = runCatching { el.jsonObject }.getOrNull() ?: return@mapNotNull null
+            fun s(name: String) = runCatching { o[name]?.jsonPrimitive?.contentOrNull }.getOrNull()
+            val id = s("id")?.takeIf { RESTORED_ID.matches(it) } ?: return@mapNotNull null
+            FileRef(
+                id = id,
+                name = Names.cleanLine(s("name").orEmpty(), MAX_FILE_NAME).ifEmpty { return@mapNotNull null },
+                label = Names.cleanLine(s("label").orEmpty(), MAX_LABEL),
+                kind = s("kind")?.takeIf { it in KINDS } ?: "otro",
+                by = s("by")?.let { Names.cleanLine(it, Names.SERVER_MAX) },
+                byId = s("byId")?.takeIf { RESTORED_ID.matches(it) },
+            )
+        }
 
     /** Cierra todas las conexiones y lo olvida todo (al parar la sesión). */
     fun shutdown() = synchronized(lock) {
@@ -736,15 +756,30 @@ class ChatHub(
 
     /** Un mensaje a la sala: se reparte y se queda en el historial corto de la sala. */
     private fun speak(room: Room, pass: Pass, text: String, action: Boolean) {
-        val said = Said(pass.nick, pass.color, text, clock(), action, fromId = pass.id)
+        val said =
+            Said(pass.nick, pass.color, text, clock(), action, fromId = pass.id, files = citedFiles(room.id, text))
         room.history.addLast(said)
         while (room.history.size > limits.historyPerRoom) room.history.removeFirst()
         broadcast(room, Out.message(room.id, said))
         if (room.bridged && !room.private && bridges.isNotEmpty()) {
             val id = randomId()
             remember(id)
-            relay(Out.bridgeMessage(id, room.id, serverName, said), except = null)
+            // Las citas no cruzan: en la otra red esos archivos no existen. Va su nombre.
+            relay(Out.bridgeMessage(id, room.id, serverName, said.copy(text = plain(said))), except = null)
         }
+    }
+
+    /** Los archivos citados en [text] que existen en la sala, sin repetir y como mucho [MAX_CITES]. */
+    private fun citedFiles(roomId: String, text: String): List<FileRef> = FILE_CITE.findAll(text)
+        .map { it.groupValues[1] }
+        .distinct()
+        .take(MAX_CITES)
+        .mapNotNull { runCatching { files(roomId, it) }.getOrNull() }
+        .toList()
+
+    /** El texto con cada cita cambiada por algo legible (para el puente). */
+    private fun plain(said: Said): String = FILE_CITE.replace(said.text) { m ->
+        said.files.firstOrNull { it.id == m.groupValues[1] }?.let { "[${it.name}]" } ?: m.value
     }
 
     // ---------------------------------------------------------------- Puente (C5-09)
@@ -992,6 +1027,13 @@ class ChatHub(
                 "topic", "tema", "limit", "aforo", "mod", "unmod", "subidas", "uploads", "cerrar", "close",
                 "privada", "private", "puente", "bridge",
             )
+
+        /** Cita de un archivo en un mensaje (v2): `{f:id}` con el id de la biblioteca. */
+        private val FILE_CITE = Regex("""\{f:([A-Za-z0-9_-]{4,64})\}""")
+        private const val MAX_CITES = 6
+        private const val MAX_FILE_NAME = 200
+        private const val MAX_LABEL = 40
+        private val KINDS = setOf("foto", "video", "audio", "documento", "otro")
         private val MOD_COMMANDS = OWNER_COMMANDS + setOf("kick", "ban", "unban", "invitar", "invite")
     }
 }

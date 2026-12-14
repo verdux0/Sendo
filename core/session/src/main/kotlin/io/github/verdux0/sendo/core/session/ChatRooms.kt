@@ -3,8 +3,12 @@ package io.github.verdux0.sendo.core.session
 import io.github.verdux0.sendo.core.chat.ChatHub
 import io.github.verdux0.sendo.core.chat.ChatLimits
 import io.github.verdux0.sendo.core.chat.ChatListener
+import io.github.verdux0.sendo.core.chat.FileRef
 import io.github.verdux0.sendo.core.server.ChatConnection
 import io.github.verdux0.sendo.core.server.ChatGateway
+import io.github.verdux0.sendo.core.server.LibraryItem
+import io.github.verdux0.sendo.core.server.MediaKind
+import io.github.verdux0.sendo.core.server.Owner
 import io.github.verdux0.sendo.core.server.SharedLibrary
 import io.github.verdux0.sendo.core.server.UploadPolicy
 import java.io.File
@@ -59,7 +63,24 @@ internal class ChatRooms(
 
             override fun activity() = onActivity()
         },
+        // v2: las citas `{f:id}` se resuelven contra la biblioteca de la sala.
+        files = { roomId, fileId -> libraries[roomId]?.find(fileId)?.let(::fileRef) },
     )
+
+    private fun fileRef(item: LibraryItem): FileRef {
+        val (by, byId) = when (val owner = item.owner) {
+            Owner.Host -> hub.passOf(hostKey).let { (it?.nick ?: "Dueño") to it?.id }
+            is Owner.Visitor -> owner.nickname to owner.passId
+        }
+        return FileRef(
+            id = item.id,
+            name = item.file.name,
+            label = item.label,
+            kind = MediaKind.of(item.file.name, item.file.mime).id,
+            by = by,
+            byId = byId,
+        )
+    }
 
     /** Si la copia del relevo se pudo cargar (R7-12). */
     val restored: Boolean = options.restore?.let { hub.restore(it) } ?: false
