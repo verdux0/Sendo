@@ -13,6 +13,9 @@ import java.net.Inet4Address
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.suspendCancellableCoroutine
 
 /**
@@ -38,16 +41,19 @@ class LocalOnlyHotspotSource(
     @SuppressLint("MissingPermission")
     override suspend fun acquire(): LocalNetwork {
         val wanted = preferred().takeIf { customSupported }
+        // Android puede apagar el hotspot solo local por su cuenta; la sesión lo sabrá por `lost`.
+        val stopped = MutableStateFlow(false)
+        val onStopped = { stopped.value = true }
         val reservation = if (wanted == null) {
-            startReservation(null)
+            startReservation(null, onStopped)
         } else {
             try {
-                startReservation(wanted)
+                startReservation(wanted, onStopped)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: NetError) {
                 // El sistema no acepta la configuración: se sigue con una red aleatoria.
-                startReservation(null)
+                startReservation(null, onStopped)
             }
         }
         try {
@@ -61,6 +67,7 @@ class LocalOnlyHotspotSource(
                 ipv4 = ip,
                 close = { reservation.close() },
                 security = security,
+                lost = stopped.filter { it }.map { },
             )
         } catch (e: Throwable) {
             reservation.close()
@@ -69,7 +76,10 @@ class LocalOnlyHotspotSource(
     }
 
     @SuppressLint("MissingPermission")
-    private suspend fun startReservation(wanted: HotspotCredentials?): WifiManager.LocalOnlyHotspotReservation =
+    private suspend fun startReservation(
+        wanted: HotspotCredentials?,
+        onStopped: () -> Unit,
+    ): WifiManager.LocalOnlyHotspotReservation =
         suspendCancellableCoroutine { cont ->
             val callback = object : WifiManager.LocalOnlyHotspotCallback() {
                 override fun onStarted(reservation: WifiManager.LocalOnlyHotspotReservation) {
@@ -77,7 +87,8 @@ class LocalOnlyHotspotSource(
                 }
 
                 override fun onStopped() {
-                    // El sistema lo ha parado; la sesión lo verá al perder clientes.
+                    // El sistema lo ha parado (sin clientes un rato, otra app, ahorro…): avisar a la sesión.
+                    onStopped()
                 }
 
                 override fun onFailed(reason: Int) {

@@ -81,6 +81,7 @@
     <string name="fallback_notice">No se pudo crear la red (%1$s). Se usa la Wi-Fi actual.</string>
     <string name="cancel">Cancelar</string>
     <string name="finished_idle">Cerrado tras 10 minutos sin actividad.</string>
+    <string name="finished_network_lost">Android ha apagado la red del servidor. Vuelve a empezar para abrirla otra vez.</string>
     <string name="start_again">Volver a empezar</string>
     <string name="notification_channel">Sesiones en curso</string>
     <plurals name="sharing_files">

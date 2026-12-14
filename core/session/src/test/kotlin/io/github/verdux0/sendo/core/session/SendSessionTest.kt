@@ -352,4 +352,24 @@ class SendSessionTest {
         runCurrent()
         assertEquals(SessionState.Finished(EndReason.IDLE, 0), session.state.value)
     }
+
+    @Test
+    fun closesWhenTheSystemTakesTheNetworkAway() = runTest {
+        val lost = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+        val hotspot = object : NetworkSource {
+            override val mode = NetMode.HOTSPOT_LOCAL
+
+            override suspend fun acquire() =
+                LocalNetwork(mode, "AndroidShare_1", "clave123", ip, lost = lost) { netClosed = true }
+        }
+        val session = SendSession(backgroundScope, hotspot, server)
+        session.start(listOf(foto), chat = ChatOptions(hostNick = "verdu", serverName = "Fiesta"))
+        runCurrent()
+        assertTrue(session.state.value is SessionState.Sharing)
+        lost.emit(Unit)
+        runCurrent()
+        assertEquals(SessionState.Finished(EndReason.NETWORK_LOST, 0), session.state.value)
+        assertTrue(serverStopped)
+        assertTrue(netClosed)
+    }
 }

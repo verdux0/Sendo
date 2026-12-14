@@ -42,6 +42,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.produceIn
 import kotlinx.coroutines.flow.stateIn
@@ -248,7 +249,7 @@ class SendSession(
                     BridgeLinks(CoroutineScope(coroutineContext + bridgeJob), bridgeTransport, it.hub, _bridgeState)
                 }
                 val end = try {
-                    follow(handle.events)
+                    follow(handle.events, acquired.net.lost)
                 } finally {
                     bridges = null
                     bridgeJob.cancel()
@@ -334,8 +335,8 @@ class SendSession(
      * Cuenta como actividad cualquier evento (abrir la galería, bytes enviados, subidas) y lo que
      * hace el dueño en la app.
      */
-    private suspend fun follow(events: Flow<ServerEvent>): EndReason = coroutineScope {
-        val ticks = merge(events, ownerActivity).produceIn(this)
+    private suspend fun follow(events: Flow<ServerEvent>, lost: Flow<Unit>): EndReason = coroutineScope {
+        val ticks = merge(events, ownerActivity, lost.map { NetworkLost }).produceIn(this)
         try {
             val loop: suspend () -> EndReason = {
                 var end: EndReason? = null
@@ -345,6 +346,8 @@ class SendSession(
                         next == null -> EndReason.IDLE
 
                         next.isClosed -> EndReason.EXPIRED
+
+                        next.getOrNull() === NetworkLost -> EndReason.NETWORK_LOST
 
                         else -> {
                             val event = next.getOrNull()
@@ -369,6 +372,9 @@ class SendSession(
         linkQrSvg = QrSvg.render(link),
         link = link,
     )
+
+    /** Marca interna: el sistema ha quitado la red sobre la que se sirve. */
+    private object NetworkLost
 
     companion object {
         /** Tiempo máximo para conseguir red (por fuente) y arrancar el servidor. */

@@ -29,6 +29,7 @@ class TransferService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var observer: Job? = null
     private val app: SendoApplication get() = application as SendoApplication
+    private val awake by lazy { KeepAwake(this) }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -42,6 +43,8 @@ class TransferService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        // CPU y Wi-Fi despiertas mientras el servicio sostiene el servidor (pantalla apagada incluida).
+        awake.acquire()
         if (intent?.action == ACTION_STOP) {
             app.appScope.launch { app.session.stop() }
         }
@@ -95,12 +98,14 @@ class TransferService : Service() {
     }
 
     private fun finish() {
+        awake.release()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
 
     override fun onDestroy() {
         scope.cancel()
+        awake.release()
         // Si el sistema para el servicio, se cierran también red y servidor (S5-03).
         if (app.session.state.value.isActive) app.appScope.launch { app.session.stop() }
         super.onDestroy()

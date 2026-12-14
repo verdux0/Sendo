@@ -25,6 +25,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Con la pantalla apagada, CPU y Wi-Fi siguen despiertas solo mientras hay servidor. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <!-- 1.4: escáner de QR en vivo. Sin cámara, la app sigue con la galería o el enlace. -->
     <uses-permission android:name="android.permission.CAMERA" />

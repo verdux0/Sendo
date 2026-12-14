@@ -45,6 +45,9 @@ enum class EndReason {
 
     /** Nadie hizo nada durante 10 minutos. */
     IDLE,
+
+    /** El sistema quitó la red (por ejemplo, Android apagó el hotspot solo local). */
+    NETWORK_LOST,
 }
 
 sealed interface SessionError {
