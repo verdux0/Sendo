@@ -206,7 +206,8 @@ class SendSession(
                 // La red puede cambiar de IP mientras dura la sesión (R7-01): todo lo que depende de
                 // ella se lee de aquí, nunca de `acquired`.
                 var current: LocalNetwork = acquired.net
-                val wifi = acquired.net.ssid?.let { KnownWifi(it, acquired.net.passphrase) } ?: knownWifi
+                val wifiNow = AtomicReference(acquired.net.ssid?.let { KnownWifi(it, acquired.net.passphrase) } ?: knownWifi)
+                val wifi = wifiNow.get()
                 val link = AtomicReference<String?>(null)
                 val directory = AtomicReference(Directory())
                 val since = takeover?.since?.takeIf { it > 0 } ?: clock()
@@ -218,7 +219,7 @@ class SendSession(
                     ServerExtras(
                         chat = rooms,
                         roomLibrary = { rooms.library(it) },
-                        joinInfo = { link.get()?.let { joinInfo(wifi, it) } },
+                        joinInfo = { link.get()?.let { joinInfo(wifiNow.get(), it) } },
                         qrSvg = { runCatching { QrSvg.render(it) }.getOrNull() },
                         directory = { directory.get() },
                         beacon = {
@@ -348,12 +349,61 @@ class SendSession(
                     return true
                 }
 
+                // Mientras se reinicia la red propia (v2), su apagado no es el fin de la sesión.
+                var restarting = false
+                var stoppedWatch = launch { acquired.net.stopped.collect { netEnd.value = EndReason.NETWORK_LOST } }
+
+                /**
+                 * Ajustes › Red (v2): vuelve a crear la red propia con el nombre y la contraseña que
+                 * den ahora sus ajustes. Mismo enlace y mismo chat; quien estaba conectado tiene que
+                 * volver a entrar en la Wi-Fi nueva. False si no es red propia o no se pudo.
+                 */
+                restartNet = restart@{
+                    if (current.mode != NetMode.HOTSPOT_LOCAL) return@restart false
+                    restarting = true
+                    try {
+                        stoppedWatch.cancel()
+                        runCatching { net?.close?.invoke() }
+                        val fresh = try {
+                            withTimeout(START_TIMEOUT_MILLIS) { acquired.source.acquire() }
+                        } catch (e: CancellationException) {
+                            if (e !is TimeoutCancellationException) throw e
+                            null
+                        } catch (e: Throwable) {
+                            null
+                        }
+                        if (fresh == null) {
+                            netEnd.value = EndReason.NETWORK_LOST
+                            return@restart false
+                        }
+                        net = fresh
+                        stoppedWatch = launch { fresh.stopped.collect { netEnd.value = EndReason.NETWORK_LOST } }
+                        current = fresh
+                        val known = fresh.ssid?.let { KnownWifi(it, fresh.passphrase) }
+                        wifiNow.set(known)
+                        if (!moveTo(fresh.ipv4)) {
+                            netEnd.value = EndReason.NETWORK_LOST
+                            return@restart false
+                        }
+                        _state.update {
+                            if (it is SessionState.Sharing) {
+                                it.copy(wifiQr = known?.let { k -> WifiQr.encode(k.ssid, k.passphrase) }, knownWifi = known)
+                            } else {
+                                it
+                            }
+                        }
+                        true
+                    } finally {
+                        restarting = false
+                    }
+                }
+
                 val watch = launch {
-                    launch { acquired.net.stopped.collect { netEnd.value = EndReason.NETWORK_LOST } }
                     val read = interfaces ?: return@launch
                     var misses = 0
                     while (true) {
                         delay(NetWatch.INTERVAL_MILLIS)
+                        if (restarting) continue
                         val seen = runCatching { read() }.getOrNull() ?: continue
                         val check = NetWatch.check(current.ipv4, current.mode, seen)
                         if (check == NetCheck.Same) {
@@ -373,6 +423,8 @@ class SendSession(
                 val end = try {
                     follow(serverEvents, netEnd.filterNotNull())
                 } finally {
+                    restartNet = null
+                    stoppedWatch.cancel()
                     watch.cancel()
                     forward.cancel()
                     bridges = null
@@ -424,6 +476,15 @@ class SendSession(
         ownerActivity.tryEmit(Unit)
     }
 
+    @Volatile
+    private var restartNet: (suspend () -> Boolean)? = null
+
+    /** Rehace la red propia con sus ajustes actuales (v2, Ajustes › Red). False si no se puede. */
+    suspend fun restartOwnNetwork(): Boolean = restartNet?.invoke() ?: false
+
+    /** Cuántas personas hay en el chat, sin contar al anfitrión (para avisar antes de cortarles la red). */
+    fun othersOnline(): Int = ((currentChat.value?.hub?.onlineCount() ?: 0) - 1).coerceAtLeast(0)
+
     /** Interruptor «Permitir que los visitantes suban archivos» (B4-05). */
     fun setUploadsAllowed(allowed: Boolean) {
         currentLibrary.value?.setUploadsAllowed(allowed)
@@ -472,7 +533,7 @@ class SendSession(
         _state.value = SessionState.Failed(error, ownFiles)
     }
 
-    private class Acquired(val net: LocalNetwork, val fallbackFrom: Throwable?)
+    private class Acquired(val net: LocalNetwork, val fallbackFrom: Throwable?, val source: NetworkSource)
 
     /** Recurso automático (S7-03): si una fuente falla, prueba la siguiente; si todas, el primer error. */
     private suspend fun acquire(sources: List<NetworkSource>): Acquired {
@@ -480,7 +541,7 @@ class SendSession(
         for (source in sources) {
             try {
                 val net = withTimeout(START_TIMEOUT_MILLIS) { source.acquire() }
-                return Acquired(net, firstError)
+                return Acquired(net, firstError, source)
             } catch (e: TimeoutCancellationException) {
                 if (firstError == null) firstError = e
             } catch (e: CancellationException) {

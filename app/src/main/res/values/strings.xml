@@ -236,4 +236,24 @@
         <item quantity="one">Compartías %d archivo en este servidor. Mientras no vuelvas a compartirlo, los demás lo ven en gris.</item>
         <item quantity="other">Compartías %d archivos en este servidor. Mientras no vuelvas a compartirlos, los demás los ven en gris.</item>
     </plurals>
+    <string name="settings_network">Red</string>
+    <string name="settings_signal">Señal</string>
+    <string name="settings_shared">Mis archivos compartidos</string>
+    <string name="net_server_title">Servidor Sendo</string>
+    <string name="net_server_name">Nombre del servidor</string>
+    <string name="net_server_name_hint">Lo que ven los demás en las salas. No es el nombre de la Wi-Fi.</string>
+    <string name="net_wifi_title">Wi-Fi</string>
+    <string name="net_wifi_router">Es la Wi-Fi de un router: Sendo no puede cambiar su nombre ni su contraseña.</string>
+    <string name="copy">Copiar</string>
+    <string name="share">Compartir</string>
+    <string name="save_small">Guardar</string>
+    <string name="copied">Copiado</string>
+    <string name="signal_no_bridge">Este móvil no puede hacer de puente entre redes (necesita Android 10 y Bluetooth LE).</string>
+    <string name="wifi_change_title">¿Cambiar la Wi-Fi?</string>
+    <string name="wifi_changed">Wi-Fi rehecha con los datos nuevos. Enseña el QR nuevo a quien quiera volver.</string>
+    <string name="wifi_change_failed">No se pudo rehacer la Wi-Fi. El servidor se ha cerrado.</string>
+    <plurals name="wifi_change_text">
+        <item quantity="one">Hay %d persona conectada. Al cambiar el nombre o la contraseña se desconectará y tendrá que volver a entrar con el QR nuevo.</item>
+        <item quantity="other">Hay %d personas conectadas. Al cambiar el nombre o la contraseña se desconectarán y tendrán que volver a entrar con el QR nuevo.</item>
+    </plurals>
 </resources>

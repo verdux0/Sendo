@@ -38,8 +38,10 @@ import androidx.core.content.FileProvider
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.lifecycleScope
 import io.github.verdux0.sendo.core.chat.Names
+import io.github.verdux0.sendo.core.data.NetworkSettings
 import io.github.verdux0.sendo.core.data.Profile
 import io.github.verdux0.sendo.core.network.FoundServer
+import io.github.verdux0.sendo.core.network.LocalOnlyHotspotSource
 import io.github.verdux0.sendo.core.network.NetMode
 import io.github.verdux0.sendo.core.qr.JoinTarget
 import io.github.verdux0.sendo.core.server.ContentUriFile
@@ -177,6 +179,7 @@ class MainActivity : ComponentActivity() {
         // Salas de otro servidor: el enlace y, aparte, la sala o invitación; el pase se añade al abrir.
         var chatUrl by rememberSaveable { mutableStateOf<String?>(null) }
         var showVisitorQr by rememberSaveable { mutableStateOf(false) }
+        val refsActive by app.references.active.collectAsState()
         // v2: «Subir archivos» del visitante dentro de la app: por referencia, sin subirlos.
         var sharingTo by remember { mutableStateOf<Pair<String, String>?>(null) }
         val shareRefs = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -456,6 +459,9 @@ class MainActivity : ComponentActivity() {
                         onClose = { editingNick = false },
                         server = null,
                         diagnostics = diagnostics,
+                        shared = refsActive?.let { active ->
+                            { SharedRefsContent(active, onStop = { app.references.stop() }) }
+                        },
                     )
                 }
             }
@@ -741,6 +747,16 @@ class MainActivity : ComponentActivity() {
             onCheckNetwork = { app.lookForLocalServer() },
         )
         val bridgeUi = BridgeUi(bridge, session.bridgeSupported)
+        // Ajustes › Red (v2): nombre y contraseña nuevos para la Wi-Fi propia, y cuántos se caerán.
+        var wifiChange by remember { mutableStateOf<Pair<NetworkSettings, Int>?>(null) }
+
+        fun applyWifi(wanted: NetworkSettings) {
+            app.setNetwork(wanted)
+            scope.launch {
+                val ok = session.restartOwnNetwork()
+                notice = if (ok) R.string.wifi_changed else R.string.wifi_change_failed
+            }
+        }
         val sharing = state as? SessionState.Sharing
         val hostUrl = hostChatUrl
         if (sharing != null && hostUrl != null) {
@@ -769,7 +785,39 @@ class MainActivity : ComponentActivity() {
                         }
                     },
                     diagnostics = diagnostics,
+                    network = {
+                        ServerNameEditor(profile.serverName) { app.setProfile(profile.copy(serverName = it)) }
+                        val net = sharing.net
+                        val own = net.mode == NetMode.HOTSPOT_LOCAL
+                        val running = if (own) {
+                            NetworkSettings(net.ssid.orEmpty(), net.passphrase.orEmpty())
+                        } else {
+                            NetworkSettings(sharing.knownWifi?.ssid.orEmpty(), sharing.knownWifi?.passphrase.orEmpty())
+                        }
+                        val editing = when {
+                            !own -> WifiEditing.ROUTER
+                            LocalOnlyHotspotSource.customSupported -> WifiEditing.EDITABLE
+                            else -> WifiEditing.SYSTEM_CHOOSES
+                        }
+                        WifiEditor(running, editing) { wanted ->
+                            // Quien esté conectado se cae al rehacer la Wi-Fi: se pregunta antes.
+                            val others = session.othersOnline()
+                            if (others > 0) wifiChange = wanted to others else applyWifi(wanted)
+                        }
+                    },
+                    signal = { SignalSettings(chatReady, bridgeUi, actions) },
                 )
+                wifiChange?.let { (wanted, others) ->
+                    ConfirmDialog(
+                        title = getString(R.string.wifi_change_title),
+                        text = resources.getQuantityString(R.plurals.wifi_change_text, others, others),
+                        onYes = {
+                            wifiChange = null
+                            applyWifi(wanted)
+                        },
+                        onNo = { wifiChange = null },
+                    )
+                }
             }
             if (notice != null) {
                 LaunchedEffect(notice) {
@@ -790,6 +838,16 @@ class MainActivity : ComponentActivity() {
                 onClose = onCloseSettings,
                 server = null,
                 diagnostics = diagnostics,
+                // Al crear (v2): el nombre del servidor y la Wi-Fi propia que se creará.
+                network = {
+                    ServerNameEditor(profile.serverName) { app.setProfile(profile.copy(serverName = it)) }
+                    val editing = if (LocalOnlyHotspotSource.customSupported) {
+                        WifiEditing.EDITABLE
+                    } else {
+                        WifiEditing.SYSTEM_CHOOSES
+                    }
+                    WifiEditor(network, editing) { app.setNetwork(it) }
+                },
             )
             return
         }

@@ -72,9 +72,10 @@ fun ScaledText(size: Int, content: @Composable () -> Unit) {
 }
 
 /**
- * Ajustes (C5-20, C5-22): «Usuario» (nickname, color y tamaño de letra, con selectores
- * compactos que se despliegan al tocarlos), «Servidor» ([server]) y «Diagnóstico» ([diagnostics]). El tamaño se ve al
- * momento, antes de guardar.
+ * Ajustes (C5-20, C5-22; v2, fase 3): una sola pantalla cuyos apartados dependen de dónde se abre.
+ * Siempre «Usuario» (nickname, color y tamaño de letra; el tamaño se ve al momento) y «Diagnóstico»;
+ * al crear y con el servidor en marcha, «Red» ([network]); con el servidor en marcha, «Servidor»
+ * ([server]) y «Señal» ([signal]); de visita compartiendo archivos, «Mis archivos compartidos» ([shared]).
  */
 @Composable
 fun SettingsScreen(
@@ -83,6 +84,9 @@ fun SettingsScreen(
     onClose: () -> Unit,
     server: (@Composable ColumnScope.() -> Unit)?,
     diagnostics: (@Composable ColumnScope.() -> Unit)? = null,
+    network: (@Composable ColumnScope.() -> Unit)? = null,
+    signal: (@Composable ColumnScope.() -> Unit)? = null,
+    shared: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     var text by rememberSaveable { mutableStateOf(profile.nick) }
     var color by rememberSaveable { mutableStateOf(profile.color) }
@@ -121,8 +125,13 @@ fun SettingsScreen(
                     Text(stringResource(R.string.settings_save))
                 }
             }
+            if (network != null) SettingsBlock(stringResource(R.string.settings_network), content = network)
             // El cuadro «Servidor» solo dentro de las salas propias, con el servidor en marcha.
             if (server != null) SettingsBlock(stringResource(R.string.settings_server), content = server)
+            if (signal != null) {
+                SettingsBlock(stringResource(R.string.settings_signal), icon = { SignalIcon() }, content = signal)
+            }
+            if (shared != null) SettingsBlock(stringResource(R.string.settings_shared), content = shared)
             if (diagnostics != null) SettingsBlock(stringResource(R.string.diag_title), content = diagnostics)
         }
     }
@@ -130,10 +139,17 @@ fun SettingsScreen(
 
 /** Un cuadro de Ajustes con su título. */
 @Composable
-private fun SettingsBlock(title: String, content: @Composable ColumnScope.() -> Unit) {
+private fun SettingsBlock(
+    title: String,
+    icon: (@Composable () -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text(title, style = MaterialTheme.typography.titleLarge, color = SendoColors.Green)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                icon?.invoke()
+                Text(title, style = MaterialTheme.typography.titleLarge, color = SendoColors.Green)
+            }
             content()
         }
     }
@@ -214,8 +230,11 @@ fun SettingsDialog(
     onClose: () -> Unit,
     server: (@Composable ColumnScope.() -> Unit)?,
     diagnostics: (@Composable ColumnScope.() -> Unit)? = null,
+    network: (@Composable ColumnScope.() -> Unit)? = null,
+    signal: (@Composable ColumnScope.() -> Unit)? = null,
+    shared: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        SettingsScreen(profile, onSave, onClose, server, diagnostics)
+        SettingsScreen(profile, onSave, onClose, server, diagnostics, network, signal, shared)
     }
 }

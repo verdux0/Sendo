@@ -225,4 +225,24 @@
         <item quantity="one">You were sharing %d file on this server. Until you share it again, others see it greyed out.</item>
         <item quantity="other">You were sharing %d files on this server. Until you share them again, others see them greyed out.</item>
     </plurals>
+    <string name="settings_network">Network</string>
+    <string name="settings_signal">Signal</string>
+    <string name="settings_shared">My shared files</string>
+    <string name="net_server_title">Sendo server</string>
+    <string name="net_server_name">Server name</string>
+    <string name="net_server_name_hint">What others see in the rooms. It is not the Wi-Fi name.</string>
+    <string name="net_wifi_title">Wi-Fi</string>
+    <string name="net_wifi_router">This is a router Wi-Fi: Sendo cannot change its name or password.</string>
+    <string name="copy">Copy</string>
+    <string name="share">Share</string>
+    <string name="save_small">Save</string>
+    <string name="copied">Copied</string>
+    <string name="signal_no_bridge">This phone cannot bridge networks (it needs Android 10 and Bluetooth LE).</string>
+    <string name="wifi_change_title">Change the Wi-Fi?</string>
+    <string name="wifi_changed">Wi-Fi rebuilt with the new details. Show the new QR to anyone who wants to come back.</string>
+    <string name="wifi_change_failed">The Wi-Fi could not be rebuilt. The server has closed.</string>
+    <plurals name="wifi_change_text">
+        <item quantity="one">%d person is connected. Changing the name or password disconnects them; they will need the new QR to come back.</item>
+        <item quantity="other">%d people are connected. Changing the name or password disconnects them; they will need the new QR to come back.</item>
+    </plurals>
 </resources>

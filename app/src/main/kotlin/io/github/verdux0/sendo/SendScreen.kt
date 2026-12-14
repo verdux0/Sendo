@@ -517,7 +517,7 @@ private fun ColumnScope.SharingContent(
 
 /**
  * Bloque «Servidor» de Ajustes con el servidor en marcha (C5-22): quién crea salas, subidas de
- * visitantes, puente entre redes y «Detener».
+ * visitantes, modo estación y «Detener». El puente entre redes está en «Señal» (v2, fase 3).
  */
 @Composable
 fun ColumnScope.ServerSettings(
@@ -549,10 +549,6 @@ fun ColumnScope.ServerSettings(
         }
         Switch(checked = uploadsAllowed, onCheckedChange = actions.onUploadsAllowed)
     }
-    if (chatReady && bridge.supported) {
-        HorizontalDivider()
-        BridgeSection(bridge.state, actions)
-    }
     HorizontalDivider()
     OutlinedButton(
         onClick = onStop,
@@ -560,6 +556,20 @@ fun ColumnScope.ServerSettings(
         modifier = Modifier.fillMaxWidth().heightIn(min = BigButton),
     ) {
         Text(stringResource(R.string.stop_server), color = MaterialTheme.colorScheme.error)
+    }
+}
+
+/** Bloque «Señal» (v2, fase 3): el puente entre redes; en la fase 5, el resto de enlaces. */
+@Composable
+fun ColumnScope.SignalSettings(chatReady: Boolean, bridge: BridgeUi, actions: SendActions) {
+    if (chatReady && bridge.supported) {
+        BridgeSection(bridge.state, actions)
+    } else {
+        Text(
+            stringResource(R.string.signal_no_bridge),
+            style = MaterialTheme.typography.bodySmall,
+            color = SendoColors.Grey,
+        )
     }
 }
 
