@@ -53,8 +53,6 @@ data class ServerExtras(
     val relay: (body: String, remoteIp: String) -> String? = { _, _ -> null },
     /** El pase del chat con esa clave (v2): para saber de quién es una subida. Null si no hay. */
     val passOf: (key: String) -> PassRef? = { null },
-    /** El pase del chat con ese nickname (v2): para lo compartido por referencia desde la app. */
-    val passNamed: (nick: String) -> PassRef? = { null },
     /** El pase con el que este móvil entra en su chat: el autor de sus propios archivos (v2). */
     val hostPass: () -> PassRef? = { null },
 )

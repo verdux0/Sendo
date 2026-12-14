@@ -72,6 +72,9 @@ private fun nickColor(profile: Profile): Color {
     return Color(android.graphics.Color.parseColor(hex))
 }
 
+/** Dónde compartir lo que se elija: la página del servidor, la sala y el pase del chat. */
+private data class SharingTarget(val page: String, val room: String, val pass: String?)
+
 /** Pantalla de debajo del chat: el inicio o el montaje del servidor. */
 private enum class Screen { HOME, JOIN, SERVER }
 
@@ -154,11 +157,11 @@ class MainActivity : ComponentActivity() {
         var showVisitorQr by rememberSaveable { mutableStateOf(false) }
         val refsActive by app.references.active.collectAsState()
         // v2: «Subir archivos» del visitante dentro de la app: por referencia, sin subirlos.
-        var sharingTo by remember { mutableStateOf<Pair<String, String>?>(null) }
+        var sharingTo by remember { mutableStateOf<SharingTarget?>(null) }
         val shareRefs = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
             val target = sharingTo
             sharingTo = null
-            if (target != null && uris.isNotEmpty()) app.references.share(target.first, target.second, uris)
+            if (target != null && uris.isNotEmpty()) app.references.share(target.page, target.room, uris, target.pass)
         }
         var chatExtra by rememberSaveable { mutableStateOf("") }
         var problem by remember { mutableStateOf<JoinProblem?>(null) }
@@ -436,8 +439,8 @@ class MainActivity : ComponentActivity() {
                 ChatWebScreen(
                     url = "$openChat#" + chatFragment(current) + chatExtra,
                     onClose = ::closeRooms,
-                    onShareFiles = { page, room ->
-                        sharingTo = page to room
+                    onShareFiles = { page, room, pass ->
+                        sharingTo = SharingTarget(page, room, pass)
                         runCatching { shareRefs.launch(arrayOf("*/*")) }
                     },
                     onLoadFailed = {

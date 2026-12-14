@@ -14,6 +14,7 @@ import io.github.verdux0.sendo.core.session.ReferenceState
 import io.github.verdux0.sendo.core.session.SharedRef
 import java.security.SecureRandom
 import java.util.Base64
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -55,9 +56,16 @@ class ReferenceSharing(
         prefs.getString(KEY_ID, null) ?: newId(16).also { prefs.edit().putString(KEY_ID, it).apply() }
     }
 
-    /** Comparte [uris] en la sala [room] del servidor de la página [pageUrl] (`http://ip:puerto/s/{token}`). */
-    fun share(pageUrl: String, room: String, uris: List<Uri>) {
+    /** La clave del pase del chat de cada servidor, la que da la página al compartir (solo en memoria). */
+    private val passes = ConcurrentHashMap<String, String>()
+
+    /**
+     * Comparte [uris] en la sala [room] del servidor de la página [pageUrl] (`http://ip:puerto/s/{token}`).
+     * Con [pass], la clave del pase del chat, lo compartido es de ese pase y no de quien se llame igual.
+     */
+    fun share(pageUrl: String, room: String, uris: List<Uri>, pass: String? = null) {
         val (base, token) = serverOf(pageUrl) ?: return
+        pass?.takeIf { it.isNotBlank() }?.let { passes[token] = it }
         scope.launch {
             val net = withContext(Dispatchers.IO) { history.currentNetwork() } ?: "t:$token"
             val refs = withContext(Dispatchers.IO) {
@@ -123,7 +131,7 @@ class ReferenceSharing(
     private fun clientFor(base: String, token: String): ReferenceClient {
         client?.takeIf { it.base == base && it.token == token }?.let { return it }
         stop()
-        val created = ReferenceClient(base, token, ownerId, nick, ::thumbnail)
+        val created = ReferenceClient(base, token, ownerId, nick, pass = { passes[token] }, thumbnail = ::thumbnail)
         client = created
         _active.value = ActiveReferences(token, created.state.value)
         job = scope.launch {

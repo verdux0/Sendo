@@ -590,7 +590,7 @@ fun HostRooms(
         url = url,
         onClose = null,
         title = profile.serverName.ifBlank { ChatHub.DEFAULT_SERVER_NAME },
-        onShareFiles = { _, room -> actions.onAddFilesToRoom(room) },
+        onShareFiles = { _, room, _ -> actions.onAddFilesToRoom(room) },
     ) {
         UploadsButton(state.uploadsReceived, onClick = { showUploads = true })
         QrButton(onClick = { showQr = true })

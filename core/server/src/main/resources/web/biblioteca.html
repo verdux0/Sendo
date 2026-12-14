@@ -733,7 +733,8 @@
     // v2: dentro de la app no se sube nada: la app comparte una referencia y el archivo sigue en
     // el móvil hasta que alguien lo descarga.
     if (window.SendoApp && window.SendoApp.share) {
-      window.SendoApp.share(SALA);
+      // Con el pase del chat, lo compartido es de ese pase. Una app de antes solo admite la sala.
+      try { window.SendoApp.share(SALA, storageGet('sendo:pase:' + TOKEN, '')); } catch (e) { window.SendoApp.share(SALA); }
       return;
     }
     if ($('nick').value.trim()) {

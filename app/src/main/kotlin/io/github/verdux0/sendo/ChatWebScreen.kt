@@ -92,7 +92,7 @@ fun ChatWebScreen(
      * y la app comparte por referencia (o, en el servidor, sin copiar). Recibe la página principal
      * que se está viendo y la sala. Null: la página sube como en el navegador.
      */
-    onShareFiles: ((pageUrl: String, room: String) -> Unit)? = null,
+    onShareFiles: ((pageUrl: String, room: String, pass: String?) -> Unit)? = null,
     tools: @Composable RowScope.() -> Unit,
 ) {
     val activity = LocalActivity.current
@@ -197,12 +197,17 @@ fun ChatWebScreen(
                     if (onShareFiles != null) {
                         addJavascriptInterface(
                             object {
+                                /** Páginas de antes de la v2.0: sin pase. */
                                 @JavascriptInterface
-                                fun share(room: String?) {
+                                fun share(room: String?) = share(room, null)
+
+                                /** Con la clave del pase del chat, para que lo compartido sea de ese pase. */
+                                @JavascriptInterface
+                                fun share(room: String?, pass: String?) {
                                     // Llega en otro hilo: la página y la app se tocan en el principal.
                                     post {
                                         val page = this@apply.url ?: return@post
-                                        shareFiles?.invoke(page, room.orEmpty())
+                                        shareFiles?.invoke(page, room.orEmpty(), pass?.takeIf { it.length in 4..128 })
                                     }
                                 }
                             },

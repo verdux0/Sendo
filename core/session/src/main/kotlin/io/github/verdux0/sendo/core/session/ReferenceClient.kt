@@ -53,6 +53,8 @@ class ReferenceClient(
     val token: String,
     private val ownerId: String,
     private val nick: () -> String,
+    /** La clave del pase del chat, si la página la dio: así lo compartido es de ese pase (v2). */
+    private val pass: () -> String? = { null },
     private val thumbnail: suspend (ServedFile) -> ByteArray?,
     private val direct: DirectFileServer? = DirectFileServer(),
     /** Solo para pruebas: la IP del modo directo. Por defecto, la de la ruta hacia el servidor. */
@@ -145,7 +147,7 @@ class ReferenceClient(
             val query = StringBuilder("o=").append(ownerId).append("&nick=").append(enc(nick()))
             if (room.isNotEmpty()) query.append("&sala=").append(enc(room))
             if (ip != null && port != null) query.append("&ip=").append(ip).append("&port=").append(port)
-            val answer = post("/ref/$token?$query", body.toByteArray(Charsets.UTF_8))
+            val answer = post("/ref/$token?$query", body.toByteArray(Charsets.UTF_8), pass())
             _state.update { it.copy(connected = true, direct = answer.contains("\"direct\":true")) }
             list.forEach { r ->
                 thumbnail(r.file)?.let { jpeg ->
@@ -202,9 +204,10 @@ class ReferenceClient(
         }
     }
 
-    private fun post(path: String, body: ByteArray?): String {
+    private fun post(path: String, body: ByteArray?, pass: String? = null): String {
         val conn = open(path, "POST")
         try {
+            pass?.let { conn.setRequestProperty(PASS_HEADER, it) }
             conn.doOutput = true
             conn.setFixedLengthStreamingMode(body?.size ?: 0)
             conn.outputStream.use { out -> body?.let(out::write) }
@@ -234,6 +237,7 @@ class ReferenceClient(
         private const val READ_MILLIS = 20_000
         private const val WAIT_READ_MILLIS = 40_000
         private const val RETRY_MILLIS = 2_000L
+        private const val PASS_HEADER = "X-Sendo-Pase"
         private const val DEFAULT_PORT = 80
 
         private fun enc(text: String) = URLEncoder.encode(text, "UTF-8")

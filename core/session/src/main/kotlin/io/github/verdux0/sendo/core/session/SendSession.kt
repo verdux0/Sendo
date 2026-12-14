@@ -280,7 +280,6 @@ class SendSession(
                             }
                         },
                         passOf = { key -> rooms.hub.passOf(key)?.let { PassRef(it.id, it.nick) } },
-                        passNamed = { nick -> rooms.hub.passNamed(nick)?.let { PassRef(it.id, it.nick) } },
                         hostPass = { rooms.hub.passOf(rooms.hostKey)?.let { PassRef(it.id, it.nick) } },
                     )
                 }

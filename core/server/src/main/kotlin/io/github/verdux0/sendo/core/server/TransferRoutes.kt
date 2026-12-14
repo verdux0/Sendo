@@ -291,8 +291,17 @@ fun Application.transferModule(context: TransferContext) {
 
 private const val ZIP_NAME = "sendo.zip"
 
-/** Cabecera con la clave del pase del chat en las subidas desde la galería (v2). */
+/** Cabecera con la clave del pase del chat en las subidas desde la galería y desde la app (v2). */
 internal const val PASS_HEADER = "X-Sendo-Pase"
+
+/**
+ * El autor de lo que llega con la cabecera del pase: la única regla de autoría de visitantes
+ * (subidas y referencias). Null si no hay cabecera o el pase no existe.
+ */
+internal fun ApplicationCall.passOwner(context: TransferContext): Owner.Visitor? =
+    request.headers[PASS_HEADER]?.takeIf { it.length in 4..128 }
+        ?.let { context.extras.passOf(it) }
+        ?.let { Owner.Visitor(it.nick, it.id) }
 private const val RELAY_BODY_MAX = 2_048
 
 /** La biblioteca de `?sala=`, o 404 si esa sala no existe. */
@@ -332,8 +341,7 @@ private suspend fun ApplicationCall.receiveUpload(context: TransferContext, libr
     val mime = Uploads.mimeFor(target.name, request.headers[HttpHeaders.ContentType])
     // v2: con el pase del chat (cabecera de la galería), la subida es de esa persona aunque el
     // nickname escrito sea otro.
-    val pass = request.headers[PASS_HEADER]?.takeIf { it.length in 4..128 }?.let { context.extras.passOf(it) }
-    val owner = pass?.let { Owner.Visitor(it.nick, it.id) } ?: Owner.Visitor(nick)
+    val owner = passOwner(context) ?: Owner.Visitor(nick)
     val item = library.add(UploadedFile(target, target.name, mime), owner)
     context.uploaded(item)
     respondText(ReceptorPage.itemJson(item), ContentType.Application.Json, HttpStatusCode.Created)

@@ -1,6 +1,7 @@
 package io.github.verdux0.sendo.core.server
 
 import io.ktor.client.request.get
+import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsBytes
@@ -62,6 +63,28 @@ class ReferenceRoutesTest {
         assertFalse(list, list.contains("away"))
         // No se guarda nada en el servidor.
         assertEquals(0L, library.uploadedBytes())
+    }
+
+    @Test
+    fun theAuthorIsThePassThatTheAppSendsNeverTheNickname() = testApplication {
+        // «Ana» es el pase pase-ana; en el chat hay otra «Ana» renombrada que no es ella.
+        val passes = mapOf("clave-de-ana" to PassRef("pase-ana", "Ana"))
+        val withPasses = TransferContext(
+            registry,
+            library,
+            references = refs,
+            extras = ServerExtras(passOf = { passes[it] }),
+        ) {}
+        application { transferModule(withPasses) }
+        client.post("/ref/$t?o=$me&nick=Ana") {
+            header(PASS_HEADER, "clave-de-ana")
+            setBody("foto-0001	10	image/jpeg	foto.jpg")
+        }
+        client.post("/ref/$t?o=otro-movil-456&nick=Ana") { setBody("nota-0002	10	text/plain	nota.txt") }
+        val owners = library.items.value.associate { (it.file as RemoteFile).fileId to it.owner }
+        assertEquals(Owner.Visitor("Ana", "pase-ana"), owners["foto-0001"])
+        // Sin pase, solo el nickname: nunca el id de otra persona que se llame igual.
+        assertEquals(Owner.Visitor("Ana"), owners["nota-0002"])
     }
 
     @Test
