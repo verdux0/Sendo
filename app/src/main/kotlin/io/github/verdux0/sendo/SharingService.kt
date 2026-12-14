@@ -112,6 +112,9 @@ class SharingService : Service() {
     override fun onDestroy() {
         scope.cancel()
         runCatching { wifiLock?.release() }
+        // Como TransferService: si el sistema para el servicio, se deja de compartir (sin él,
+        // Android cerraría la app a medias y los demás verían archivos que ya no responden).
+        if (app.references.active.value != null) app.references.stop()
         super.onDestroy()
     }
 

@@ -201,10 +201,7 @@ class MainActivity : ComponentActivity() {
 
         fun closeRooms() {
             chatUrl = null
-            // v2: quien sale del servidor deja de compartir; sus archivos pasan a gris.
-            app.references.stop()
-            app.wifiJoiner.leave()
-            app.lookForLocalServer()
+            app.leaveVisit()
         }
 
         fun joinWifi(wifi: JoinTarget.Wifi) {
@@ -298,7 +295,7 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(state) {
             val to = (state as? SessionState.Finished)?.takeIf { it.reason == EndReason.YIELDED }?.yieldedTo
             if (to != null) {
-                session.stop()
+                app.stopSession().join()
                 screen = Screen.HOME
                 openRooms(to)
                 Toast.makeText(this@MainActivity, R.string.local_yielded, Toast.LENGTH_LONG).show()
@@ -420,7 +417,10 @@ class MainActivity : ComponentActivity() {
                 // R7-12: mientras se está de visita, la app se apunta para tomar el relevo.
                 LaunchedEffect(openChat) {
                     val takeover = app.followRelay(openChat) ?: return@LaunchedEffect
-                    app.takeOver(takeover)
+                    app.startSession(emptyList(), SendMode.SAME_WIFI, takeover)
+                    // Ya no se está de visita: lo compartido allí por referencia se acaba (el
+                    // servidor ahora es este móvil). La Wi-Fi se queda: el servidor nuevo va por ella.
+                    app.references.stop()
                     chatUrl = null
                     Toast.makeText(this@MainActivity, R.string.relay_taken, Toast.LENGTH_LONG).show()
                 }
@@ -640,7 +640,7 @@ class MainActivity : ComponentActivity() {
         fun proceed() {
             val files = pendingFiles
             pendingFiles = emptyList()
-            app.startSharing(files, pendingMode)
+            app.startSession(files, pendingMode)
         }
 
         val permissions = rememberLauncherForActivityResult(
@@ -746,7 +746,7 @@ class MainActivity : ComponentActivity() {
             onOpenLocationSettings = { startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) },
             onStop = {
                 notice = null
-                scope.launch { session.stop() }
+                app.stopSession()
             },
             onProfileChange = { app.setProfile(it) },
             onBackHome = onBackHome,

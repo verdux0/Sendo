@@ -423,15 +423,41 @@ class SendoApplication : Application() {
         session.setAllowVisitors(value.allowVisitors)
     }
 
-    /** Arranca el servidor (primero) y el servicio en primer plano; luego se añaden archivos. */
-    fun startSharing(files: List<ServedFile>, mode: SendMode) {
+    /**
+     * La única forma de arrancar el servidor: la sesión primero y después el servicio en primer
+     * plano. Con [takeover], toma el relevo de otro servidor (R7-12): en la Wi-Fi actual, con su
+     * token y la copia de su chat; si no, con [files] en el modo de red [mode].
+     */
+    fun startSession(files: List<ServedFile>, mode: SendMode, takeover: Takeover? = null) {
         _shared.value = null
         val profile = _profile.value ?: Profile()
-        val chat =
-            ChatOptions(hostNick = profile.nick, serverName = profile.serverName, allowRooms = profile.allowRooms)
+        val chat = ChatOptions(
+            hostNick = profile.nick,
+            serverName = takeover?.name?.ifBlank { null } ?: profile.serverName,
+            allowRooms = takeover != null || profile.allowRooms,
+            restore = takeover?.snapshot,
+        )
         session.station = profile.station
-        session.start(files, sources(mode), chat = chat)
+        val sources = if (takeover != null) sources(SendMode.SAME_WIFI) else sources(mode)
+        session.start(files, sources, chat = chat, takeover = takeover)
         runCatching { ContextCompat.startForegroundService(this, Intent(this, TransferService::class.java)) }
+    }
+
+    /**
+     * La única forma de parar el servidor: botón, notificación, servicio cerrado por Android o
+     * cesión del sitio. Corre en [appScope], así que la espera de la cesión (hasta 4 s) no se corta
+     * si la pantalla se va. También sirve para aceptar un final o un error y volver al inicio.
+     */
+    fun stopSession(): Job = appScope.launch { session.stop() }
+
+    /**
+     * Salir de una visita a otro servidor: se deja de compartir allí por referencia (los archivos
+     * pasan a gris), se suelta la Wi-Fi a la que se unió por QR y se vuelve a mirar la red.
+     */
+    fun leaveVisit() {
+        references.stop()
+        wifiJoiner.leave()
+        lookForLocalServer()
     }
 
     /**
@@ -442,20 +468,6 @@ class SendoApplication : Application() {
         if (session.state.value.isActive) return null
         val nick = _profile.value?.nick?.takeIf { it.isNotBlank() } ?: return null
         return withContext(Dispatchers.IO) { RelayFollower(link, nick).run() }
-    }
-
-    /** Toma el relevo: servidor en la Wi-Fi actual con el mismo token y la copia del chat. */
-    fun takeOver(takeover: Takeover) {
-        val profile = _profile.value ?: Profile()
-        val chat = ChatOptions(
-            hostNick = profile.nick,
-            serverName = takeover.name.ifBlank { profile.serverName },
-            allowRooms = true,
-            restore = takeover.snapshot,
-        )
-        session.station = profile.station
-        session.start(emptyList(), sources(SendMode.SAME_WIFI), chat = chat, takeover = takeover)
-        runCatching { ContextCompat.startForegroundService(this, Intent(this, TransferService::class.java)) }
     }
 
     /** Tras ceder el sitio, el enlace del nuevo servidor en cuanto responda (unos segundos como mucho). */

@@ -48,7 +48,7 @@ class TransferService : Service() {
             return START_NOT_STICKY
         }
         if (intent?.action == ACTION_STOP) {
-            app.appScope.launch { app.session.stop() }
+            app.stopSession()
         }
         if (observer == null) {
             observer = scope.launch {
@@ -160,7 +160,7 @@ class TransferService : Service() {
         scope.cancel()
         releaseLocks()
         // Si el sistema para el servicio, se cierran también red y servidor (S5-03).
-        if (app.session.state.value.isActive) app.appScope.launch { app.session.stop() }
+        if (app.session.state.value.isActive) app.stopSession()
         super.onDestroy()
     }
 
