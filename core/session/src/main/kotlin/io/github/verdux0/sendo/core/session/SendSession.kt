@@ -307,7 +307,7 @@ class SendSession(
                     reannounce = ::announce
                     launch {
                         discovery.browse().collect { found ->
-                            val dir = NetworkDirectory.of(link.get().orEmpty(), since, found)
+                            val dir = NetworkDirectory.of(link.get().orEmpty(), since, found, currentToken)
                             directory.set(dir)
                             r.hub.setHelpHidden(dir.helpAt != null)
                             // R7-07: en la red del local solo hay un servidor. Si otro más antiguo

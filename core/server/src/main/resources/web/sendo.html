@@ -974,6 +974,8 @@
     box.className = $('listaSalas').className;
     var peers = directory.peers || [];
     peers.forEach(function (p) {
+      // Nunca el servidor en el que ya se está: se reconoce por su token, no por el nombre (v2).
+      if (String(p.link).indexOf('/s/' + TOKEN) >= 0) return;
       var href = carry(p.link);
       if (!href) return;
       var a = el('a', 'room peer');
