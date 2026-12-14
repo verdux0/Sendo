@@ -223,6 +223,29 @@ class ChatHubTest {
         assertTrue(eva.of("joined").isEmpty())
         eva.say("ayuda", "/join #secreta ${ana.last("invite")!!.str("code")}")
         assertEquals(1, eva.of("joined").size)
+        // Expulsar quita la entrada: para volver hace falta otra invitación y deja de ver la sala.
+        ana.say("secreta", "/kick leo")
+        assertFalse("secreta" in listed(leo))
+        leo.clear()
+        leo.join("secreta")
+        assertNull(leo.last("joined"))
+    }
+
+    @Test
+    fun oneConnectionCannotFloodEntriesOrPasses() {
+        val ana = registered("ana")
+        ana.say("ayuda", "/crear sala")
+        repeat(40) { ana.join("sala") }
+        assertTrue(ana.of("error").any { it.str("text")!!.contains("rápido") })
+        val bot = Client()
+        listOf("uno", "dos", "tres", "cuatro").forEach { bot.hello(it) }
+        assertEquals(3, bot.of("welcome").size)
+        assertTrue(bot.last("error")!!.str("text")!!.contains("rápido"))
+        // Con el tiempo se recupera.
+        now += 30_000
+        ana.clear()
+        ana.join("sala")
+        assertNotNull(ana.last("joined"))
     }
 
     @Test

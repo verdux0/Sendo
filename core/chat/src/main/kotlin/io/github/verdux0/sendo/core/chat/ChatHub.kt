@@ -101,8 +101,7 @@ class ChatHub(
     private inner class Bridge(val id: Long, val send: (String) -> Boolean, val close: () -> Unit) : ChatLink {
         var server: String? = null
         var open = true
-        var tokens = BRIDGE_BURST.toDouble()
-        var lastRefill = clock()
+        val bucket = TokenBucket(BRIDGE_BURST, BRIDGE_REFILL, clock)
 
         override fun receive(text: String) = synchronized(lock) { bridgeReceive(this, text) }
 
@@ -122,8 +121,15 @@ class ChatHub(
     private inner class Conn(val id: Long, val send: (String) -> Boolean, val close: () -> Unit) : ChatLink {
         var pass: Pass? = null
         val rooms = linkedSetOf<String>()
-        var tokens = limits.burst.toDouble()
-        var lastRefill = clock()
+
+        /** Mensajes de chat: [ChatLimits.burst] seguidos y luego [ChatLimits.refillPerSecond] por segundo. */
+        val talk = TokenBucket(limits.burst, limits.refillPerSecond, clock)
+
+        /** Entrar, salir y presentarse: más holgado (al volver se reentra en todas las salas). */
+        val control = TokenBucket(CONTROL_BURST, CONTROL_REFILL, clock)
+
+        /** Pases nuevos creados desde esta conexión: uno normal, alguno más al cambiar de nick. */
+        var created = 0
         var open = true
 
         override fun receive(text: String) = synchronized(lock) { handle(this, text) }
@@ -444,19 +450,25 @@ class ChatHub(
         when (val msg = ClientMessage.parse(text)) {
             null -> conn.out(Out.error("Mensaje no válido."))
 
-            is ClientMessage.Hello -> hello(conn, msg)
+            is ClientMessage.Hello -> if (conn.control.take()) hello(conn, msg) else conn.out(Out.error(SLOW_DOWN))
 
-            else -> {
-                val pass = conn.pass ?: return conn.out(Out.needNick("missing"))
+            is ClientMessage.Say -> conn.pass?.let { pass ->
                 listener.activity()
-                when (msg) {
-                    is ClientMessage.Say -> say(conn, pass, msg.room, msg.text)
-                    is ClientMessage.Join -> join(conn, pass, msg.room, msg.code)
-                    is ClientMessage.Part -> part(conn, Names.roomId(msg.room) ?: msg.room, "part")
-                    is ClientMessage.Hello -> Unit
-                }
-            }
+                say(conn, pass, msg.room, msg.text)
+            } ?: conn.out(Out.needNick("missing"))
+
+            is ClientMessage.Join -> withControl(conn) { pass -> join(conn, pass, msg.room, msg.code) }
+
+            is ClientMessage.Part -> withControl(conn) { part(conn, Names.roomId(msg.room) ?: msg.room, "part") }
         }
+    }
+
+    /** Entrar o salir: hace falta pase y no ir demasiado rápido. */
+    private inline fun withControl(conn: Conn, action: (Pass) -> Unit) {
+        val pass = conn.pass ?: return conn.out(Out.needNick("missing"))
+        if (!conn.control.take()) return conn.out(Out.error(SLOW_DOWN))
+        listener.activity()
+        action(pass)
     }
 
     private fun hello(conn: Conn, msg: ClientMessage.Hello) {
@@ -474,6 +486,8 @@ class ChatHub(
             else -> {
                 val nick = Names.cleanNick(wantedNick) ?: return conn.out(Out.needNick("invalid"))
                 if (passesByKey.size >= limits.maxPasses) return conn.out(Out.error("El servidor está lleno."))
+                if (conn.created >= PASSES_PER_CONNECTION) return conn.out(Out.error(SLOW_DOWN))
+                conn.created++
                 newPass(nick, serverOwner = false).also { p -> Names.cleanColor(msg.color)?.let { p.color = it } }
             }
         }
@@ -489,7 +503,7 @@ class ChatHub(
         if (raw.length > limits.maxText * 2) return conn.out(Out.error("Mensaje demasiado largo."))
         val text = Names.cleanMessage(raw, limits.maxText)
         if (text.isEmpty()) return
-        if (!conn.allow()) return conn.out(Out.error("Vas muy rápido: espera un momento."))
+        if (!conn.talk.take()) return conn.out(Out.error(SLOW_DOWN))
         val roomId = Names.roomId(roomRaw) ?: roomRaw
         if (text.startsWith("/")) return command(conn, pass, roomId, text)
         val room = rooms[roomId]?.takeIf { roomId in conn.rooms }
@@ -566,6 +580,8 @@ class ChatHub(
                     return conn.out(Out.error("No puedes echar a esa persona."))
                 }
                 if (name == "ban") room.banned += target.id
+                // En una sala privada, echar también quita la entrada: volver pide invitación.
+                room.admitted -= target.id
                 connsOf(target).forEach { part(it, room.id, name) }
                 broadcast(
                     room,
@@ -827,7 +843,7 @@ class ChatHub(
 
             "bmsg" -> {
                 val via = bridge.server ?: return
-                if (!bridge.allow()) return
+                if (!bridge.bucket.take()) return
                 val id = str("id")?.takeIf { BRIDGE_ID.matches(it) } ?: return
                 if (id in seen) return
                 remember(id)
@@ -862,15 +878,6 @@ class ChatHub(
     private fun remember(id: String) {
         seen += id
         if (seen.size > SEEN_MAX) seen.remove(seen.first())
-    }
-
-    private fun Bridge.allow(): Boolean {
-        val now = clock()
-        tokens = (tokens + (now - lastRefill) / 1000.0 * BRIDGE_REFILL).coerceAtMost(BRIDGE_BURST.toDouble())
-        lastRefill = now
-        if (tokens < 1.0) return false
-        tokens -= 1.0
-        return true
     }
 
     private fun welcome(pass: Pass): String =
@@ -1002,16 +1009,6 @@ class ChatHub(
         }
     }
 
-    /** Cubo de fichas: [ChatLimits.burst] mensajes seguidos y luego [ChatLimits.refillPerSecond] por segundo. */
-    private fun Conn.allow(): Boolean {
-        val now = clock()
-        tokens = (tokens + (now - lastRefill) / 1000.0 * limits.refillPerSecond).coerceAtMost(limits.burst.toDouble())
-        lastRefill = now
-        if (tokens < 1.0) return false
-        tokens -= 1.0
-        return true
-    }
-
     private fun drop(conn: Conn) {
         if (conns.remove(conn.id) == null) return
         conn.open = false
@@ -1071,6 +1068,25 @@ class ChatHub(
         private const val MAX_FILE_NAME = 200
         private const val MAX_LABEL = 40
         private val KINDS = setOf("foto", "video", "audio", "documento", "otro")
+        private const val SLOW_DOWN = "Vas muy rápido: espera un momento."
+        private const val CONTROL_BURST = 30
+        private const val CONTROL_REFILL = 2.0
+        private const val PASSES_PER_CONNECTION = 3
         private val MOD_COMMANDS = OWNER_COMMANDS + setOf("kick", "ban", "unban", "invitar", "invite")
+    }
+}
+
+/** Cubo de fichas: [burst] acciones seguidas y luego [perSecond] por segundo. */
+private class TokenBucket(private val burst: Int, private val perSecond: Double, private val clock: () -> Long) {
+    private var tokens = burst.toDouble()
+    private var last = clock()
+
+    fun take(): Boolean {
+        val now = clock()
+        tokens = (tokens + (now - last) / 1000.0 * perSecond).coerceAtMost(burst.toDouble())
+        last = now
+        if (tokens < 1.0) return false
+        tokens -= 1.0
+        return true
     }
 }

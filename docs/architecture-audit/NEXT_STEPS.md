@@ -1,8 +1,9 @@
 # Siguiente tarea
 
-Etapa 3.2: en `core/chat/.../ChatHub.kt`
-1. Expulsar (`kick`) de una sala privada quita al pase de `admitted` (C1). Prueba en `core/chat`.
-2. Aplicar el ritmo (`Conn.allow`) también a `hello`, `join` y `part`, y limitar los pases nuevos
-   que puede crear una misma conexión (C2). Prueba.
+Etapa 3.3 (sesión), en `core/session/.../SendSession.kt`:
+1. N1: que `start()` espere a que termine la sesión anterior antes de montar la nueva (y que su
+   `finally` no toque estado ni carpetas de la nueva).
+2. N2: `stop()` sin `hasFollowers()` + `first()` separados.
+3. N5: no tragarse `CancellationException` en `runCatching` alrededor de `suspend`.
 
-Después: etapas 3.3 a 3.6 y 4 según `MASTER_PLAN.md`.
+Después: 3.4 (app), 3.5 (código muerto), 3.6 (duplicidades U), 4 (documentos y verificación).

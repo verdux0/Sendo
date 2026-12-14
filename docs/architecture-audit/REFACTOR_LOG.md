@@ -14,3 +14,15 @@
 - Pruebas: `core:server` 67/67 (4 nuevas). Nota: el motor de pruebas de Ktor no manda `Host`;
   la prueba lo pone a mano. Sin verificar en móvil: WebView de la app y navegadores reales.
 - Pendiente: S3 (archivos de salas privadas) necesita decisión de diseño.
+
+## Etapa 3.2 — fallos del chat
+- Objetivo: C1 (expulsar de sala privada) y C2 (abuso de entradas y pases). Unifica el cubo de
+  fichas duplicado (puente y conexión).
+- Archivos: `ChatHub.kt`, `ChatHubTest.kt`.
+- Cambios: `kick`/`ban` quitan al pase de `admitted`; clase `TokenBucket` única; `hello`, `join`
+  y `part` pasan por un cubo de control (30 seguidos, 2 por segundo; holgado porque al reconectar
+  la página vuelve a entrar en todas sus salas); una conexión crea como mucho 3 pases. La rama
+  inalcanzable `is ClientMessage.Hello -> Unit` desaparece al reordenar `handle`.
+- Pruebas: `core:chat` 43/43 (1 nueva y 1 ampliada), `core:session` 46/46.
+- Sin cambiar: `/invitar nueva` sigue sin echar a quien ya entró (cambiarlo es decisión de
+  producto); la página dice que «anula» la invitación, y es verdad para quien no ha entrado.
