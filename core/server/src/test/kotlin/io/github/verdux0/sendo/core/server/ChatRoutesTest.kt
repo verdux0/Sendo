@@ -3,10 +3,12 @@ package io.github.verdux0.sendo.core.server
 import io.ktor.client.plugins.websocket.WebSockets
 import io.ktor.client.plugins.websocket.webSocket
 import io.ktor.client.request.get
+import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsBytes
 import io.ktor.client.statement.bodyAsText
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.testing.testApplication
 import io.ktor.websocket.Frame
@@ -90,6 +92,30 @@ class ChatRoutesTest {
             assertTrue(incoming.receiveCatching().getOrNull() !is Frame.Text)
         }
         assertTrue(received.isEmpty())
+    }
+
+    @Test
+    fun websocketFromAnotherSiteIsRefused() = testApplication {
+        application { transferModule(context) }
+        val ws = createClient { install(WebSockets) }
+        ws.webSocket("/ws/$t", request = { header(HttpHeaders.Origin, "https://malo.example") }) {
+            assertTrue(incoming.receiveCatching().getOrNull() !is Frame.Text)
+        }
+        assertTrue(received.isEmpty())
+    }
+
+    @Test
+    fun websocketFromTheServerPageIsAccepted() = testApplication {
+        application { transferModule(context) }
+        val ws = createClient { install(WebSockets) }
+        ws.webSocket("/ws/$t", request = {
+            header(HttpHeaders.Origin, "http://192.168.1.2:8080")
+            header(HttpHeaders.Host, "192.168.1.2:8080")
+        }) {
+            outgoing.send(Frame.Text("hola"))
+            assertEquals("eco:hola", (incoming.receive() as Frame.Text).readText())
+        }
+        assertEquals(listOf("hola"), received.toList())
     }
 
     @Test

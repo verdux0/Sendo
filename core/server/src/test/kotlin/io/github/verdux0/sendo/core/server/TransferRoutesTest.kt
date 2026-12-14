@@ -85,6 +85,22 @@ class TransferRoutesTest {
     }
 
     @Test
+    fun pagesAndScriptsAreNeverShownInsideTheServer() = testApplication {
+        application { transferModule(context) }
+        val html = library.add(InMemoryFile("hola.html", "<script>alert(1)</script>".toByteArray(), "text/html"))
+        val svg = library.add(InMemoryFile("dibujo.svg", "<svg/>".toByteArray(), "image/svg+xml"))
+        for (item in listOf(html, svg)) {
+            val response = client.get("/d/$t/${item.id}?inline=1")
+            assertTrue(response.headers[HttpHeaders.ContentDisposition]!!.startsWith("attachment;"))
+            assertEquals("nosniff", response.headers[NOSNIFF_HEADER])
+        }
+        val photo = library.add(InMemoryFile("foto.jpg", ByteArray(10), "image/jpeg"))
+        val shown = client.get("/d/$t/${photo.id}?inline=1")
+        assertTrue(shown.headers[HttpHeaders.ContentDisposition]!!.startsWith("inline;"))
+        assertEquals("nosniff", shown.headers[NOSNIFF_HEADER])
+    }
+
+    @Test
     fun thumbnailsAreSmallCachedAndOnlyForPhotosAndVideos() = testApplication {
         var made = 0
         val thumbs = Thumbnails {
@@ -272,6 +288,20 @@ class TransferRoutesTest {
         application { transferModule(withBeacon) }
         val body = client.get("/sendo").bodyAsText()
         assertEquals("{\"n\":\"Bar \\\"Ana\\\"\",\"p\":\"/s/$t\",\"t\":1234}", body)
+    }
+
+    @Test
+    fun onlyPagesFromTheLocalNetworkMayReadTheBeacon() = testApplication {
+        val withBeacon = TransferContext(
+            registry,
+            library,
+            extras = ServerExtras(beacon = { Beacon("Bar", "/s/$t", 1) }),
+        ) { events.add(it) }
+        application { transferModule(withBeacon) }
+        val local = client.get("/sendo") { header(HttpHeaders.Origin, "http://192.168.1.20:8080") }
+        assertEquals("http://192.168.1.20:8080", local.headers[HttpHeaders.AccessControlAllowOrigin])
+        val web = client.get("/sendo") { header(HttpHeaders.Origin, "https://malo.example") }
+        assertEquals(null, web.headers[HttpHeaders.AccessControlAllowOrigin])
     }
 
     @Test

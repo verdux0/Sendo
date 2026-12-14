@@ -91,8 +91,13 @@ fun Application.transferModule(context: TransferContext) {
                 return@get
             }
             call.response.header(HttpHeaders.CacheControl, "no-store")
-            // Sin datos privados: la página de otro servidor lo lee para mudarse tras un relevo (R7-12).
-            call.response.header(HttpHeaders.AccessControlAllowOrigin, "*")
+            // Lleva el enlace: la página de otro servidor de la red lo lee para mudarse tras un relevo
+            // (R7-12), pero una web de internet abierta en el mismo móvil no debe poder leerlo.
+            val origin = call.request.headers[HttpHeaders.Origin]
+            if (LocalOrigin.isLocal(origin)) {
+                call.response.header(HttpHeaders.AccessControlAllowOrigin, origin!!)
+            }
+            call.response.header(HttpHeaders.Vary, HttpHeaders.Origin)
             val json = "{\"n\":\"" + ReceptorPage.json(b.name) + "\",\"p\":\"" + ReceptorPage.json(b.path) +
                 "\",\"t\":" + b.since + "}"
             call.respondText(json, ContentType.Application.Json)
