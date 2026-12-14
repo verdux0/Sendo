@@ -47,8 +47,10 @@ internal fun Routing.referenceRoutes(context: TransferContext) {
         val known = library.items.value.mapNotNull { item ->
             (item.file as? RemoteFile)?.takeIf { it.sharer === sharer }?.fileId
         }.toSet()
+        // v2: quien comparte desde la app entra en el chat con el mismo nickname.
+        val owner = context.extras.passNamed(nick)?.let { Owner.Visitor(it.nick, it.id) } ?: Owner.Visitor(nick)
         files.filter { it.fileId !in known }.forEach { f ->
-            library.add(RemoteFile(f.name, f.size, f.mime, sharer, f.fileId), Owner.Visitor(nick))
+            library.add(RemoteFile(f.name, f.size, f.mime, sharer, f.fileId), owner)
         }
         call.response.header(HttpHeaders.CacheControl, "no-store")
         call.respondText("{\"direct\":${sharer.direct != null}}", ContentType.Application.Json)

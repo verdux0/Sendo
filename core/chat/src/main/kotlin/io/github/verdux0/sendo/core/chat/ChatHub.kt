@@ -173,6 +173,13 @@ class ChatHub(
         newPass(clean, serverOwner = false).key
     }
 
+    /** El pase con esa clave (v2): de quién es una subida desde la galería. */
+    fun passOf(key: String): PassInfo? = synchronized(lock) { passesByKey[key]?.let { PassInfo(it.id, it.nick) } }
+
+    /** El pase con ese nickname (v2). */
+    fun passNamed(nick: String): PassInfo? =
+        synchronized(lock) { passesByNick[Names.key(nick)]?.let { PassInfo(it.id, it.nick) } }
+
     /** Nickname del dueño del servidor, o null si no hay (para decir de quién es lo que se sirve). */
     fun ownerNick(): String? = synchronized(lock) { passesByKey.values.firstOrNull { it.serverOwner }?.nick }
 
@@ -307,6 +314,7 @@ class ChatHub(
                                     put("text", h.text)
                                     put("ts", h.ts)
                                     put("me", h.action)
+                                    h.fromId?.let { put("fromId", it) }
                                 }
                             }
                         }
@@ -368,6 +376,7 @@ class ChatHub(
                         text,
                         m.s("ts")?.toLongOrNull() ?: 0L,
                         m.b("me"),
+                        fromId = m.s("fromId")?.takeIf { RESTORED_ID.matches(it) },
                     ),
                 )
             }
@@ -727,7 +736,7 @@ class ChatHub(
 
     /** Un mensaje a la sala: se reparte y se queda en el historial corto de la sala. */
     private fun speak(room: Room, pass: Pass, text: String, action: Boolean) {
-        val said = Said(pass.nick, pass.color, text, clock(), action)
+        val said = Said(pass.nick, pass.color, text, clock(), action, fromId = pass.id)
         room.history.addLast(said)
         while (room.history.size > limits.historyPerRoom) room.history.removeFirst()
         broadcast(room, Out.message(room.id, said))
@@ -796,7 +805,7 @@ class ChatHub(
     }
 
     private fun welcome(pass: Pass): String =
-        Out.welcome(pass.nick, pass.key, pass.color, serverName, canCreate(pass), pass.serverOwner)
+        Out.welcome(pass.id, pass.nick, pass.key, pass.color, serverName, canCreate(pass), pass.serverOwner)
 
     /** Cambia el color y lo avisa en las salas donde está. */
     private fun recolor(pass: Pass, color: String) {
@@ -884,7 +893,7 @@ class ChatHub(
 
     private fun members(room: Room): List<Member> =
         conns.values.filter { room.id in it.rooms }.mapNotNull { it.pass }.distinctBy { it.id }
-            .map { Member(it.nick, roleOf(room, it), it.color) }
+            .map { Member(it.nick, roleOf(room, it), it.color, it.id) }
             .sortedWith(compareBy({ it.role.ordinal }, { Names.key(it.nick) }))
 
     private fun connsOf(pass: Pass): List<Conn> = conns.values.filter { it.pass === pass }

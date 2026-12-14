@@ -51,7 +51,16 @@ data class ServerExtras(
      * y recibe la copia del chat. Recibe el cuerpo (JSON corto) y la IP de quien llama. Null: 404.
      */
     val relay: (body: String, remoteIp: String) -> String? = { _, _ -> null },
+    /** El pase del chat con esa clave (v2): para saber de quién es una subida. Null si no hay. */
+    val passOf: (key: String) -> PassRef? = { null },
+    /** El pase del chat con ese nickname (v2): para lo compartido por referencia desde la app. */
+    val passNamed: (nick: String) -> PassRef? = { null },
+    /** El pase con el que este móvil entra en su chat: el autor de sus propios archivos (v2). */
+    val hostPass: () -> PassRef? = { null },
 )
+
+/** Alguien del chat, visto por el servidor de archivos (v2): su id fijo y su nickname de ahora. */
+data class PassRef(val id: String, val nick: String)
 
 /** Lo que dice `GET /sendo` (R7-06): nombre, ruta de entrada y cuándo arrancó. */
 data class Beacon(val name: String, val path: String, val since: Long)

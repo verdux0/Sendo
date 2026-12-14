@@ -583,6 +583,9 @@
     job.msg.textContent = T('Subiendo…');
     var xhr = new XMLHttpRequest();
     xhr.open('POST', '/u/' + TOKEN + '?name=' + encodeURIComponent(job.file.name) + '&nick=' + encodeURIComponent(job.nick) + AMP);
+    // v2: con el pase del chat (misma página, mismo almacenamiento), la subida queda a tu nombre.
+    var pase = storageGet('sendo:pase:' + TOKEN, '');
+    if (pase) xhr.setRequestHeader('X-Sendo-Pase', pase);
     xhr.setRequestHeader('Content-Type', job.file.type || 'application/octet-stream');
     xhr.upload.onprogress = function (e) {
       if (!e.lengthComputable) return;

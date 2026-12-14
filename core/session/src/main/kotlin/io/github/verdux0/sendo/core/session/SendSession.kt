@@ -23,6 +23,7 @@ import io.github.verdux0.sendo.core.server.Directory
 import io.github.verdux0.sendo.core.server.JoinInfo
 import io.github.verdux0.sendo.core.server.LibraryItem
 import io.github.verdux0.sendo.core.server.Owner
+import io.github.verdux0.sendo.core.server.PassRef
 import io.github.verdux0.sendo.core.server.ServedFile
 import io.github.verdux0.sendo.core.server.ServerEvent
 import io.github.verdux0.sendo.core.server.ServerExtras
@@ -277,6 +278,9 @@ class SendSession(
                         relay = { body, ip ->
                             if (!localNetwork) null else relayAnswer(rooms, desk, body, ip, since, serverName.get())
                         },
+                        passOf = { key -> rooms.hub.passOf(key)?.let { PassRef(it.id, it.nick) } },
+                        passNamed = { nick -> rooms.hub.passNamed(nick)?.let { PassRef(it.id, it.nick) } },
+                        hostPass = { rooms.hub.passOf(rooms.hostKey)?.let { PassRef(it.id, it.nick) } },
                     )
                 }
                 // Nunca quedarse en «Preparando…»: si el servidor no arranca a tiempo, se informa.

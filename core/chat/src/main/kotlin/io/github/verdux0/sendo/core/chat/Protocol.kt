@@ -73,14 +73,28 @@ data class RoomInfo(
     val bridged: Boolean = false,
 )
 
-/** Alguien en la lista de una sala. */
-data class Member(val nick: String, val role: Role, val color: String)
+/**
+ * Alguien en la lista de una sala. [id]: el de su pase, que no cambia aunque cambie de nickname
+ * (v2: las menciones y «sus archivos» van por id). No es secreto: la clave del pase es otra.
+ */
+data class Member(val nick: String, val role: Role, val color: String, val id: String = "")
+
+/** Un pase visto desde fuera del chat (v2): id fijo y nickname de ahora. */
+data class PassInfo(val id: String, val nick: String)
 
 /**
  * Un mensaje del historial de una sala. Solo vive en la memoria del servidor: se borra al cerrar
  * la sala o al detener Sendo, y nunca se escribe en disco.
  */
-data class Said(val from: String, val color: String, val text: String, val ts: Long, val action: Boolean)
+data class Said(
+    val from: String,
+    val color: String,
+    val text: String,
+    val ts: Long,
+    val action: Boolean,
+    /** El pase de quien lo dijo (v2); null si vino por el puente de otra red. */
+    val fromId: String? = null,
+)
 
 /** Un enlace a una página de ayuda que sirve el propio servidor (`/ayuda/{token}/{page}`). */
 data class HelpLink(val label: String, val page: String)
@@ -91,6 +105,7 @@ data class Pinned(val title: String, val text: String, val link: HelpLink?)
 /** Mensajes del servidor al navegador, ya en texto JSON. */
 object Out {
     fun welcome(
+        id: String,
         nick: String,
         key: String,
         color: String,
@@ -98,6 +113,7 @@ object Out {
         canCreate: Boolean,
         serverOwner: Boolean,
     ): String = obj("welcome") {
+        put("id", id)
         put("nick", nick)
         put("color", color)
         put("key", key)
@@ -127,13 +143,7 @@ object Out {
         put("members", members(members))
         putJsonArray("history") {
             history.forEach { h ->
-                addJsonObject {
-                    put("from", h.from)
-                    put("color", h.color)
-                    put("text", h.text)
-                    put("ts", h.ts)
-                    put("kind", if (h.action) "me" else "text")
-                }
+                addJsonObject { said(h) }
             }
         }
         putJsonArray("pinned") {
@@ -154,11 +164,17 @@ object Out {
 
     fun message(room: String, said: Said): String = obj("msg") {
         put("room", room)
+        said(said)
+    }
+
+    /** Los campos de un mensaje, igual en directo que en el historial. */
+    private fun JsonObjectBuilder.said(said: Said) {
         put("from", said.from)
         put("color", said.color)
         put("text", said.text)
         put("ts", said.ts)
         put("kind", if (said.action) "me" else "text")
+        said.fromId?.let { put("fromId", it) }
     }
 
     fun private(from: String, to: String, text: String, ts: Long): String = obj("pm") {
@@ -238,6 +254,7 @@ object Out {
     private fun members(list: List<Member>): JsonArray = buildJsonArray {
         list.forEach { m ->
             addJsonObject {
+                put("id", m.id)
                 put("nick", m.nick)
                 put("role", m.role.id)
                 put("color", m.color)

@@ -184,6 +184,44 @@ class TransferRoutesTest {
     }
 
     @Test
+    fun withThePassTheUploadBelongsToThatPerson() = testApplication {
+        val extras = ServerExtras(
+            passOf = { key -> if (key == "clave-de-ana") PassRef("id-ana", "ana") else null },
+            hostPass = { PassRef("id-dueno", "verdu") },
+        )
+        val ctx = TransferContext(registry, library, freeBytes = { free }, extras = extras) { events.add(it) }
+        application { transferModule(ctx) }
+        library.setUploadsAllowed(true)
+        // Escribe otro nickname, pero el pase dice quién es.
+        client.post("/u/$t?name=IMG_0001.jpg&nick=otra") {
+            header("X-Sendo-Pase", "clave-de-ana")
+            setBody("x".toByteArray())
+        }
+        assertEquals(Owner.Visitor("ana", "id-ana"), library.items.value.last().owner)
+        // Una clave que no existe no da autoría: se queda el nickname escrito, sin id.
+        client.post("/u/$t?name=b.txt&nick=neo") {
+            header("X-Sendo-Pase", "inventada")
+            setBody("x".toByteArray())
+        }
+        assertEquals(Owner.Visitor("neo"), library.items.value.last().owner)
+        val list = client.get("/api/files/$t").bodyAsText()
+        assertTrue(list, list.contains("\"label\":\"foto-1\""))
+        assertTrue(list, list.contains("\"byId\":\"id-ana\""))
+        assertTrue(list, list.contains("\"byId\":\"id-dueno\""))
+    }
+
+    @Test
+    fun labelsAreShortStableAndNeverReused() {
+        val lib = SharedLibrary()
+        val a = lib.add(InMemoryFile("IMG_1.jpg", data, "image/jpeg"))
+        val b = lib.add(InMemoryFile("IMG_2.jpg", data, "image/jpeg"))
+        val c = lib.add(InMemoryFile("informe.pdf", data, "application/pdf"))
+        assertEquals(listOf("foto-1", "foto-2", "doc-1"), listOf(a.label, b.label, c.label))
+        lib.remove(b.id)
+        assertEquals("foto-3", lib.add(InMemoryFile("IMG_3.jpg", data, "image/jpeg")).label)
+    }
+
+    @Test
     fun uploadLimitsAreEnforced() = testApplication {
         application { transferModule(context) }
         library.setUploadsAllowed(true)

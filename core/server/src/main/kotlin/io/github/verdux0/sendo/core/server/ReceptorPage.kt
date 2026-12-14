@@ -27,7 +27,7 @@ object ReceptorPage {
     """.trimIndent()
 
     /** Lista de la biblioteca para la galería (B4-02). */
-    fun filesJson(library: SharedLibrary): String = buildString {
+    fun filesJson(library: SharedLibrary, host: PassRef? = null): String = buildString {
         val policy = library.uploadPolicy
         append("{\"uploadsAllowed\":").append(library.uploadsAllowed.value)
         append(",\"maxUploadBytes\":").append(policy?.maxFileBytes ?: 0)
@@ -40,11 +40,17 @@ object ReceptorPage {
             append(",\"size\":").append(file.size?.toString() ?: "null")
             append(",\"mime\":\"").append(json(file.mime)).append('"')
             append(",\"kind\":\"").append(MediaKind.of(file.name, file.mime).id).append('"')
+            append(",\"label\":\"").append(json(item.label)).append('"')
             when (val owner = item.owner) {
-                Owner.Host -> append(",\"owner\":\"host\",\"ownerName\":null")
+                Owner.Host -> {
+                    append(",\"owner\":\"host\",\"ownerName\":null")
+                    host?.let { append(",\"byId\":\"").append(json(it.id)).append('"') }
+                }
 
-                is Owner.Visitor ->
+                is Owner.Visitor -> {
                     append(",\"owner\":\"visitor\",\"ownerName\":\"").append(json(owner.nickname)).append('"')
+                    owner.passId?.let { append(",\"byId\":\"").append(json(it)).append('"') }
+                }
             }
             append(",\"added\":").append(item.addedAtMillis)
             if (item.autoName) append(",\"auto\":true")

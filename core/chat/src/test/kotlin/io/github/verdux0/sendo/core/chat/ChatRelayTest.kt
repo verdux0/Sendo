@@ -81,6 +81,27 @@ class ChatRelayTest {
     }
 
     @Test
+    fun peopleAndMessagesCarryTheStablePassId() {
+        val hub = ChatHub()
+        val ana = Client(hub).apply { hello("ana") }
+        val id = ana.last("welcome")!!.str("id")!!
+        ana.say("ayuda", "/crear fotos")
+        ana.say("fotos", "hola")
+        assertEquals(id, ana.last("msg")!!.str("fromId"))
+        assertEquals(id, ana.last("joined")!!["members"]!!.jsonArray.single().jsonObject.str("id"))
+        // Cambiar de nickname no cambia el id.
+        ana.say("fotos", "/nick anita")
+        assertEquals(id, ana.last("welcome")!!.str("id"))
+        assertEquals(PassInfo(id, "anita"), hub.passOf(ana.key!!))
+        assertEquals(id, hub.passNamed("ANITA")!!.id)
+        // El id viaja en la copia del relevo.
+        val fresh = ChatHub().also { assertTrue(it.restore(hub.snapshot())) }
+        val back = Client(fresh).apply { hello(null, ana.key) }
+        back.join("fotos")
+        assertEquals(id, back.last("joined")!!["history"]!!.jsonArray.single().jsonObject.str("fromId"))
+    }
+
+    @Test
     fun aBrokenSnapshotIsRejected() {
         assertFalse(ChatHub().restore("no es json"))
     }

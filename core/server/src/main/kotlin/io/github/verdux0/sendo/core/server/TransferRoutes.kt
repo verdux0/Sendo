@@ -185,7 +185,7 @@ fun Application.transferModule(context: TransferContext) {
             call.findShare(context) ?: return@get
             val library = call.roomLibrary(context) ?: return@get
             call.response.header(HttpHeaders.CacheControl, "no-store")
-            call.respondText(ReceptorPage.filesJson(library), ContentType.Application.Json)
+            call.respondText(ReceptorPage.filesJson(library, context.extras.hostPass()), ContentType.Application.Json)
         }
         get("/d/{token}/{id}") {
             call.findShare(context) ?: return@get
@@ -277,6 +277,9 @@ fun Application.transferModule(context: TransferContext) {
 }
 
 private const val ZIP_NAME = "sendo.zip"
+
+/** Cabecera con la clave del pase del chat en las subidas desde la galería (v2). */
+internal const val PASS_HEADER = "X-Sendo-Pase"
 private const val RELAY_BODY_MAX = 2_048
 
 /** Texto de [input] si no pasa de [max] bytes; null si es más largo. */
@@ -327,7 +330,11 @@ private suspend fun ApplicationCall.receiveUpload(context: TransferContext, libr
         return reject(UploadRejection.DISABLED)
     }
     val mime = Uploads.mimeFor(target.name, request.headers[HttpHeaders.ContentType])
-    val item = library.add(UploadedFile(target, target.name, mime), Owner.Visitor(nick))
+    // v2: con el pase del chat (cabecera de la galería), la subida es de esa persona aunque el
+    // nickname escrito sea otro.
+    val pass = request.headers[PASS_HEADER]?.takeIf { it.length in 4..128 }?.let { context.extras.passOf(it) }
+    val owner = pass?.let { Owner.Visitor(it.nick, it.id) } ?: Owner.Visitor(nick)
+    val item = library.add(UploadedFile(target, target.name, mime), owner)
     context.uploaded(item)
     respondText(ReceptorPage.itemJson(item), ContentType.Application.Json, HttpStatusCode.Created)
 }
