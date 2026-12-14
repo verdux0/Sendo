@@ -221,6 +221,32 @@ class SendSessionTest {
     }
 
     @Test
+    fun restartingWaitsForTheOldSessionToCloseFirst() = runTest {
+        val steps = mutableListOf<String>()
+        val ordered = object : TransferServer {
+            override suspend fun start(
+                host: Inet4Address,
+                library: SharedLibrary,
+                ttlMillis: Long?,
+                extras: ServerExtras,
+                token: String?,
+            ): ServerHandle {
+                steps += "start"
+                return ServerHandle("http://192.168.1.20:8080/s/tok", "tok", events, stop = { steps += "stop" })
+            }
+        }
+        val session = SendSession(backgroundScope, network, ordered, uploadDir, ttlMillis = 60_000)
+        session.start(chat = ChatOptions(hostNick = "verdu", serverName = "Fiesta"))
+        runCurrent()
+        session.start(chat = ChatOptions(hostNick = "verdu", serverName = "Fiesta"))
+        advanceTimeBy(5_000)
+        runCurrent()
+        assertEquals(listOf("start", "stop", "start"), steps)
+        assertTrue(session.state.value is SessionState.Sharing)
+        assertTrue(session.hostChatUrl.value != null)
+    }
+
+    @Test
     fun uploadsCannotBeAllowedWithoutFolder() = runTest {
         val session = SendSession(backgroundScope, network, server, uploadDir = null)
         session.start()

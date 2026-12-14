@@ -221,7 +221,10 @@ class SendSession(
         takeover: Takeover? = null,
     ) {
         require(sources.isNotEmpty()) { "Hace falta al menos una fuente de red" }
-        job?.cancel()
+        // La sesión anterior termina antes de que la nueva toque red o disco: su cierre borra la
+        // carpeta de subidas y deja a cero el estado compartido, y no debe pisar a la nueva.
+        val previous = job
+        previous?.cancel()
         currentLibrary.value?.clear()
         val library = SharedLibrary(uploadDir?.let { UploadPolicy(it) })
         files.forEach { library.add(it, Owner.Host) }
@@ -235,6 +238,7 @@ class SendSession(
         _handoff.value = null
         localNetwork = false
         job = scope.launch {
+            previous?.join()
             var net: LocalNetwork? = null
             val live = AtomicReference<ServerHandle?>(null)
             // Sucesores del relevo (R7-12); tras un relevo, los que iban detrás conservan su puesto.
@@ -491,7 +495,7 @@ class SendSession(
                 val beacon = launch {
                     allowVisitors.collectLatest { visitors ->
                         while (true) {
-                            runCatching {
+                            attempt {
                                 nearby.advertise(beaconId, visitors) {
                                     nearbyInfo(serverName.get(), visitors)
                                 }.collect {}
@@ -606,10 +610,12 @@ class SendSession(
     suspend fun stop() {
         val desk = currentDesk
         _handoff.value = null
-        if (localNetwork && desk != null && desk.hasFollowers()) {
+        // Una sola lectura: entre dos, el primer sucesor podría caducar y quedar la lista vacía.
+        val next = if (localNetwork) desk?.hosts()?.firstOrNull() else null
+        if (desk != null && next != null) {
             val token = currentToken
             if (token != null) {
-                _handoff.value = Handoff(desk.hosts().first(), token, currentChat.value?.hostKey)
+                _handoff.value = Handoff(next, token, currentChat.value?.hostKey)
             }
             desk.startHandoff()
             withTimeoutOrNull(HANDOFF_WAIT_MILLIS) {

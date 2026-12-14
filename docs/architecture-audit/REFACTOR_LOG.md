@@ -26,3 +26,15 @@
 - Pruebas: `core:chat` 43/43 (1 nueva y 1 ampliada), `core:session` 46/46.
 - Sin cambiar: `/invitar nueva` sigue sin echar a quien ya entró (cambiarlo es decisión de
   producto); la página dice que «anula» la invitación, y es verdad para quien no ha entrado.
+
+## Etapa 3.3 — fallos de sesión
+- Objetivo: N1 (sesiones solapadas), N2 (`stop()` que podía lanzar), N5 (cancelación tragada).
+- Archivos: `SendSession.kt`, `ReferenceClient.kt`, nuevo `Attempt.kt`, `SendSessionTest.kt`.
+- Cambios: la sesión nueva espera (`join`) a que termine la anterior antes de tocar red o disco;
+  `stop()` lee la lista de sucesores una sola vez; `attempt {}` sustituye a `runCatching` alrededor
+  de llamadas `suspend` (baliza cercana y registros de `ReferenceClient`) y deja pasar la cancelación.
+- Pruebas: `core:session` 47/47 (1 nueva, `restartingWaitsForTheOldSessionToCloseFirst`; falla sin
+  el arreglo: comprobado quitándolo).
+- Sin verificar en móvil: reinicio real del hotspot con la sesión vieja cerrándose.
+- Pendientes de sesión documentados y no tocados: N3 (variables del bucle `watch`), N4 (sockets
+  BLE), N7 (mDNS): sin pruebas posibles fuera del móvil, riesgo de romper más que de arreglar.

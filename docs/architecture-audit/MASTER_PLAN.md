@@ -25,7 +25,7 @@ retoma leyendo los dos.
 | 2 | Duplicidades y decisiones | hecha (`DUPLICATIONS.md`) |
 | 3.1 | Seguridad del servidor: S1, S2 | hecha (f7ee9e8) |
 | 3.2 | Fallos de chat: C1 (expulsar de sala privada), C2 (ritmo en hello/join/part y pases por conexión) | hecha |
-| 3.3 | Fallos de sesión: N1 (sesiones solapadas), N2 (stop), N5 (cancelación tragada) | pendiente |
+| 3.3 | Fallos de sesión: N1 (sesiones solapadas), N2 (stop), N5 (cancelación tragada) | hecha |
 | 3.4 | Fallos de app: P1 (visitantes), P2 (aviso Wi-Fi), P3 (servicio sin proteger), P4 (historial) | pendiente |
 | 3.5 | Código muerto comprobado | pendiente |
 | 3.6 | Duplicidades marcadas U | pendiente |

@@ -73,14 +73,14 @@ class ReferenceClient(
     suspend fun share(refs: List<SharedRef>) {
         refs.forEach { files[it.fileId] = it }
         _state.update { it.copy(files = files.size) }
-        runCatching { register(refs) }
+        attempt { register(refs) }
     }
 
     /** Compartir hasta que se cancele; luego se despide para que sus archivos pasen a gris en el acto. */
     suspend fun run(): Unit = coroutineScope {
         try {
             startDirect()
-            runCatching { register(files.values.toList()) }
+            attempt { register(files.values.toList()) }
             while (true) {
                 val orders = try {
                     waitForOrders()
@@ -89,14 +89,14 @@ class ReferenceClient(
                 } catch (_: FileNotFoundException) {
                     // El servidor no sabe quién es (relevo o reinicio): se vuelve a anunciar.
                     _state.update { it.copy(connected = false) }
-                    runCatching { register(files.values.toList()) }
+                    attempt { register(files.values.toList()) }
                     delay(RETRY_MILLIS)
                     continue
                 } catch (_: IOException) {
                     _state.update { it.copy(connected = false) }
                     delay(RETRY_MILLIS)
                     // Puede que haya cambiado la IP de este móvil: se anuncia otra vez.
-                    runCatching { register(files.values.toList()) }
+                    attempt { register(files.values.toList()) }
                     continue
                 }
                 _state.update { it.copy(connected = true) }
