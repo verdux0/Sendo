@@ -110,6 +110,8 @@ data class Said(
     val fromId: String? = null,
     /** Archivos citados con `{f:id}` que existían al decirlo (v2). */
     val files: List<FileRef> = emptyList(),
+    /** Personas mencionadas con `{@id}`, con su nickname de ese momento (v2). */
+    val mentions: List<PassInfo> = emptyList(),
 )
 
 /** Un enlace a una página de ayuda que sirve el propio servidor (`/ayuda/{token}/{page}`). */
@@ -192,6 +194,16 @@ object Out {
         put("kind", if (said.action) "me" else "text")
         said.fromId?.let { put("fromId", it) }
         if (said.files.isNotEmpty()) put("files", files(said.files))
+        if (said.mentions.isNotEmpty()) put("mentions", mentions(said.mentions))
+    }
+
+    fun mentions(list: List<PassInfo>): JsonArray = buildJsonArray {
+        list.forEach { p ->
+            addJsonObject {
+                put("id", p.id)
+                put("nick", p.nick)
+            }
+        }
     }
 
     fun files(list: List<FileRef>): JsonArray = buildJsonArray {

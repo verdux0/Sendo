@@ -68,6 +68,21 @@ class ChatCitesTest {
     }
 
     @Test
+    fun mentionsGoByIdAndFollowNickChanges() {
+        val hub = hub()
+        val ana = User(hub, "ana")
+        val leo = User(hub, "leo")
+        ana.say("ayuda", "/crear fotos")
+        leo.join("fotos")
+        val leoId = leo.id
+        leo.say("fotos", "/nick leonardo")
+        ana.say("fotos", "hola {@$leoId} y {@nadie1234}")
+        val m = leo.last("msg")["mentions"]!!.jsonArray.single().jsonObject
+        assertEquals(leoId, m.str("id"))
+        assertEquals("leonardo", m.str("nick"))
+    }
+
+    @Test
     fun citesDoNotCrossTheBridge() {
         val a = hub("Fiesta").also { it.hostKey("dueño") }
         val b = ChatHub(serverName = "Casa").also { it.hostKey("dueño") }
@@ -89,9 +104,9 @@ class ChatCitesTest {
         b.createHostRoom("fotos")
         val leo = User(b, "leo")
         leo.join("fotos")
-        ana.say("fotos", "mira {f:${photo.id}}")
+        ana.say("fotos", "mira {f:${photo.id}}, {@${ana.id}}")
         val got = leo.last("msg")
-        assertEquals("mira [IMG_0042.jpg]", got.str("text"))
+        assertEquals("mira [IMG_0042.jpg], @ana", got.str("text"))
         assertNull(got["files"])
     }
 }

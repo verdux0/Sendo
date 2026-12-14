@@ -318,6 +318,7 @@ class ChatHub(
                                     put("me", h.action)
                                     h.fromId?.let { put("fromId", it) }
                                     if (h.files.isNotEmpty()) put("files", Out.files(h.files))
+                                    if (h.mentions.isNotEmpty()) put("mentions", Out.mentions(h.mentions))
                                 }
                             }
                         }
@@ -381,6 +382,7 @@ class ChatHub(
                         m.b("me"),
                         fromId = m.s("fromId")?.takeIf { RESTORED_ID.matches(it) },
                         files = restoredFiles(m),
+                        mentions = restoredMentions(m),
                     ),
                 )
             }
@@ -409,6 +411,16 @@ class ChatHub(
                 by = s("by")?.let { Names.cleanLine(it, Names.SERVER_MAX) },
                 byId = s("byId")?.takeIf { RESTORED_ID.matches(it) },
             )
+        }
+
+    private fun restoredMentions(m: JsonObject): List<PassInfo> =
+        runCatching { m["mentions"]?.jsonArray }.getOrNull().orEmpty().take(MAX_CITES).mapNotNull { el ->
+            val o = runCatching { el.jsonObject }.getOrNull() ?: return@mapNotNull null
+            val id = runCatching { o["id"]?.jsonPrimitive?.contentOrNull }.getOrNull()
+                ?.takeIf { RESTORED_ID.matches(it) } ?: return@mapNotNull null
+            val nick = runCatching { o["nick"]?.jsonPrimitive?.contentOrNull }.getOrNull()
+                ?.let(Names::cleanNick) ?: return@mapNotNull null
+            PassInfo(id, nick)
         }
 
     /** Cierra todas las conexiones y lo olvida todo (al parar la sesión). */
@@ -757,7 +769,16 @@ class ChatHub(
     /** Un mensaje a la sala: se reparte y se queda en el historial corto de la sala. */
     private fun speak(room: Room, pass: Pass, text: String, action: Boolean) {
         val said =
-            Said(pass.nick, pass.color, text, clock(), action, fromId = pass.id, files = citedFiles(room.id, text))
+            Said(
+                pass.nick,
+                pass.color,
+                text,
+                clock(),
+                action,
+                fromId = pass.id,
+                files = citedFiles(room.id, text),
+                mentions = mentioned(text),
+            )
         room.history.addLast(said)
         while (room.history.size > limits.historyPerRoom) room.history.removeFirst()
         broadcast(room, Out.message(room.id, said))
@@ -777,9 +798,22 @@ class ChatHub(
         .mapNotNull { runCatching { files(roomId, it) }.getOrNull() }
         .toList()
 
-    /** El texto con cada cita cambiada por algo legible (para el puente). */
-    private fun plain(said: Said): String = FILE_CITE.replace(said.text) { m ->
-        said.files.firstOrNull { it.id == m.groupValues[1] }?.let { "[${it.name}]" } ?: m.value
+    /** Las personas mencionadas en [text] que existen, sin repetir y como mucho [MAX_CITES]. */
+    private fun mentioned(text: String): List<PassInfo> = MENTION.findAll(text)
+        .map { it.groupValues[1] }
+        .distinct()
+        .take(MAX_CITES)
+        .mapNotNull { id -> passesByKey.values.firstOrNull { it.id == id }?.let { PassInfo(it.id, it.nick) } }
+        .toList()
+
+    /** El texto con cada cita y mención cambiada por algo legible (para el puente). */
+    private fun plain(said: Said): String {
+        val files = FILE_CITE.replace(said.text) { m ->
+            said.files.firstOrNull { it.id == m.groupValues[1] }?.let { "[${it.name}]" } ?: m.value
+        }
+        return MENTION.replace(files) { m ->
+            said.mentions.firstOrNull { it.id == m.groupValues[1] }?.let { "@${it.nick}" } ?: m.value
+        }
     }
 
     // ---------------------------------------------------------------- Puente (C5-09)
@@ -1031,6 +1065,9 @@ class ChatHub(
         /** Cita de un archivo en un mensaje (v2): `{f:id}` con el id de la biblioteca. */
         private val FILE_CITE = Regex("""\{f:([A-Za-z0-9_-]{4,64})\}""")
         private const val MAX_CITES = 6
+
+        /** Mención (v2): `{@id}` con el id del pase. */
+        private val MENTION = Regex("""\{@([A-Za-z0-9_-]{4,64})\}""")
         private const val MAX_FILE_NAME = 200
         private const val MAX_LABEL = 40
         private val KINDS = setOf("foto", "video", "audio", "documento", "otro")

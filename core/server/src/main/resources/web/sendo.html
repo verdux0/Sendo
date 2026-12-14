@@ -191,6 +191,9 @@
   .sug .txt b { font-family: var(--mono); font-weight: 400; color: var(--accent); }
   .sug .txt small { display: block; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   form.say .clip { flex: none; min-width: 2.75rem; }
+  .mencion { color: var(--accent); background: rgba(79, 224, 138, 0.12); border-radius: 0.3rem; padding: 0 0.2rem; }
+  .mencion.yo { color: var(--accent-text); background: var(--accent); }
+  .line.para-mi { border-left: 3px solid var(--accent); padding-left: 0.4rem; background: rgba(79, 224, 138, 0.06); }
 </style>
 </head>
 <body>
@@ -572,7 +575,7 @@
         }
         break;
       case 'welcome':
-        state.me = { nick: m.nick, key: m.key, serverOwner: m.serverOwner, color: safeColor(m.color) };
+        state.me = { id: m.id, nick: m.nick, key: m.key, serverOwner: m.serverOwner, color: safeColor(m.color) };
         if (state.me.color) { set(COLOR_KEY, state.me.color); $('yo').style.color = state.me.color; }
         state.server = m.server; state.canCreate = m.canCreate;
         set(PASS_KEY, m.key); set(NICK_KEY, m.nick);
@@ -600,7 +603,8 @@
         if (state.joined[m.room]) { state.joined[m.room].members = m.list; if (state.current === m.room) renderHeader(); }
         break;
       case 'msg':
-        addLine(m.room, { ts: m.ts, who: m.from, color: m.color, text: m.text, kind: m.kind === 'me' ? 'action' : 'text', room: m.room, fromId: m.fromId, files: m.files });
+        addLine(m.room, { ts: m.ts, who: m.from, color: m.color, text: m.text, kind: m.kind === 'me' ? 'action' : 'text', room: m.room, fromId: m.fromId, files: m.files, mentions: m.mentions });
+        if (mentionsMe(m.mentions) && m.room !== state.current) toast(m.from + ' ' + T('te ha mencionado en #') + m.room);
         break;
       case 'pm':
         var room = state.current || Object.keys(state.joined)[0];
@@ -631,7 +635,7 @@
     // El servidor manda los últimos mensajes de la sala (solo los tiene en memoria).
     if (m.history) {
       r.lines = m.history.map(function (h) {
-        return { ts: h.ts, who: h.from, color: h.color, text: h.text, kind: h.kind === 'me' ? 'action' : 'text', room: id, fromId: h.fromId, files: h.files };
+        return { ts: h.ts, who: h.from, color: h.color, text: h.text, kind: h.kind === 'me' ? 'action' : 'text', room: id, fromId: h.fromId, files: h.files, mentions: h.mentions };
       });
     }
     state.joined[id] = r;
@@ -900,6 +904,7 @@
     var atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
     var mine = state.me && line.who === state.me.nick;
     var div = el('div', 'line ' + (line.kind === 'text' || line.kind === 'action' ? (mine ? 'me' : '') : line.kind));
+    if (mentionsMe(line.mentions)) div.classList.add('para-mi');
     div.appendChild(el('span', 'ts', '[' + hhmm(line.ts) + '] '));
     var who = null;
     if (line.kind === 'text') {
@@ -981,7 +986,12 @@
   }
 
   function mentionNode(p) {
-    return null;
+    if (!p) return null;
+    var s = el('span', 'mencion' + (state.me && p.id === state.me.id ? ' yo' : ''), '@' + p.nick);
+    return s;
+  }
+  function mentionsMe(list) {
+    return !!(state.me && state.me.id && find(list, state.me.id));
   }
 
   var viewerOpen = false;
@@ -1126,8 +1136,39 @@
     },
   };
 
-  function personOption(p) { return el('button', 'sug'); }
-  function matchPeople(q) { return []; }
+  function personOption(p) {
+    var b = el('button', 'sug');
+    b.type = 'button';
+    b.setAttribute('role', 'option');
+    var ico = el('span', 'ico', '@');
+    if (safeColor(p.color)) ico.style.color = p.color;
+    b.appendChild(ico);
+    var txt = el('span', 'txt');
+    var n = el('b', '', p.nick);
+    if (safeColor(p.color)) n.style.color = p.color;
+    txt.appendChild(n);
+    var role = { owner: T('dueño de la sala'), mod: T('moderador') }[p.role];
+    if (role) txt.appendChild(el('small', '', role));
+    b.appendChild(txt);
+    return b;
+  }
+  function roomMembers() {
+    var r = state.joined[state.current];
+    return (r && r.members) || [];
+  }
+  function matchPeople(q) {
+    var f = fold(q);
+    var list = roomMembers().filter(function (p) {
+      return p.id && (!state.me || p.id !== state.me.id) && fold(p.nick).indexOf(f) >= 0;
+    });
+    // Primero quien empieza por lo escrito.
+    list.sort(function (a, b) {
+      var sa = fold(a.nick).indexOf(f) === 0 ? 0 : 1;
+      var sb = fold(b.nick).indexOf(f) === 0 ? 0 : 1;
+      return sa - sb || a.nick.localeCompare(b.nick);
+    });
+    return list.slice(0, 12);
+  }
 
   /** Mira la palabra que se está escribiendo: si empieza por ! o @, enseña sugerencias. */
   function updateSuggestions() {
@@ -1181,7 +1222,16 @@
     });
     return encodeMentions(text);
   }
-  function encodeMentions(text) { return text; }
+  /** @nick → {@id} si esa persona está en la sala (el id no cambia aunque cambie de nick). */
+  function encodeMentions(text) {
+    var people = roomMembers();
+    return text.replace(/(^|\s)@([^\s@!.,;:?()]{2,20})(?=$|[\s.,;:!?)])/g, function (all, sp, nick) {
+      for (var i = 0; i < people.length; i++) {
+        if (people[i].id && fold(people[i].nick) === fold(nick)) return sp + '{@' + people[i].id + '}';
+      }
+      return all;
+    });
+  }
 
   function insert(text) {
     var t = $('texto');
