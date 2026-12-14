@@ -10,3 +10,4 @@ debug-apks/
 
 docs/*
 !docs/releases/
+!docs/architecture-audit/
