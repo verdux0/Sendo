@@ -28,8 +28,8 @@ retoma leyendo los dos.
 | 3.3 | Fallos de sesión: N1 (sesiones solapadas), N2 (stop), N5 (cancelación tragada) | hecha |
 | 3.4 | Fallos de app: P1 (visitantes), P2 (aviso Wi-Fi), P3 (servicio sin proteger), P4 (historial) | hecha |
 | 3.5 | Código muerto comprobado | hecha |
-| 3.6 | Duplicidades marcadas U | pendiente |
-| 4 | Verificación final, `ARCHITECTURE.md`, `FLOW_DIAGRAMS.md`, limitaciones | pendiente |
+| 3.6 | Duplicidades marcadas U | hecha |
+| 4 | Verificación final, `ARCHITECTURE.md`, `FLOW_DIAGRAMS.md`, limitaciones | hecha |
 
 Necesitan decisión del usuario (no se tocan sin ella): S3 (proteger archivos de salas privadas:
 cambia cómo piden archivos las páginas), N6 (rango de puertos), dividir `ChatHub`,

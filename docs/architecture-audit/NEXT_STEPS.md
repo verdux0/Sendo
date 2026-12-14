@@ -1,8 +1,12 @@
 # Siguiente tarea
 
-Etapa 3.6: duplicidades marcadas **U** en `DUPLICATIONS.md` que quedan: texto del problema de
-contraseña, título de sección, sí/no y buscar persona en `ChatHub`, leer cuerpo con tope y
-rechazo en el servidor, id aleatorio, carga de plantillas. (Cubo de fichas y `applyProfile` ya
-hechos.)
+Alcance autorizado de la auditoría: terminado. Lo que queda necesita decisión del usuario o
+pruebas en móvil:
 
-Después: etapa 4 (ARCHITECTURE.md, FLOW_DIAGRAMS.md, verificación final, limitaciones).
+1. Probar en un móvil el APK de esta rama (lista en `TEST_RESULTS.md`, «No verificado»).
+2. Decidir S3 (archivos de salas privadas); recomendación en `ARCHITECTURE.md`, propuesta 1.
+3. Decidir si se hacen las divisiones grandes (`ChatHub`, `SendSession.start`, `AppRoute`) y el
+   rango de puertos único (N6).
+4. Sin tocar y documentados: S4-S10, C3-C6, N3, N4, N7, P5-P7 (`AUDIT.md`).
+5. Pendiente de antes de la auditoría: chats privados 1 a 1 (esperan respuesta a tres preguntas)
+   y fase 5b (unir redes).

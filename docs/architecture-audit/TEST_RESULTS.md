@@ -20,3 +20,21 @@ Comprobación completa: `./gradlew lint testDebugUnitTest assembleDebug` y ktlin
 No hay pruebas de `app` ni de `core:data` (0 archivos de prueba). No hay pruebas instrumentadas:
 lo que depende de Android real (Wi-Fi, hotspot, BLE, servicio, `content://`) solo se verifica a
 mano en un móvil.
+
+## Final de la auditoría (4de3439, 2026-12-14)
+
+- Compilación: correcta (`assembleDebug`).
+- Pruebas: 219 (9 nuevas), 0 fallos, 0 errores, 1 saltada (`WebDemo`).
+  - Nuevas: `pagesAndScriptsAreNeverShownInsideTheServer`, `onlyPagesFromTheLocalNetworkMayReadTheBeacon`,
+    `websocketFromAnotherSiteIsRefused`, `websocketFromTheServerPageIsAccepted`, 3 de `LocalOriginTest`,
+    `oneConnectionCannotFloodEntriesOrPasses`, `restartingWaitsForTheOldSessionToCloseFirst`; ampliada
+    `privateRoomsNeedAnInvitationAndStayHiddenFromOthers` (expulsar quita la entrada).
+  - `restartingWaits…` comprobada fallando sin su arreglo.
+- ktlint: sin avisos. Lint: 0 errores, mismos avisos que la partida (app 42, server 5, network 4).
+- JS: `node --check` de los `<script>` de `sendo.html`, `biblioteca.html` e `i18n.js`.
+
+### No ejecutado / no verificado
+- No hay pruebas de `app` ni pruebas instrumentadas: los cambios de app (3.4, 3.5, 3.6) solo están
+  compilados y pasados por lint.
+- Sin probar en móvil: WebView de la app con la comprobación de `Origin`, «permitir visitantes»
+  desde el arranque, reinicio real de sesión, página del chat tras quitar CSS/JS muerto.

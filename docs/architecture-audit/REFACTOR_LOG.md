@@ -64,3 +64,14 @@
   `InterfaceResolver.pickForMode`, `SubnetProbe.find`): sirven para probar.
 - Pruebas: completa en verde, 219 (210 de partida + 9 nuevas), 0 fallos, 1 saltada; lint 0
   errores (mismos avisos que la partida); ktlint limpio; `node --check` de las páginas.
+
+## Etapa 3.6 — duplicidades
+- Objetivo: unificar las marcadas **U** en `DUPLICATIONS.md`.
+- Cambios:
+  - `core:chat`: `yesNo()` sustituye a tres copias del parser sí/no; `passByNick()` y el texto
+    `NO_SUCH_NICK` a cuatro búsquedas de persona por nick.
+  - `core:server`: nuevo `Common.kt` con `randomId`, `readCapped`/`readCappedText`, `reject` y
+    `webResource`; quita tres generadores de id, dos lectores con tope, dos respuestas de rechazo
+    (`refuse` usaba otro juego de caracteres) y tres cargadores de plantillas.
+  - `app`: un solo `passwordProblemText` y un solo `SectionTitle` (`HomeSection` era igual).
+- Pruebas: ver etapa 4.
