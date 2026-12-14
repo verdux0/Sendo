@@ -142,8 +142,6 @@ class SendoApplication : Application() {
         )
     }
 
-    private val persisted: MutableSet<Uri> = ConcurrentHashMap.newKeySet()
-
     /** Balizas de los servidores cercanos por Bluetooth LE (v2, fase 5a). */
     private val nearbyTransport: NearbyTransport by lazy { BleNearbyTransport(this) }
 
@@ -183,11 +181,20 @@ class SendoApplication : Application() {
     }
 
     /** Historial de lo compartido por red (v2, fase 4): permisos, no copias. */
-    val history: SharedHistory by lazy { SharedHistory(this) }
+    val history: SharedHistory by lazy { SharedHistory(this, onDropped = { fileAccess.releaseUnused(it) }) }
+
+    /** El único que toma y devuelve los permisos de lectura de los archivos elegidos. */
+    val fileAccess: FileAccess by lazy {
+        FileAccess(contentResolver) {
+            history.keptUris() + session.items.value.mapNotNull { (it.file as? ContentUriFile)?.uri }
+        }
+    }
 
     /** Lo que esta app comparte por referencia en el servidor de otro (v2). */
     val references: ReferenceSharing by lazy {
-        ReferenceSharing(this, appScope, nick = { _profile.value?.nick.orEmpty() }, history = history)
+        ReferenceSharing(this, appScope, nick = {
+            _profile.value?.nick.orEmpty()
+        }, history = history, files = fileAccess)
     }
 
     private val _hostReshare = MutableStateFlow(0)
@@ -207,7 +214,10 @@ class SendoApplication : Application() {
     @Volatile
     private var hostNet: String? = null
 
-    /** Los archivos del dueño con permiso permanente que hay ahora en su biblioteca. */
+    /**
+     * Los archivos del dueño que hay ahora en su biblioteca. Se apuntan sobre la marcha porque, al
+     * parar, la biblioteca ya está vacía cuando hay que guardarlos en el historial.
+     */
     @Volatile
     private var hostFiles: List<Pair<String, String>> = emptyList()
 
@@ -228,10 +238,7 @@ class SendoApplication : Application() {
             val stored = history.load().filter { it.host && it.net == net && it.uri !in shown }.distinctBy { it.uri }
             val (alive, gone) = stored.partition { history.readable(contentResolver, it.uri) }
             history.remove { e -> e.host && gone.any { it.uri == e.uri } }
-            val files = alive.mapNotNull { e ->
-                runCatching { ContentUriFile.from(contentResolver, Uri.parse(e.uri)) }.getOrNull()
-                    ?.also { persisted.add(it.uri) }
-            }
+            val files = fileAccess.open(alive.map { Uri.parse(it.uri) })
             if (files.isNotEmpty()) session.addFiles(files)
             reportMissing(gone.map { it.name })
         }
@@ -258,9 +265,10 @@ class SendoApplication : Application() {
         val net = hostNet ?: return
         hostNet = null
         _hostReshare.value = 0
-        val files = hostFiles
+        // Solo lo que tiene permiso permanente se puede volver a abrir otro día.
+        val kept = fileAccess.kept()
+        val files = hostFiles.filter { (uri, _) -> Uri.parse(uri) in kept }
         hostFiles = emptyList()
-        val keep = files.map { it.first }.toSet()
         history.update { before ->
             val ids = before.filter { it.host && it.net == net }.associate { it.uri to it.fileId }
             before.filter { !(it.host && it.net == net) } +
@@ -268,7 +276,6 @@ class SendoApplication : Application() {
                     SharedHistory.Entry(net, "", "", ids[uri] ?: uri.hashCode().toString(), uri, name, host = true)
                 }
         }
-        keep.forEach { persisted.remove(Uri.parse(it)) }
     }
 
     private val _local = MutableStateFlow<LocalLookup>(LocalLookup.Searching)
@@ -342,16 +349,17 @@ class SendoApplication : Application() {
         // Si el sistema mató la app a mitad de una sesión, no quedan subidas huérfanas ni permisos.
         appScope.launch(Dispatchers.IO) {
             uploadDir.listFiles()?.forEach { it.deleteRecursively() }
-            // Menos lo compartido por referencia, que se puede volver a compartir (v2).
-            val kept = history.keptUris()
-            contentResolver.persistedUriPermissions.filter { it.uri !in kept }.forEach { release(it.uri) }
+            // Menos lo del historial, que se puede volver a compartir (v2).
+            fileAccess.releaseAllUnused()
         }
         // Al terminar la sesión se devuelven los permisos de lectura de los archivos del dueño.
         appScope.launch {
             session.state.distinctUntilChangedBy { it.isActive }.collect {
                 if (!it.isActive) {
-                    withContext(Dispatchers.IO) { rememberHosting() }
-                    releaseAll()
+                    withContext(Dispatchers.IO) {
+                        rememberHosting()
+                        fileAccess.releaseAllUnused()
+                    }
                 }
             }
         }
@@ -364,23 +372,9 @@ class SendoApplication : Application() {
         appScope.launch {
             session.items.collect { items ->
                 hostFiles = items.filter { it.owner == Owner.Host }.mapNotNull { item ->
-                    val uri = (item.file as? ContentUriFile)?.uri?.takeIf { it in persisted } ?: return@mapNotNull null
+                    val uri = (item.file as? ContentUriFile)?.uri ?: return@mapNotNull null
                     uri.toString() to item.file.name
                 }
-            }
-        }
-    }
-
-    /**
-     * Pide a Android que mantenga el permiso de lectura de lo elegido con el selector. Sin esto,
-     * el permiso temporal puede caducar mientras se comparte y la descarga falla con
-     * «Permission Denial». Lo que llega por «Compartir» no lo admite y se ignora en silencio.
-     */
-    fun keepAccess(uris: List<Uri>) {
-        uris.forEach { uri ->
-            runCatching {
-                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                persisted.add(uri)
             }
         }
     }
@@ -389,14 +383,7 @@ class SendoApplication : Application() {
     fun removeItem(item: LibraryItem) {
         session.remove(item.id)
         val uri = (item.file as? ContentUriFile)?.uri ?: return
-        if (session.items.value.none { (it.file as? ContentUriFile)?.uri == uri }) release(uri)
-    }
-
-    private fun releaseAll() = persisted.toList().forEach(::release)
-
-    private fun release(uri: Uri) {
-        runCatching { contentResolver.releasePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-        persisted.remove(uri)
+        appScope.launch(Dispatchers.IO) { fileAccess.releaseUnused(listOf(uri)) }
     }
 
     fun setNetwork(value: NetworkSettings) {

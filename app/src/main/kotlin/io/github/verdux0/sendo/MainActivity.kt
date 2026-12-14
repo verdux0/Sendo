@@ -44,7 +44,6 @@ import io.github.verdux0.sendo.core.network.FoundServer
 import io.github.verdux0.sendo.core.network.LocalOnlyHotspotSource
 import io.github.verdux0.sendo.core.network.NetMode
 import io.github.verdux0.sendo.core.qr.JoinTarget
-import io.github.verdux0.sendo.core.server.ContentUriFile
 import io.github.verdux0.sendo.core.server.LibraryItem
 import io.github.verdux0.sendo.core.server.ServedFile
 import io.github.verdux0.sendo.core.session.EndReason
@@ -53,7 +52,6 @@ import io.github.verdux0.sendo.core.session.SessionState
 import io.github.verdux0.sendo.core.session.isActive
 import java.io.File
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -127,12 +125,7 @@ class MainActivity : ComponentActivity() {
 
     /** Lee nombre, tamaño y tipo, y comprueba que se puede abrir: lo ilegible no se publica. */
     private suspend fun readFiles(uris: List<Uri>): List<ServedFile> = withContext(Dispatchers.IO) {
-        app.keepAccess(uris)
-        uris.mapNotNull { uri ->
-            runCatching {
-                ContentUriFile.from(contentResolver, uri).also { file -> file.openAt(0).close() }
-            }.getOrNull()
-        }
+        app.fileAccess.open(uris)
     }
 
     /** Guarda una copia de un archivo subido por un visitante donde elija el dueño. */

@@ -5,7 +5,6 @@ import android.content.Intent
 import android.net.Uri
 import androidx.core.content.ContextCompat
 import io.github.verdux0.sendo.core.network.DiscoveryRules
-import io.github.verdux0.sendo.core.server.ContentUriFile
 import io.github.verdux0.sendo.core.server.LibraryItem
 import io.github.verdux0.sendo.core.server.Owner
 import io.github.verdux0.sendo.core.server.ServedFile
@@ -40,6 +39,7 @@ class ReferenceSharing(
     private val scope: CoroutineScope,
     private val nick: () -> String,
     private val history: SharedHistory,
+    private val files: FileAccess,
 ) {
     private val random = SecureRandom()
     private val thumbnails = Thumbnails()
@@ -61,18 +61,9 @@ class ReferenceSharing(
         scope.launch {
             val net = withContext(Dispatchers.IO) { history.currentNetwork() } ?: "t:$token"
             val refs = withContext(Dispatchers.IO) {
-                uris.mapNotNull { uri ->
-                    runCatching {
-                        runCatching {
-                            context.contentResolver.takePersistableUriPermission(
-                                uri,
-                                Intent.FLAG_GRANT_READ_URI_PERMISSION,
-                            )
-                        }
-                        val file = ContentUriFile.from(context.contentResolver, uri).also { it.openAt(0).close() }
-                        SharedHistory.Entry(net, token, room, newId(12), uri.toString(), file.name, host = false) to
-                            file
-                    }.getOrNull()
+                files.open(uris).map { file ->
+                    SharedHistory.Entry(net, token, room, newId(12), file.uri.toString(), file.name, host = false) to
+                        file
                 }
             }
             if (refs.isEmpty()) return@launch
@@ -109,12 +100,9 @@ class ReferenceSharing(
                     if (e.token == token) e else e.copy(token = token, room = "", net = net ?: e.net)
                 }
                 history.update { list -> list.filter { e -> e.host || alive.none { it.uri == e.uri } } + moved }
-                val files = moved.mapNotNull { e ->
-                    runCatching {
-                        SharedRef(e.fileId, e.room, ContentUriFile.from(context.contentResolver, Uri.parse(e.uri)))
-                    }.getOrNull()
-                }
-                files to gone.map { it.name.ifEmpty { Uri.parse(it.uri).lastPathSegment.orEmpty() } }
+                val opened = files.open(moved.map { Uri.parse(it.uri) }).associateBy { it.uri.toString() }
+                val refs = moved.mapNotNull { e -> opened[e.uri]?.let { SharedRef(e.fileId, e.room, it) } }
+                refs to gone.map { it.name.ifEmpty { Uri.parse(it.uri).lastPathSegment.orEmpty() } }
             }
             if (refs.isNotEmpty()) clientFor(base, token).share(refs)
             if (missing.isNotEmpty()) onMissing(missing)

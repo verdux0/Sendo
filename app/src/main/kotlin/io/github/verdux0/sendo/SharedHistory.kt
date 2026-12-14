@@ -2,7 +2,6 @@ package io.github.verdux0.sendo
 
 import android.content.ContentResolver
 import android.content.Context
-import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
@@ -21,7 +20,11 @@ import org.json.JSONObject
  *
  * Guarda lo del visitante (por referencia) y lo del anfitrión (su biblioteca) por separado.
  */
-class SharedHistory(private val context: Context) {
+class SharedHistory(
+    private val context: Context,
+    /** Archivos que dejan de estar en el historial: [FileAccess] devuelve su permiso si nadie más los usa. */
+    private val onDropped: (List<Uri>) -> Unit,
+) {
     data class Entry(
         val net: String,
         val token: String,
@@ -72,7 +75,7 @@ class SharedHistory(private val context: Context) {
     @Synchronized
     fun update(change: (List<Entry>) -> List<Entry>) = save(change(load()))
 
-    /** Guarda [list]; solo las últimas [MAX_NETWORKS] redes. Devuelve los permisos de las que salen. */
+    /** Guarda [list]; solo las últimas [MAX_NETWORKS] redes. Avisa de lo que sale. */
     @Synchronized
     fun save(list: List<Entry>) {
         val nets = list.map { it.net }.distinct().takeLast(MAX_NETWORKS).toSet()
@@ -85,16 +88,16 @@ class SharedHistory(private val context: Context) {
             )
         }
         runCatching { store.writeText(array.toString()) }
-        release(gone.map { it.uri }, kept)
+        dropped(gone)
     }
 
-    /** Quita las entradas que cumplan [drop] y devuelve sus permisos si nadie más los usa. */
+    /** Quita las entradas que cumplan [drop] y avisa de ellas. */
     @Synchronized
     fun remove(drop: (Entry) -> Boolean) {
         val (gone, kept) = load().partition(drop)
         if (gone.isEmpty()) return
         save(kept)
-        release(gone.map { it.uri }, kept)
+        dropped(gone)
     }
 
     /** Las direcciones con permiso que hay que conservar (no se devuelven al abrir la app). */
@@ -104,16 +107,8 @@ class SharedHistory(private val context: Context) {
     fun readable(resolver: ContentResolver, uri: String): Boolean =
         runCatching { resolver.openInputStream(Uri.parse(uri))?.use { true } ?: false }.getOrDefault(false)
 
-    private fun release(uris: List<String>, kept: List<Entry>) {
-        val still = kept.map { it.uri }.toSet()
-        uris.filter { it !in still }.distinct().forEach { uri ->
-            runCatching {
-                context.contentResolver.releasePersistableUriPermission(
-                    Uri.parse(uri),
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION,
-                )
-            }
-        }
+    private fun dropped(gone: List<Entry>) {
+        if (gone.isNotEmpty()) onDropped(gone.map { Uri.parse(it.uri) }.distinct())
     }
 
     private companion object {
