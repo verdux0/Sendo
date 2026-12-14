@@ -504,6 +504,7 @@
     document.querySelector('main').appendChild(p);
   }
 
+  var pollTimer = 0;
   function refresh() {
     fetch('/api/files/' + TOKEN + Q, { cache: 'no-store' })
       .then(function (r) {
@@ -521,47 +522,94 @@
         if (EMBED) { try { window.parent.sendoFiles(SALA, state.files.length); } catch (e) {} }
       })
       .catch(function () { /* sin red un momento: se reintenta */ })
-      .then(function () { if (!expired) setTimeout(refresh, 3000); });
+      .then(function () {
+        // Un solo temporizador aunque se llame a refresh() fuera de su turno (al acabar las subidas).
+        clearTimeout(pollTimer);
+        if (!expired) pollTimer = setTimeout(refresh, 3000);
+      });
   }
 
-  // Subidas de visitantes (B4-05): una a una, con barra de progreso.
+  // Subidas de visitantes (B4-05; v2): cada archivo es una petición aparte, de dos en dos. Un fallo
+  // no para a los demás y se puede reintentar; cada uno tiene su barra de progreso.
+  var PARALLEL_UPLOADS = 2, waiting = [], jobs = [], active = 0;
   function upload(files) {
     var nick = $('nick').value.trim();
     if (!nick) { $('nick').focus(); $('nick').placeholder = T('Escribe primero tu nickname'); return; }
     storageSet('sendo:nick', nick);
-    var queue = Array.prototype.slice.call(files);
-    var ul = $('colaSubidas');
-    function next() {
-      var f = queue.shift();
-      if (!f) { refresh(); return; }
-      var li = el('li');
-      li.appendChild(el('div', '', f.name + ' · ' + humanSize(f.size)));
-      var bar = document.createElement('progress');
-      bar.max = 100; bar.value = 0;
-      li.appendChild(bar);
-      var msg = el('div', 'meta', T('Subiendo…'));
-      li.appendChild(msg);
-      ul.insertBefore(li, ul.firstChild);
-      if (state.maxUploadBytes && f.size > state.maxUploadBytes) {
-        msg.className = 'err'; msg.textContent = T('Demasiado grande.'); bar.remove(); next(); return;
+    Array.prototype.forEach.call(files, function (f) {
+      var job = { file: f, nick: nick, state: 'waiting', pct: 0 };
+      job.li = el('li');
+      job.li.appendChild(el('div', '', f.name + ' · ' + humanSize(f.size)));
+      job.bar = document.createElement('progress');
+      job.bar.max = 100; job.bar.value = 0;
+      job.li.appendChild(job.bar);
+      job.msg = el('div', 'meta', T('En cola…'));
+      job.li.appendChild(job.msg);
+      $('colaSubidas').appendChild(job.li);
+      jobs.push(job);
+      if (state.maxUploadBytes && f.size > state.maxUploadBytes) { finish(job, false, T('Demasiado grande.')); return; }
+      waiting.push(job);
+    });
+    pump();
+  }
+  function pump() {
+    while (active < PARALLEL_UPLOADS && waiting.length) send(waiting.shift());
+    uploadsChanged();
+  }
+  function send(job) {
+    active++;
+    job.state = 'up';
+    job.msg.className = 'meta';
+    job.msg.textContent = T('Subiendo…');
+    var xhr = new XMLHttpRequest();
+    xhr.open('POST', '/u/' + TOKEN + '?name=' + encodeURIComponent(job.file.name) + '&nick=' + encodeURIComponent(job.nick) + AMP);
+    xhr.setRequestHeader('Content-Type', job.file.type || 'application/octet-stream');
+    xhr.upload.onprogress = function (e) {
+      if (!e.lengthComputable) return;
+      job.pct = Math.floor(100 * e.loaded / e.total);
+      job.bar.value = job.pct;
+      uploadsChanged();
+    };
+    xhr.onload = function () {
+      active--;
+      if (xhr.status === 201) {
+        finish(job, true, T('Subido.'));
+        try { markDownloaded([JSON.parse(xhr.responseText).id]); } catch (e) {}
+      } else {
+        finish(job, false, T(xhr.responseText) || ('Error ' + xhr.status));
       }
-      var xhr = new XMLHttpRequest();
-      xhr.open('POST', '/u/' + TOKEN + '?name=' + encodeURIComponent(f.name) + '&nick=' + encodeURIComponent(nick) + AMP);
-      xhr.setRequestHeader('Content-Type', f.type || 'application/octet-stream');
-      xhr.upload.onprogress = function (e) { if (e.lengthComputable) bar.value = Math.floor(100 * e.loaded / e.total); };
-      xhr.onload = function () {
-        if (xhr.status === 201) {
-          bar.value = 100; msg.className = 'okmsg'; msg.textContent = T('Subido.');
-          try { markDownloaded([JSON.parse(xhr.responseText).id]); } catch (e) {}
-        } else {
-          msg.className = 'err'; msg.textContent = T(xhr.responseText) || ('Error ' + xhr.status);
-        }
-        next();
-      };
-      xhr.onerror = function () { msg.className = 'err'; msg.textContent = T('Se cortó la conexión.'); next(); };
-      xhr.send(f);
-    }
-    next();
+      pump();
+    };
+    xhr.onerror = function () { active--; finish(job, false, T('Se cortó la conexión.')); pump(); };
+    xhr.send(job.file);
+  }
+  function finish(job, ok, text) {
+    job.state = ok ? 'ok' : 'err';
+    job.msg.className = ok ? 'okmsg' : 'err';
+    job.msg.textContent = text;
+    if (ok) { job.pct = 100; job.bar.value = 100; return; }
+    job.bar.remove();
+    if (state.maxUploadBytes && job.file.size > state.maxUploadBytes) return;
+    var again = el('button', 'btn ghost', T('Reintentar'));
+    again.type = 'button';
+    again.style.minHeight = '2.5rem';
+    again.addEventListener('click', function () {
+      again.remove();
+      job.li.insertBefore(job.bar, job.msg);
+      job.bar.value = 0; job.pct = 0;
+      job.state = 'waiting';
+      job.msg.className = 'meta'; job.msg.textContent = T('En cola…');
+      waiting.push(job);
+      pump();
+    });
+    job.li.appendChild(again);
+    uploadsChanged();
+  }
+  var wasBusy = false;
+  function uploadsChanged() {
+    var busy = active > 0 || waiting.length > 0;
+    if (wasBusy && !busy) refresh();
+    wasBusy = busy;
   }
 
   // Si ya hay nickname (el del chat, mismo pase), no se vuelve a pedir: se sube con él.

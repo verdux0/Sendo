@@ -49,6 +49,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import io.github.verdux0.sendo.core.network.DiscoveryRules
 
+/** Todos los archivos que devuelve un selector: uno en `data` o varios en `clipData`. */
+internal fun pickedUris(data: Intent?): Array<Uri>? {
+    if (data == null) return null
+    val clip = data.clipData
+    val many = if (clip == null) emptyList() else (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
+    val all = (many + listOfNotNull(data.data)).distinct()
+    return all.takeIf { it.isNotEmpty() }?.toTypedArray()
+}
+
 /**
  * El chat dentro de la app (C5-05): la misma página web que ve quien entra con el navegador, para
  * que la app sea su reflejo. Navega dentro del servidor de [url] y, desde la 1.6 (R7-03), a la
@@ -72,8 +81,10 @@ fun ChatWebScreen(
     var pendingFiles by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
 
     val chooser = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val picked = WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data)
-        pendingFiles?.onReceiveValue(if (result.resultCode == Activity.RESULT_OK) picked else null)
+        // FileChooserParams.parseResult solo lee un archivo: con varios, Android los manda en
+        // ClipData y parseResult devolvía null, así que la página no recibía ninguno (v2).
+        val picked = if (result.resultCode == Activity.RESULT_OK) pickedUris(result.data) else null
+        pendingFiles?.onReceiveValue(picked)
         pendingFiles = null
     }
 
