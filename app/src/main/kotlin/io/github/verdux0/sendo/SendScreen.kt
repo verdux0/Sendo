@@ -120,6 +120,8 @@ class SendActions(
     val onSettings: () -> Unit,
     val onBridge: (BridgeAction) -> Unit,
     val onBridgeStop: () -> Unit,
+    /** Volver a mirar la Wi-Fi actual (al entrar en «¿Dónde crearlo?»). */
+    val onCheckNetwork: () -> Unit,
 )
 
 /** Qué pide la tarjeta del puente: enseñar el QR, o leer el del otro con foto o de la galería. */
@@ -139,6 +141,7 @@ fun SendScreen(
     version: String,
     notice: Int?,
     here: Boolean,
+    checking: Boolean,
     actions: SendActions,
 ) {
     Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -153,6 +156,7 @@ fun SendScreen(
             version,
             notice,
             here,
+            checking,
             actions,
         )
     }
@@ -169,6 +173,7 @@ private fun ScreenContent(
     version: String,
     notice: Int?,
     here: Boolean,
+    checking: Boolean,
     actions: SendActions,
 ) {
     Column(
@@ -202,7 +207,7 @@ private fun ScreenContent(
             }
         }
         when (state) {
-            SessionState.Idle -> IdleContent(offer, network, profile, here, actions)
+            SessionState.Idle -> IdleContent(offer, network, profile, here, checking, actions)
             SessionState.StartingNetwork -> Text(stringResource(R.string.starting_network))
             is SessionState.Sharing -> SharingContent(state, items, chatReady, actions)
             is SessionState.Finished -> FinishedContent(state, actions)
@@ -229,9 +234,13 @@ private fun IdleContent(
     network: NetworkSettings,
     profile: Profile,
     here: Boolean,
+    checking: Boolean,
     actions: SendActions,
 ) {
     var step by rememberSaveable { mutableIntStateOf(1) }
+    // v2: cada vez que se entra en «¿Dónde crearlo?» se vuelve a mirar la red (y mientras se está
+    // aquí, la app sigue los cambios de Wi-Fi).
+    LaunchedEffect(step) { if (step == 2) actions.onCheckNetwork() }
     if (offer != null) {
         Text(
             pluralStringResource(R.plurals.shared_title, offer.files.size, offer.files.size),
@@ -274,6 +283,13 @@ private fun IdleContent(
     } else {
         var ownOpen by rememberSaveable { mutableStateOf(false) }
         Text(stringResource(R.string.create_step2), style = MaterialTheme.typography.headlineSmall)
+        if (checking && !here) {
+            Text(
+                stringResource(R.string.create_checking_wifi),
+                style = MaterialTheme.typography.bodySmall,
+                color = SendoColors.Grey,
+            )
+        }
         if (here) {
             OutlinedButton(onClick = {
                 actions.onChoose(SendMode.SAME_WIFI)

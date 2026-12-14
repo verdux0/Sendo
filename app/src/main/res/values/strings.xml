@@ -223,4 +223,5 @@
     <string name="diag_signal">Diagnosticar señal</string>
     <string name="diag_again">Repetir</string>
     <string name="diag_not_yet">Aún sin diagnosticar.</string>
+    <string name="create_checking_wifi">Comprobando la Wi-Fi actual…</string>
 </resources>

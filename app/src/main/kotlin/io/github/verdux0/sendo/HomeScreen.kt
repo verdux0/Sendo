@@ -266,7 +266,14 @@ fun HomeScreen(
  * no (o se pide otra red), el lector de QR: cámara, foto o enlace pegado. El diagnóstico está en Ajustes.
  */
 @Composable
-fun JoinScreen(localServer: FoundServer?, joiningWifi: String?, problem: JoinProblem?, actions: HomeActions) {
+fun JoinScreen(
+    localServer: FoundServer?,
+    /** Buscando en esta Wi-Fi: antes de decir que no hay servidor. */
+    searching: Boolean,
+    joiningWifi: String?,
+    problem: JoinProblem?,
+    actions: HomeActions,
+) {
     HomeFrame {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -282,6 +289,13 @@ fun JoinScreen(localServer: FoundServer?, joiningWifi: String?, problem: JoinPro
         if (localServer != null) {
             LocalServerCard(localServer, actions)
         } else {
+            if (searching) {
+                Text(
+                    stringResource(R.string.home_searching),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = SendoColors.Green,
+                )
+            }
             JoinCard(joiningWifi, problem, actions)
         }
     }

@@ -112,6 +112,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        // v2: al volver (quizá tras cambiar de Wi-Fi en Ajustes de Android) se mira la red otra vez.
+        app.onForeground()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -173,8 +179,7 @@ class MainActivity : ComponentActivity() {
         var chatExtra by rememberSaveable { mutableStateOf("") }
         var problem by remember { mutableStateOf<JoinProblem?>(null) }
         val local by app.local.collectAsState()
-        // v2, fase 1: la búsqueda empieza al abrir la app, mientras se rellena el registro.
-        LaunchedEffect(Unit) { app.lookForLocalServer() }
+        val searching by app.searching.collectAsState()
         // Servidores de esta Wi-Fi por los que ya se ha preguntado: no se repite la pregunta.
         var asked by rememberSaveable { mutableStateOf(emptyList<String>()) }
         // Se dijo «No» al servidor de la red: Unirse / Crear en modo «fuera».
@@ -322,6 +327,11 @@ class MainActivity : ComponentActivity() {
             if (own !in ownLinks) ownLinks = ownLinks + own
         }
 
+        // v2: mientras se ven las pantallas de entrada (registro, Unirse / Crear) se vigila la red:
+        // un servidor recién creado aparece solo y un cambio de Wi-Fi se nota sin reiniciar la app.
+        if (state == SessionState.Idle && chatUrl == null) {
+            LaunchedEffect(Unit) { app.watchForServers() }
+        }
         val current = profile ?: return
         val openChat = chatUrl
         val homeActions = HomeActions(
@@ -340,6 +350,8 @@ class MainActivity : ComponentActivity() {
                 problem = null
                 qrOnly = false
                 screen = Screen.JOIN
+                // Siempre una búsqueda nueva antes de decir que aquí no hay servidor.
+                app.lookForLocalServer()
             },
             onBack = { screen = Screen.HOME },
             onCreate = { screen = Screen.SERVER },
@@ -441,6 +453,7 @@ class MainActivity : ComponentActivity() {
             screen == Screen.JOIN && offer == null && state == SessionState.Idle -> {
                 JoinScreen(
                     localServer = if (qrOnly) null else (local as? LocalLookup.Found)?.server,
+                    searching = !qrOnly && searching,
                     joiningWifi = joiningWifi,
                     problem = problem,
                     actions = homeActions,
@@ -449,7 +462,10 @@ class MainActivity : ComponentActivity() {
 
             else -> SendRoute(
                 profile = current,
+                // El último resultado manda (sin parpadeos en cada búsqueda periódica); antes de crear
+                // en la red actual se vuelve a comprobar igualmente (R7-05).
                 here = (local as? LocalLookup.None)?.onWifi == true,
+                checking = searching || local == LocalLookup.Searching,
                 chatReady = hostChatUrl != null,
                 hostChatUrl = hostChatUrl,
                 onBackHome = { screen = Screen.HOME },
@@ -470,6 +486,8 @@ class MainActivity : ComponentActivity() {
         profile: Profile,
         /** Se puede crear en la Wi-Fi actual: hay Wi-Fi y no tiene servidor. */
         here: Boolean,
+        /** Se está mirando la red: «En la red actual» aún no se sabe. */
+        checking: Boolean,
         chatReady: Boolean,
         hostChatUrl: String?,
         onBackHome: () -> Unit,
@@ -680,6 +698,7 @@ class MainActivity : ComponentActivity() {
             onSettings = onSettings,
             onBridge = ::askBridge,
             onBridgeStop = { session.stopBridge() },
+            onCheckNetwork = { app.lookForLocalServer() },
         )
         val bridgeUi = BridgeUi(bridge, session.bridgeSupported)
         val sharing = state as? SessionState.Sharing
@@ -744,6 +763,7 @@ class MainActivity : ComponentActivity() {
             version = BuildConfigInfo.versionName(this),
             notice = notice,
             here = here,
+            checking = checking,
             actions = actions,
         )
     }

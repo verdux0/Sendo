@@ -4,6 +4,11 @@ import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.LinkProperties
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.Uri
 import android.os.Build
 import androidx.core.content.ContextCompat
@@ -168,6 +173,7 @@ class SendoApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
+        listenToWifiChanges()
         appScope.launch {
             runCatching { networkStore.settings.first() }.onSuccess { _network.value = it }
             // Se guarda al dejar de escribir un momento, no en cada tecla.
@@ -337,10 +343,89 @@ class SendoApplication : Application() {
     fun lookForLocalServer() {
         lookup?.cancel()
         if (session.state.value.isActive) return
-        _local.value = LocalLookup.Searching
+        // v2: el último resultado se queda mientras se busca de nuevo (sin parpadeos en Unirse).
+        _searching.value = true
         lookup = appScope.launch {
-            val found = runCatching { existingServer() }.getOrNull()
-            _local.value = if (found != null) LocalLookup.Found(found) else LocalLookup.None(wifiAddress() != null)
+            try {
+                val found = runCatching { existingServer() }.getOrNull()
+                _local.value = if (found != null) LocalLookup.Found(found) else LocalLookup.None(wifiAddress() != null)
+            } finally {
+                _searching.value = false
+            }
+        }
+    }
+
+    private val _searching = MutableStateFlow(false)
+
+    /** Hay una búsqueda en marcha (el resultado de [local] puede ser de antes). */
+    val searching: StateFlow<Boolean> = _searching.asStateFlow()
+
+    /** Pantallas de entrada a la vista (registro, Unirse / Crear): solo entonces se vigila la red. */
+    @Volatile
+    private var watching = false
+    private var networkDebounce: Job? = null
+
+    /**
+     * Mientras se ven las pantallas de entrada (v2): escucha sin parar los anuncios mDNS (un
+     * servidor recién creado aparece solo) y repite la búsqueda completa cada poco, por si mDNS no
+     * pasa. Termina al salir de esas pantallas (se cancela la corrutina).
+     */
+    suspend fun watchForServers(): Unit = coroutineScope {
+        watching = true
+        try {
+            lookForLocalServer()
+            launch {
+                discovery.browse().collect { list ->
+                    if (session.state.value.isActive) return@collect
+                    val current = (_local.value as? LocalLookup.Found)?.server
+                    val fresh = list.sortedBy {
+                        it.since
+                    }.firstOrNull { it.link != current?.link && reachable(it.link) }
+                    if (current == null && fresh != null) _local.value = LocalLookup.Found(fresh)
+                    // El que teníamos ya no se anuncia: se comprueba de verdad.
+                    if (current != null && list.none { it.link == current.link }) lookForLocalServer()
+                }
+            }
+            while (true) {
+                delay(WATCH_EVERY_MILLIS)
+                if (!_searching.value) lookForLocalServer()
+            }
+        } finally {
+            watching = false
+        }
+    }
+
+    /** La app vuelve a primer plano: si se ven las pantallas de entrada, se mira la red otra vez. */
+    fun onForeground() {
+        if (watching) lookForLocalServer()
+    }
+
+    /**
+     * Avisos de Android al conectarse, desconectarse o cambiar de Wi-Fi (v2). Se escuchan todas las
+     * Wi-Fi, también las que no tienen internet (la de un móvil no lo tiene).
+     */
+    private fun listenToWifiChanges() {
+        val connectivity = getSystemService(ConnectivityManager::class.java) ?: return
+        val request = NetworkRequest.Builder()
+            .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+            .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .build()
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) = wifiChanged()
+
+            override fun onLost(network: Network) = wifiChanged()
+
+            override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) = wifiChanged()
+        }
+        runCatching { connectivity.registerNetworkCallback(request, callback) }
+    }
+
+    private fun wifiChanged() {
+        networkDebounce?.cancel()
+        networkDebounce = appScope.launch {
+            // Al conectarse llegan varios avisos seguidos y la IP tarda un momento: se espera un poco.
+            delay(NETWORK_SETTLE_MILLIS)
+            if (watching) lookForLocalServer()
         }
     }
 
@@ -385,6 +470,8 @@ class SendoApplication : Application() {
         const val HANDOFF_TRIES = 20
         const val HANDOFF_STEP_MILLIS = 500L
         const val WIFI_FIND_TRIES = 2
+        const val WATCH_EVERY_MILLIS = 20_000L
+        const val NETWORK_SETTLE_MILLIS = 1_200L
         const val WIFI_FIND_STEP_MILLIS = 1_500L
     }
 }

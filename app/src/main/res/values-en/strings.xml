@@ -212,4 +212,5 @@
     <string name="diag_signal">Check signal</string>
     <string name="diag_again">Again</string>
     <string name="diag_not_yet">Not checked yet.</string>
+    <string name="create_checking_wifi">Checking the current Wi-Fi…</string>
 </resources>
