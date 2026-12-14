@@ -13,6 +13,7 @@
     'Buscando el móvil que sigue con el servidor': 'Looking for the phone that takes over the server',
     'Reconectando con': 'Reconnecting to', 'intento': 'attempt',
     'Puede que su móvil haya cambiado de red o se haya ido. Si tienes su QR, vuelve a escanearlo.': 'Its phone may have changed network or left. If you have its QR, scan it again.',
+    'Subiendo': 'Uploading', 'de': 'of', 'subidos': 'uploaded', 'con error': 'failed',
     'En cola…': 'Queued…', 'Reintentar': 'Retry',
     'Ver': 'View', 'Foto': 'Photo', 'Pellizca o toca dos veces para ampliar.': 'Pinch or double-tap to zoom.',
     'Lista': 'List', 'Cuadros': 'Grid', 'Vista': 'View', 'Ajustes': 'Settings', 'ajustes': 'settings',

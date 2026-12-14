@@ -116,6 +116,10 @@
   .panel label.btn { display: inline-flex; font-size: 1rem; color: var(--accent-text); margin: 0; }
   .uploads { list-style: none; padding: 0; margin: 0.75rem 0 0; display: grid; gap: 0.5rem; }
   .uploads li { font-size: 0.9rem; }
+  /* v2: la cola de subidas plegada muestra solo el resumen («Subiendo 3 de 7, 45 %»). */
+  .queue { margin-top: 0.75rem; }
+  .queue summary { cursor: pointer; min-height: 2.75rem; display: flex; align-items: center; gap: 0.5rem; font-weight: 600; }
+  .queue summary progress { flex: 1; }
   progress { width: 100%; height: 0.5rem; accent-color: var(--accent); }
   .err { color: var(--danger); }
   .okmsg { color: var(--green-light); }
@@ -177,7 +181,10 @@
       <input type="file" id="ficheros" multiple hidden>
     </div>
     <p class="meta" id="limite"></p>
-    <ul class="uploads" id="colaSubidas"></ul>
+    <details class="queue" id="cola" hidden>
+      <summary id="colaResumen"></summary>
+      <ul class="uploads" id="colaSubidas"></ul>
+    </details>
   </section>
   <div class="grid" id="lista"></div>
   <p class="empty" id="vacio" hidden></p>
@@ -536,8 +543,11 @@
     var nick = $('nick').value.trim();
     if (!nick) { $('nick').focus(); $('nick').placeholder = T('Escribe primero tu nickname'); return; }
     storageSet('sendo:nick', nick);
+    // Una tanda nueva con la anterior ya terminada: se empieza la lista de cero.
+    if (!active && !waiting.length) { jobs = []; $('colaSubidas').textContent = ''; }
+    $('cola').hidden = false;
     Array.prototype.forEach.call(files, function (f) {
-      var job = { file: f, nick: nick, state: 'waiting', pct: 0 };
+      var job = { file: f, nick: nick, state: 'waiting', pct: 0, loaded: 0 };
       job.li = el('li');
       job.li.appendChild(el('div', '', f.name + ' · ' + humanSize(f.size)));
       job.bar = document.createElement('progress');
@@ -567,6 +577,7 @@
     xhr.upload.onprogress = function (e) {
       if (!e.lengthComputable) return;
       job.pct = Math.floor(100 * e.loaded / e.total);
+      job.loaded = e.loaded;
       job.bar.value = job.pct;
       uploadsChanged();
     };
@@ -587,7 +598,7 @@
     job.state = ok ? 'ok' : 'err';
     job.msg.className = ok ? 'okmsg' : 'err';
     job.msg.textContent = text;
-    if (ok) { job.pct = 100; job.bar.value = 100; return; }
+    if (ok) { job.pct = 100; job.loaded = job.file.size; job.bar.value = 100; uploadsChanged(); return; }
     job.bar.remove();
     if (state.maxUploadBytes && job.file.size > state.maxUploadBytes) return;
     var again = el('button', 'btn ghost', T('Reintentar'));
@@ -596,7 +607,7 @@
     again.addEventListener('click', function () {
       again.remove();
       job.li.insertBefore(job.bar, job.msg);
-      job.bar.value = 0; job.pct = 0;
+      job.bar.value = 0; job.pct = 0; job.loaded = 0;
       job.state = 'waiting';
       job.msg.className = 'meta'; job.msg.textContent = T('En cola…');
       waiting.push(job);
@@ -607,9 +618,38 @@
   }
   var wasBusy = false;
   function uploadsChanged() {
+    summarize();
     var busy = active > 0 || waiting.length > 0;
     if (wasBusy && !busy) refresh();
     wasBusy = busy;
+  }
+
+  function summarize() {
+    var total = jobs.length;
+    if (!total) return;
+    var ok = 0, err = 0, bytes = 0, sent = 0;
+    jobs.forEach(function (j) {
+      if (j.state === 'ok') ok++;
+      if (j.state === 'err') err++;
+      bytes += j.file.size || 0;
+      sent += j.state === 'ok' ? (j.file.size || 0) : (j.state === 'err' ? 0 : j.loaded);
+    });
+    var pct = bytes ? Math.floor(100 * sent / bytes) : 0;
+    var box = $('colaResumen');
+    box.textContent = '';
+    var text;
+    if (active || waiting.length) {
+      text = T('Subiendo') + ' ' + Math.min(total, ok + err + 1) + ' ' + T('de') + ' ' + total + ', ' + pct + ' %';
+    } else {
+      text = ok + ' ' + T('de') + ' ' + total + ' ' + T('subidos');
+      if (err) text += ', ' + err + ' ' + T('con error');
+    }
+    box.appendChild(el('span', err ? 'err' : '', text));
+    if (active || waiting.length) {
+      var bar = document.createElement('progress');
+      bar.max = 100; bar.value = pct;
+      box.appendChild(bar);
+    }
   }
 
   // Si ya hay nickname (el del chat, mismo pase), no se vuelve a pedir: se sube con él.
