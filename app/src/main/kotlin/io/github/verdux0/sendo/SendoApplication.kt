@@ -329,10 +329,12 @@ class SendoApplication : Application() {
             _profile.value = loaded
             // Lo guardado vale desde el principio (antes, «permitir visitantes» no llegaba a la
             // sesión hasta que se tocaba el ajuste).
-            applyProfile(loaded)
+            applyProfile(loaded, before = null)
+            var applied: Profile = loaded
             _profile.drop(1).collectLatest { value ->
                 if (value == null) return@collectLatest
-                applyProfile(value)
+                applyProfile(value, before = applied)
+                applied = value
                 delay(SAVE_DELAY_MILLIS)
                 runCatching { profileStore.save(value) }
             }
@@ -416,11 +418,15 @@ class SendoApplication : Application() {
         _shared.value = SharedOffer(files)
     }
 
-    private fun applyProfile(value: Profile) {
-        session.setServerName(value.serverName)
-        session.setAllowRooms(value.allowRooms)
+    /**
+     * Lleva a la sesión lo que del perfil le importa, solo si ha cambiado respecto a [before]
+     * (null: todo, al cargar). Cambiar la letra o el color no vuelve a anunciar el servidor.
+     */
+    private fun applyProfile(value: Profile, before: Profile?) {
+        if (before?.serverName != value.serverName) session.setServerName(value.serverName)
+        if (before?.allowRooms != value.allowRooms) session.setAllowRooms(value.allowRooms)
         session.station = value.station
-        session.setAllowVisitors(value.allowVisitors)
+        if (before?.allowVisitors != value.allowVisitors) session.setAllowVisitors(value.allowVisitors)
     }
 
     /**
@@ -437,7 +443,6 @@ class SendoApplication : Application() {
             allowRooms = takeover != null || profile.allowRooms,
             restore = takeover?.snapshot,
         )
-        session.station = profile.station
         val sources = if (takeover != null) sources(SendMode.SAME_WIFI) else sources(mode)
         session.start(files, sources, chat = chat, takeover = takeover)
         runCatching { ContextCompat.startForegroundService(this, Intent(this, TransferService::class.java)) }
