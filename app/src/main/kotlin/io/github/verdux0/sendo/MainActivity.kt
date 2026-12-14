@@ -242,6 +242,20 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        /** v2, fase 5a: visitar un servidor cercano es entrar en su Wi-Fi (se deja la de ahora). */
+        fun visit(server: NearbyServer) {
+            val wifi = server.wifi() ?: return
+            if (chatUrl != null) closeRooms()
+            editingNick = false
+            qrOnly = false
+            screen = Screen.JOIN
+            joinWifi(wifi)
+        }
+
+        val nearbyList: @Composable ColumnScope.() -> Unit = {
+            NearbyContent(app.nearbySupported, app::nearbyServers, ::visit)
+        }
+
         fun join(text: String?) {
             problem = when (val target = text?.let(JoinTarget::parse)) {
                 null -> JoinProblem.NoQrFound
@@ -481,6 +495,7 @@ class MainActivity : ComponentActivity() {
                         shared = refsActive?.let { active ->
                             { SharedRefsContent(active, onStop = { app.references.stop() }) }
                         },
+                        nearby = nearbyList,
                     )
                 }
             }
@@ -512,6 +527,7 @@ class MainActivity : ComponentActivity() {
                     joiningWifi = joiningWifi,
                     problem = problem,
                     actions = homeActions,
+                    nearby = nearbyList.takeIf { joiningWifi == null },
                 )
             }
 

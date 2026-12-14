@@ -543,6 +543,7 @@ fun ColumnScope.ServerSettings(
         )
     }
     if (profile.station) StationBattery()
+    VisitorsRow(profile.allowVisitors) { actions.onProfileChange(profile.copy(allowVisitors = it)) }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(modifier = Modifier.weight(1f)) {
             Text(stringResource(R.string.allow_uploads), style = MaterialTheme.typography.titleSmall)

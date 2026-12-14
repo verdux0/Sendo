@@ -8,6 +8,8 @@ import io.github.verdux0.sendo.core.network.DiscoveryRules
 import io.github.verdux0.sendo.core.network.InterfaceAddress
 import io.github.verdux0.sendo.core.network.LocalNetwork
 import io.github.verdux0.sendo.core.network.MdnsWire
+import io.github.verdux0.sendo.core.network.NearbyInfo
+import io.github.verdux0.sendo.core.network.NearbyTransport
 import io.github.verdux0.sendo.core.network.NetCheck
 import io.github.verdux0.sendo.core.network.NetError
 import io.github.verdux0.sendo.core.network.NetMode
@@ -48,6 +50,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -80,6 +83,8 @@ class SendSession(
     private val discovery: ServerDiscovery = ServerDiscovery.None,
     /** Puente entre redes por Bluetooth LE (C5-09). */
     private val bridgeTransport: BridgeTransport = BridgeTransport.None,
+    /** Baliza de «servidores cercanos» por Bluetooth LE (v2, fase 5a). */
+    private val nearby: NearbyTransport = NearbyTransport.None,
     private val clock: () -> Long = System::currentTimeMillis,
     /**
      * Interfaces de red del móvil para vigilar la IP del servidor (R7-01). Null: no se vigila
@@ -149,6 +154,31 @@ class SendSession(
     /** Modo estación (R7-09): un móvil fijo junto al router; la sesión no se apaga por inactividad. */
     @Volatile
     var station: Boolean = false
+
+    private val allowVisitors = MutableStateFlow(false)
+
+    /**
+     * Si los de otros servidores cercanos pueden visitar este (v2, fase 5a): la baliza da entonces
+     * la Wi-Fi para entrar. Sin permiso, solo dice el nombre y la gente.
+     */
+    fun setAllowVisitors(allowed: Boolean) {
+        allowVisitors.value = allowed
+    }
+
+    /** Lo que la baliza cuenta de este servidor ahora. */
+    private fun nearbyInfo(name: String, visitors: Boolean): NearbyInfo {
+        val sharing = _state.value as? SessionState.Sharing
+        val rooms = currentChat.value
+        // Quien hereda un servidor no abre la puerta: eso lo decide el dueño (v2, fase 4).
+        val open = visitors && rooms?.restored != true
+        return NearbyInfo(
+            name = name,
+            people = rooms?.hub?.onlineCount() ?: 0,
+            visitors = open,
+            ssid = sharing?.knownWifi?.ssid,
+            wifiQr = sharing?.wifiQr.takeIf { open },
+        )
+    }
 
     private val _yieldedTo = MutableStateFlow<String?>(null)
 
@@ -451,6 +481,21 @@ class SendSession(
                         if (!ok) netEnd.value = EndReason.NETWORK_LOST
                     }
                 }
+                // v2, fase 5a: baliza para los servidores cercanos. Si falla (sin Bluetooth o sin
+                // permiso), se reintenta cada poco: puede que lo activen después.
+                val beaconId = "%08x".format(java.security.SecureRandom().nextInt())
+                val beacon = launch {
+                    allowVisitors.collectLatest { visitors ->
+                        while (true) {
+                            runCatching {
+                                nearby.advertise(beaconId, visitors) {
+                                    nearbyInfo(serverName.get(), visitors)
+                                }.collect {}
+                            }
+                            delay(BEACON_RETRY_MILLIS)
+                        }
+                    }
+                }
                 val bridgeJob = SupervisorJob(coroutineContext[Job])
                 bridges = rooms?.let {
                     BridgeLinks(CoroutineScope(coroutineContext + bridgeJob), bridgeTransport, it.hub, _bridgeState)
@@ -459,6 +504,7 @@ class SendSession(
                     follow(serverEvents, netEnd.filterNotNull())
                 } finally {
                     restartNet = null
+                    beacon.cancel()
                     stoppedWatch.cancel()
                     watch.cancel()
                     forward.cancel()
@@ -673,6 +719,8 @@ class SendSession(
     )
 
     companion object {
+        private const val BEACON_RETRY_MILLIS = 30_000L
+
         /** Tiempo máximo para conseguir red (por fuente) y arrancar el servidor. */
         const val START_TIMEOUT_MILLIS = 15_000L
 

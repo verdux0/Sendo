@@ -17,14 +17,18 @@ import io.github.verdux0.sendo.core.data.NetworkSettingsStore
 import io.github.verdux0.sendo.core.data.Profile
 import io.github.verdux0.sendo.core.data.ProfileStore
 import io.github.verdux0.sendo.core.network.BleBridgeTransport
+import io.github.verdux0.sendo.core.network.BleNearbyTransport
 import io.github.verdux0.sendo.core.network.FoundServer
 import io.github.verdux0.sendo.core.network.HotspotCredentialRules
 import io.github.verdux0.sendo.core.network.InterfaceResolver
 import io.github.verdux0.sendo.core.network.LocalOnlyHotspotSource
+import io.github.verdux0.sendo.core.network.NearbyInfo
+import io.github.verdux0.sendo.core.network.NearbyTransport
 import io.github.verdux0.sendo.core.network.NetMode
 import io.github.verdux0.sendo.core.network.NetworkSource
 import io.github.verdux0.sendo.core.network.NsdDiscovery
 import io.github.verdux0.sendo.core.network.SameWifiSource
+import io.github.verdux0.sendo.core.network.SeenBeacon
 import io.github.verdux0.sendo.core.network.ServerDiscovery
 import io.github.verdux0.sendo.core.network.SubnetProbe
 import io.github.verdux0.sendo.core.qr.JoinTarget
@@ -51,9 +55,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
@@ -128,11 +135,50 @@ class SendoApplication : Application() {
             uploadDir = uploadDir,
             discovery = discovery,
             bridgeTransport = BleBridgeTransport(this),
+            nearby = nearbyTransport,
             interfaces = InterfaceResolver::systemCandidates,
         )
     }
 
     private val persisted: MutableSet<Uri> = ConcurrentHashMap.newKeySet()
+
+    /** Balizas de los servidores cercanos por Bluetooth LE (v2, fase 5a). */
+    private val nearbyTransport: NearbyTransport by lazy { BleNearbyTransport(this) }
+
+    val nearbySupported: Boolean get() = nearbyTransport.supported
+
+    /**
+     * Servidores cercanos mientras se mire (v2, fase 5a): las balizas que se ven y, de cada una,
+     * sus detalles (se piden al verla y cada [NEARBY_REFRESH_MILLIS]). Vacía si no hay Bluetooth
+     * o permiso; se para al dejar de recogerla.
+     */
+    fun nearbyServers(): Flow<List<NearbyServer>> = channelFlow {
+        val details = ConcurrentHashMap<String, Pair<NearbyInfo, Long>>()
+        val asking = ConcurrentHashMap.newKeySet<String>()
+        var last: List<SeenBeacon> = emptyList()
+        fun publish() {
+            trySend(
+                last.mapNotNull { seen ->
+                    details[seen.beacon.id]?.first?.let { NearbyServer(seen.beacon, it, seen.rssi) }
+                },
+            )
+        }
+        nearbyTransport.scan().catch { send(emptyList()) }.collect { beacons ->
+            last = beacons
+            val now = System.currentTimeMillis()
+            beacons.forEach { seen ->
+                val id = seen.beacon.id
+                val fresh = details[id]?.let { now - it.second < NEARBY_REFRESH_MILLIS } == true
+                if (fresh || !asking.add(id)) return@forEach
+                launch(Dispatchers.IO) {
+                    nearbyTransport.ask(seen.beacon)?.let { details[id] = it to System.currentTimeMillis() }
+                    asking.remove(id)
+                    publish()
+                }
+            }
+            publish()
+        }
+    }
 
     /** Historial de lo compartido por red (v2, fase 4): permisos, no copias. */
     val history: SharedHistory by lazy { SharedHistory(this) }
@@ -284,6 +330,7 @@ class SendoApplication : Application() {
                 session.setServerName(value.serverName)
                 session.setAllowRooms(value.allowRooms)
                 session.station = value.station
+                session.setAllowVisitors(value.allowVisitors)
                 delay(SAVE_DELAY_MILLIS)
                 runCatching { profileStore.save(value) }
             }
@@ -585,6 +632,7 @@ class SendoApplication : Application() {
         const val LOOKUP_TIMEOUT_MILLIS = 6_000L
         const val HANDOFF_TRIES = 20
         const val HANDOFF_STEP_MILLIS = 500L
+        const val NEARBY_REFRESH_MILLIS = 30_000L
         const val WIFI_FIND_TRIES = 2
         const val WATCH_EVERY_MILLIS = 20_000L
         const val NETWORK_SETTLE_MILLIS = 1_200L

@@ -274,4 +274,20 @@
     <string name="station_battery_fix">Quitar del ahorro de batería</string>
     <string name="station_screen_off">Con la pantalla apagada, la Wi-Fi ahorra energía: el servidor sigue, pero responde algo más lento.</string>
     <string name="ok">Vale</string>
+    <string name="nearby_title">Servidores cercanos</string>
+    <string name="nearby_unsupported">Este móvil no tiene Bluetooth LE: no puede ver servidores cercanos.</string>
+    <string name="nearby_permission">Sendo usa el Bluetooth para ver otros servidores a unos 10–30 m. Hace falta tu permiso.</string>
+    <string name="nearby_search">Buscar servidores cerca</string>
+    <string name="nearby_searching">Buscando por Bluetooth…</string>
+    <string name="nearby_close">cerca</string>
+    <string name="nearby_far">lejos</string>
+    <string name="nearby_closed">No admite visitas.</string>
+    <string name="nearby_visit">Visitar (dejas tu Wi-Fi)</string>
+    <string name="nearby_manual">Admite visitas: conéctate a mano a la Wi-Fi «%1$s».</string>
+    <string name="visitors">Permitir visitantes de otros servidores</string>
+    <string name="visitors_hint">Quien esté cerca con Sendo verá este servidor por Bluetooth y podrá entrar en su Wi-Fi sin escanear el QR.</string>
+    <plurals name="nearby_people">
+        <item quantity="one">%d persona conectada</item>
+        <item quantity="other">%d personas conectadas</item>
+    </plurals>
 </resources>

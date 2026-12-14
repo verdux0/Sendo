@@ -263,4 +263,20 @@
     <string name="station_battery_fix">Stop optimizing battery</string>
     <string name="station_screen_off">With the screen off, Wi-Fi saves power: the server keeps running but answers a little slower.</string>
     <string name="ok">OK</string>
+    <string name="nearby_title">Nearby servers</string>
+    <string name="nearby_unsupported">This phone has no Bluetooth LE: it cannot see nearby servers.</string>
+    <string name="nearby_permission">Sendo uses Bluetooth to see other servers about 10–30 m away. It needs your permission.</string>
+    <string name="nearby_search">Search nearby servers</string>
+    <string name="nearby_searching">Searching over Bluetooth…</string>
+    <string name="nearby_close">near</string>
+    <string name="nearby_far">far</string>
+    <string name="nearby_closed">Does not accept visitors.</string>
+    <string name="nearby_visit">Visit (you leave your Wi-Fi)</string>
+    <string name="nearby_manual">Accepts visitors: connect by hand to the Wi-Fi “%1$s”.</string>
+    <string name="visitors">Allow visitors from other servers</string>
+    <string name="visitors_hint">People nearby with Sendo will see this server over Bluetooth and can join its Wi-Fi without scanning the QR.</string>
+    <plurals name="nearby_people">
+        <item quantity="one">%d person connected</item>
+        <item quantity="other">%d people connected</item>
+    </plurals>
 </resources>

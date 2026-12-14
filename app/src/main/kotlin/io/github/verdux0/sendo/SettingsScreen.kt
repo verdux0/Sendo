@@ -87,6 +87,7 @@ fun SettingsScreen(
     network: (@Composable ColumnScope.() -> Unit)? = null,
     signal: (@Composable ColumnScope.() -> Unit)? = null,
     shared: (@Composable ColumnScope.() -> Unit)? = null,
+    nearby: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     var text by rememberSaveable { mutableStateOf(profile.nick) }
     var color by rememberSaveable { mutableStateOf(profile.color) }
@@ -132,6 +133,7 @@ fun SettingsScreen(
                 SettingsBlock(stringResource(R.string.settings_signal), icon = { SignalIcon() }, content = signal)
             }
             if (shared != null) SettingsBlock(stringResource(R.string.settings_shared), content = shared)
+            if (nearby != null) SettingsBlock(stringResource(R.string.nearby_title), content = nearby)
             if (diagnostics != null) SettingsBlock(stringResource(R.string.diag_title), content = diagnostics)
         }
     }
@@ -233,8 +235,9 @@ fun SettingsDialog(
     network: (@Composable ColumnScope.() -> Unit)? = null,
     signal: (@Composable ColumnScope.() -> Unit)? = null,
     shared: (@Composable ColumnScope.() -> Unit)? = null,
+    nearby: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        SettingsScreen(profile, onSave, onClose, server, diagnostics, network, signal, shared)
+        SettingsScreen(profile, onSave, onClose, server, diagnostics, network, signal, shared, nearby)
     }
 }

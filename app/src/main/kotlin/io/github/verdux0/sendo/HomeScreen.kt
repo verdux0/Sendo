@@ -273,6 +273,8 @@ fun JoinScreen(
     joiningWifi: String?,
     problem: JoinProblem?,
     actions: HomeActions,
+    /** Servidores cercanos por Bluetooth (v2, fase 5a). */
+    nearby: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     HomeFrame {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -297,6 +299,10 @@ fun JoinScreen(
                 )
             }
             JoinCard(joiningWifi, problem, actions)
+        }
+        if (nearby != null) {
+            HomeSection(stringResource(R.string.nearby_title))
+            nearby()
         }
     }
 }
