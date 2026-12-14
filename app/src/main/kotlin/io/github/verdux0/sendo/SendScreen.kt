@@ -542,6 +542,7 @@ fun ColumnScope.ServerSettings(
             onCheckedChange = { actions.onProfileChange(profile.copy(station = it)) },
         )
     }
+    if (profile.station) StationBattery()
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(modifier = Modifier.weight(1f)) {
             Text(stringResource(R.string.allow_uploads), style = MaterialTheme.typography.titleSmall)

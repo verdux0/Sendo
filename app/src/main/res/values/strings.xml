@@ -227,11 +227,17 @@
     <string name="refs_via_server">Quien descarga los recibe a través del servidor.</string>
     <string name="refs_offline">Sin conexión con el servidor: para los demás están en gris.</string>
     <string name="refs_stop">Dejar de compartir</string>
-    <string name="refs_reshare_title">¿Volver a compartir?</string>
+    <string name="refs_reshare_title">¿Quieres volver a compartir los archivos que compartías antes?</string>
     <plurals name="refs_reshare_text">
-        <item quantity="one">Compartías %d archivo en este servidor. Mientras no vuelvas a compartirlo, los demás lo ven en gris.</item>
-        <item quantity="other">Compartías %d archivos en este servidor. Mientras no vuelvas a compartirlos, los demás los ven en gris.</item>
+        <item quantity="one">Compartías %d archivo en este servidor o en esta red. Se comparte otra vez sin tener que elegirlo.</item>
+        <item quantity="other">Compartías %d archivos en este servidor o en esta red. Se comparten otra vez sin tener que elegirlos.</item>
     </plurals>
+    <string name="history_title">¿Quieres volver a compartir los archivos que compartías antes?</string>
+    <plurals name="history_host_text">
+        <item quantity="one">La última vez que creaste un servidor en esta Wi-Fi compartías %d archivo.</item>
+        <item quantity="other">La última vez que creaste un servidor en esta Wi-Fi compartías %d archivos.</item>
+    </plurals>
+    <string name="history_missing_title">Estos archivos ya no existen y no se comparten:</string>
     <string name="settings_network">Red</string>
     <string name="settings_signal">Señal</string>
     <string name="settings_shared">Mis archivos compartidos</string>
@@ -263,4 +269,9 @@
     <string name="net_local_hint">Funciona en ordenadores, iPhone y Android 12 o superior. El QR y el enlace usan la IP, que funciona siempre.</string>
     <string name="net_local_old">En este móvil no funciona (Android 11 o anterior); sí en ordenadores, iPhone y Android 12 o superior. El QR y el enlace usan la IP.</string>
     <string name="heir_note">Sirves el servidor de %1$s porque se fue. Los ajustes son suyos y no se pueden cambiar desde aquí; si vuelve, recupera sus poderes.</string>
+    <string name="station_battery_ok">Sendo está fuera del ahorro de batería: el servidor sigue de noche.</string>
+    <string name="station_battery_limited">Android tiene a Sendo en el ahorro de batería y podría cortar el servidor con la pantalla apagada.</string>
+    <string name="station_battery_fix">Quitar del ahorro de batería</string>
+    <string name="station_screen_off">Con la pantalla apagada, la Wi-Fi ahorra energía: el servidor sigue, pero responde algo más lento.</string>
+    <string name="ok">Vale</string>
 </resources>

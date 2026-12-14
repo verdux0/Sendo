@@ -105,6 +105,11 @@ class TransferService : Service() {
             .build()
     }
 
+    /**
+     * Wi-Fi siempre activa y, en modo estación, la CPU despierta con la pantalla apagada. Consumo
+     * del modo estación: pendiente de medir (prueba prevista: batería de 22.000 mAh una noche
+     * entera, apuntando el porcentaje cada hora).
+     */
     @Suppress("DEPRECATION")
     private fun holdLocks(station: Boolean) {
         if (wifiLock == null) {

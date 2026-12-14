@@ -328,6 +328,25 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        // v2, fase 4: historial. Lo que el dueño compartía antes en esta Wi-Fi y lo que ya no existe.
+        val hostReshare by app.hostReshare.collectAsState()
+        if (hostReshare > 0 && state is SessionState.Sharing) {
+            ConfirmDialog(
+                title = getString(R.string.history_title),
+                text = resources.getQuantityString(R.plurals.history_host_text, hostReshare, hostReshare),
+                onYes = app::reshareHost,
+                onNo = app::forgetHost,
+            )
+        }
+        val missing by app.missing.collectAsState()
+        if (missing.isNotEmpty()) {
+            AlertDialog(
+                onDismissRequest = app::clearMissing,
+                title = { Text(stringResource(R.string.history_missing_title)) },
+                text = { Text(missing.joinToString("\n")) },
+                confirmButton = { TextButton(onClick = app::clearMissing) { Text(stringResource(R.string.ok)) } },
+            )
+        }
         BackHandler(enabled = editingNick) { editingNick = false }
         BackHandler(enabled = screen == Screen.SERVER && state == SessionState.Idle && offer == null) {
             screen = Screen.HOME
@@ -424,7 +443,7 @@ class MainActivity : ComponentActivity() {
                         text = resources.getQuantityString(R.plurals.refs_reshare_text, reshareOffer, reshareOffer),
                         onYes = {
                             reshareOffer = 0
-                            app.references.reshare(openChat)
+                            app.references.reshare(openChat, app::reportMissing)
                         },
                         onNo = { reshareOffer = 0 },
                     )

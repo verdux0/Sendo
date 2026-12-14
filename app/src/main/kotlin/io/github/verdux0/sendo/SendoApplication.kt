@@ -21,6 +21,7 @@ import io.github.verdux0.sendo.core.network.FoundServer
 import io.github.verdux0.sendo.core.network.HotspotCredentialRules
 import io.github.verdux0.sendo.core.network.InterfaceResolver
 import io.github.verdux0.sendo.core.network.LocalOnlyHotspotSource
+import io.github.verdux0.sendo.core.network.NetMode
 import io.github.verdux0.sendo.core.network.NetworkSource
 import io.github.verdux0.sendo.core.network.NsdDiscovery
 import io.github.verdux0.sendo.core.network.SameWifiSource
@@ -30,12 +31,14 @@ import io.github.verdux0.sendo.core.qr.JoinTarget
 import io.github.verdux0.sendo.core.server.ContentUriFile
 import io.github.verdux0.sendo.core.server.KtorTransferServer
 import io.github.verdux0.sendo.core.server.LibraryItem
+import io.github.verdux0.sendo.core.server.Owner
 import io.github.verdux0.sendo.core.server.ServedFile
 import io.github.verdux0.sendo.core.session.ChatOptions
 import io.github.verdux0.sendo.core.session.Handoff
 import io.github.verdux0.sendo.core.session.RelayFollower
 import io.github.verdux0.sendo.core.session.RelayProbe
 import io.github.verdux0.sendo.core.session.SendSession
+import io.github.verdux0.sendo.core.session.SessionState
 import io.github.verdux0.sendo.core.session.Takeover
 import io.github.verdux0.sendo.core.session.isActive
 import java.io.File
@@ -52,9 +55,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -129,9 +134,94 @@ class SendoApplication : Application() {
 
     private val persisted: MutableSet<Uri> = ConcurrentHashMap.newKeySet()
 
+    /** Historial de lo compartido por red (v2, fase 4): permisos, no copias. */
+    val history: SharedHistory by lazy { SharedHistory(this) }
+
     /** Lo que esta app comparte por referencia en el servidor de otro (v2). */
     val references: ReferenceSharing by lazy {
-        ReferenceSharing(this, appScope, nick = { _profile.value?.nick.orEmpty() })
+        ReferenceSharing(this, appScope, nick = { _profile.value?.nick.orEmpty() }, history = history)
+    }
+
+    private val _hostReshare = MutableStateFlow(0)
+
+    /**
+     * Al crear un servidor en una Wi-Fi donde ya se compartían archivos como anfitrión: cuántos
+     * se pueden volver a compartir (0: nada que ofrecer). Lo responde [reshareHost] o [forgetHost].
+     */
+    val hostReshare: StateFlow<Int> = _hostReshare.asStateFlow()
+
+    private val _missing = MutableStateFlow<List<String>>(emptyList())
+
+    /** Archivos del historial que ya no existen (se avisa una vez y se olvidan). */
+    val missing: StateFlow<List<String>> = _missing.asStateFlow()
+
+    /** Huella de la Wi-Fi del servidor propio (solo en la de un router), para el historial. */
+    @Volatile
+    private var hostNet: String? = null
+
+    /** Los archivos del dueño con permiso permanente que hay ahora en su biblioteca. */
+    @Volatile
+    private var hostFiles: List<Pair<String, String>> = emptyList()
+
+    fun reportMissing(names: List<String>) {
+        if (names.isNotEmpty()) _missing.value = _missing.value + names
+    }
+
+    fun clearMissing() {
+        _missing.value = emptyList()
+    }
+
+    /** «Sí» al aviso: vuelve a compartir lo de antes en esta red; los que faltan se avisan. */
+    fun reshareHost() {
+        _hostReshare.value = 0
+        val net = hostNet ?: return
+        appScope.launch(Dispatchers.IO) {
+            val shown = session.items.value.mapNotNull { (it.file as? ContentUriFile)?.uri?.toString() }.toSet()
+            val stored = history.load().filter { it.host && it.net == net && it.uri !in shown }.distinctBy { it.uri }
+            val (alive, gone) = stored.partition { history.readable(contentResolver, it.uri) }
+            history.remove { e -> e.host && gone.any { it.uri == e.uri } }
+            val files = alive.mapNotNull { e ->
+                runCatching { ContentUriFile.from(contentResolver, Uri.parse(e.uri)) }.getOrNull()
+                    ?.also { persisted.add(it.uri) }
+            }
+            if (files.isNotEmpty()) session.addFiles(files)
+            reportMissing(gone.map { it.name })
+        }
+    }
+
+    /** «No» al aviso: no volver a ofrecer lo de antes en esta red. */
+    fun forgetHost() {
+        _hostReshare.value = 0
+        val net = hostNet ?: return
+        appScope.launch(Dispatchers.IO) { history.remove { it.host && it.net == net } }
+    }
+
+    /** Al arrancar un servidor en la Wi-Fi de un router: se apunta su red y se mira el historial. */
+    private suspend fun onHosting() = withContext(Dispatchers.IO) {
+        val net = history.currentNetwork()
+        hostNet = net
+        if (net == null) return@withContext
+        val count = history.load().filter { it.host && it.net == net }.distinctBy { it.uri }.size
+        _hostReshare.value = count
+    }
+
+    /** Al parar: lo que el dueño compartía queda en el historial de esa red (con su permiso). */
+    private fun rememberHosting() {
+        val net = hostNet ?: return
+        hostNet = null
+        _hostReshare.value = 0
+        val files = hostFiles
+        hostFiles = emptyList()
+        val keep = files.map { it.first }.toSet()
+        val before = history.load()
+        val ids = before.filter { it.host && it.net == net }.associate { it.uri to it.fileId }
+        history.save(
+            before.filter { !(it.host && it.net == net) } +
+                files.map { (uri, name) ->
+                    SharedHistory.Entry(net, "", "", ids[uri] ?: uri.hashCode().toString(), uri, name, host = true)
+                },
+        )
+        keep.forEach { persisted.remove(Uri.parse(it)) }
     }
 
     private val _local = MutableStateFlow<LocalLookup>(LocalLookup.Searching)
@@ -202,12 +292,31 @@ class SendoApplication : Application() {
         appScope.launch(Dispatchers.IO) {
             uploadDir.listFiles()?.forEach { it.deleteRecursively() }
             // Menos lo compartido por referencia, que se puede volver a compartir (v2).
-            val kept = references.keptUris()
+            val kept = history.keptUris()
             contentResolver.persistedUriPermissions.filter { it.uri !in kept }.forEach { release(it.uri) }
         }
         // Al terminar la sesión se devuelven los permisos de lectura de los archivos del dueño.
         appScope.launch {
-            session.state.distinctUntilChangedBy { it.isActive }.collect { if (!it.isActive) releaseAll() }
+            session.state.distinctUntilChangedBy { it.isActive }.collect {
+                if (!it.isActive) {
+                    withContext(Dispatchers.IO) { rememberHosting() }
+                    releaseAll()
+                }
+            }
+        }
+        // v2, fase 4: el historial solo vale en la Wi-Fi de un router (la red propia desaparece).
+        appScope.launch {
+            session.state.map { (it as? SessionState.Sharing)?.net?.mode == NetMode.SAME_WIFI }
+                .distinctUntilChanged()
+                .collect { if (it) onHosting() }
+        }
+        appScope.launch {
+            session.items.collect { items ->
+                hostFiles = items.filter { it.owner == Owner.Host }.mapNotNull { item ->
+                    val uri = (item.file as? ContentUriFile)?.uri?.takeIf { it in persisted } ?: return@mapNotNull null
+                    uri.toString() to item.file.name
+                }
+            }
         }
     }
 

@@ -29,6 +29,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <!-- Bloqueo de Wi-Fi con el servidor en marcha y CPU despierta en modo estación (R7-09). -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Modo estación: pedir quedar fuera del ahorro de batería (el usuario decide). -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 

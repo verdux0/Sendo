@@ -216,11 +216,17 @@
     <string name="refs_via_server">Downloads go through the server.</string>
     <string name="refs_offline">No connection to the server: others see them greyed out.</string>
     <string name="refs_stop">Stop sharing</string>
-    <string name="refs_reshare_title">Share again?</string>
+    <string name="refs_reshare_title">Share again the files you shared before?</string>
     <plurals name="refs_reshare_text">
-        <item quantity="one">You were sharing %d file on this server. Until you share it again, others see it greyed out.</item>
-        <item quantity="other">You were sharing %d files on this server. Until you share them again, others see them greyed out.</item>
+        <item quantity="one">You shared %d file on this server or network. It is shared again without picking it.</item>
+        <item quantity="other">You shared %d files on this server or network. They are shared again without picking them.</item>
     </plurals>
+    <string name="history_title">Share again the files you shared before?</string>
+    <plurals name="history_host_text">
+        <item quantity="one">The last time you created a server on this Wi-Fi you shared %d file.</item>
+        <item quantity="other">The last time you created a server on this Wi-Fi you shared %d files.</item>
+    </plurals>
+    <string name="history_missing_title">These files no longer exist and are not shared:</string>
     <string name="settings_network">Network</string>
     <string name="settings_signal">Signal</string>
     <string name="settings_shared">My shared files</string>
@@ -252,4 +258,9 @@
     <string name="net_local_hint">Works on computers, iPhone and Android 12 or later. The QR and link use the IP, which always works.</string>
     <string name="net_local_old">Does not work on this phone (Android 11 or earlier); it does on computers, iPhone and Android 12 or later. The QR and link use the IP.</string>
     <string name="heir_note">You are serving the server of %1$s because they left. The settings are theirs and cannot be changed here; if they come back, they get their powers back.</string>
+    <string name="station_battery_ok">Sendo is not battery optimized: the server keeps running at night.</string>
+    <string name="station_battery_limited">Android battery-optimizes Sendo and could cut the server with the screen off.</string>
+    <string name="station_battery_fix">Stop optimizing battery</string>
+    <string name="station_screen_off">With the screen off, Wi-Fi saves power: the server keeps running but answers a little slower.</string>
+    <string name="ok">OK</string>
 </resources>

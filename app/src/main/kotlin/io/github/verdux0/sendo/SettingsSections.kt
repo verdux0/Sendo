@@ -1,13 +1,19 @@
 package io.github.verdux0.sendo
 
+import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.PersistableBundle
+import android.os.PowerManager
+import android.provider.Settings
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
@@ -337,4 +343,49 @@ fun ColumnScope.HeirNetwork(ssid: String?, localAddress: String?) {
     }
     if (ssid != null) Text(stringResource(R.string.diag_ssid, ssid), style = MaterialTheme.typography.bodyMedium)
     Text(stringResource(R.string.net_wifi_router), style = MaterialTheme.typography.bodySmall, color = SendoColors.Grey)
+}
+
+/**
+ * Modo estación (v2, fase 4): si Android tiene a Sendo en el ahorro de batería, lo dice y ofrece
+ * quitarlo (sin eso, algunos móviles cortan el servidor de noche). En Android 14 o superior avisa
+ * de que, con la pantalla apagada, la Wi-Fi ahorra energía y responde algo más lento.
+ */
+@Composable
+fun StationBattery() {
+    val context = LocalContext.current
+    val power = remember { context.getSystemService(PowerManager::class.java) }
+    fun free() = power?.isIgnoringBatteryOptimizations(context.packageName) != false
+    var exempt by remember { mutableStateOf(free()) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { exempt = free() }
+    if (exempt) {
+        Text(
+            stringResource(R.string.station_battery_ok),
+            style = MaterialTheme.typography.bodySmall,
+            color = SendoColors.GreenLight,
+        )
+    } else {
+        Text(stringResource(R.string.station_battery_limited), style = MaterialTheme.typography.bodySmall)
+        OutlinedButton(
+            onClick = {
+                @SuppressLint("BatteryLife")
+                val direct =
+                    Intent(
+                        Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                        Uri.parse("package:" + context.packageName),
+                    )
+                val list = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                runCatching { ask.launch(direct) }.recoverCatching { ask.launch(list) }
+            },
+            modifier = Modifier.fillMaxWidth().heightIn(min = BigButton),
+        ) {
+            Text(stringResource(R.string.station_battery_fix))
+        }
+    }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        Text(
+            stringResource(R.string.station_screen_off),
+            style = MaterialTheme.typography.bodySmall,
+            color = SendoColors.Grey,
+        )
+    }
 }
