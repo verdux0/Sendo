@@ -10,7 +10,9 @@ object ChatPages {
     private val roomsTemplate by lazy { resource("ayuda-salas.html") }
 
     /** La aplicación web: registro, salas y chat. Los mensajes llegan por WebSocket y se pintan con textContent. */
-    fun app(share: Share): String = appTemplate.replace("{{TOKEN}}", share.token)
+    fun app(share: Share, ports: List<Int> = emptyList()): String = appTemplate
+        .replace("{{TOKEN}}", share.token)
+        .replace("{{PORTS}}", ports.joinToString(","))
 
     /** Página de ayuda; null si no existe. */
     fun help(share: Share, page: String?, join: JoinInfo?): String? = when (page) {

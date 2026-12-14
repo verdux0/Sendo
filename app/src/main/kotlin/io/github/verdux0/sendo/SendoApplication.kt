@@ -29,6 +29,7 @@ import io.github.verdux0.sendo.core.network.NetworkSource
 import io.github.verdux0.sendo.core.network.NsdDiscovery
 import io.github.verdux0.sendo.core.network.SameWifiSource
 import io.github.verdux0.sendo.core.network.SeenBeacon
+import io.github.verdux0.sendo.core.network.SendoBeacon
 import io.github.verdux0.sendo.core.network.ServerDiscovery
 import io.github.verdux0.sendo.core.network.SubnetProbe
 import io.github.verdux0.sendo.core.qr.JoinTarget
@@ -40,7 +41,6 @@ import io.github.verdux0.sendo.core.server.ServedFile
 import io.github.verdux0.sendo.core.session.ChatOptions
 import io.github.verdux0.sendo.core.session.Handoff
 import io.github.verdux0.sendo.core.session.RelayFollower
-import io.github.verdux0.sendo.core.session.RelayProbe
 import io.github.verdux0.sendo.core.session.SendSession
 import io.github.verdux0.sendo.core.session.SessionState
 import io.github.verdux0.sendo.core.session.Takeover
@@ -131,7 +131,7 @@ class SendoApplication : Application() {
         SendSession(
             scope = appScope,
             network = sameWifi,
-            server = KtorTransferServer(),
+            server = KtorTransferServer(SendoBeacon.PORTS),
             uploadDir = uploadDir,
             discovery = discovery,
             bridgeTransport = BleBridgeTransport(this),
@@ -459,7 +459,7 @@ class SendoApplication : Application() {
     /** Tras ceder el sitio, el enlace del nuevo servidor en cuanto responda (unos segundos como mucho). */
     suspend fun handoffLink(handoff: Handoff): String? = withContext(Dispatchers.IO) {
         repeat(HANDOFF_TRIES) {
-            RelayProbe.serverAt(handoff.ip, handoff.token)?.let { return@withContext "$it/s/${handoff.token}" }
+            SendoBeacon.probe(handoff.ip, handoff.token)?.let { return@withContext it.link }
             delay(HANDOFF_STEP_MILLIS)
         }
         null
@@ -476,7 +476,7 @@ class SendoApplication : Application() {
         val winner = CompletableDeferred<FoundServer?>()
         val mdns = launch {
             discovery.browse().collect { list ->
-                list.sortedBy { it.since }.firstOrNull { reachable(it.link) }?.let(winner::complete)
+                list.sortedBy { it.since }.firstOrNull { SendoBeacon.answers(it.link) }?.let(winner::complete)
             }
         }
         val probe = launch {
@@ -550,7 +550,7 @@ class SendoApplication : Application() {
                     val current = (_local.value as? LocalLookup.Found)?.server
                     val fresh = list.sortedBy {
                         it.since
-                    }.firstOrNull { it.link != current?.link && reachable(it.link) }
+                    }.firstOrNull { it.link != current?.link && SendoBeacon.answers(it.link) }
                     if (current == null && fresh != null) _local.value = LocalLookup.Found(fresh)
                     // El que teníamos ya no se anuncia: se comprueba de verdad.
                     if (current != null && list.none { it.link == current.link }) lookForLocalServer()

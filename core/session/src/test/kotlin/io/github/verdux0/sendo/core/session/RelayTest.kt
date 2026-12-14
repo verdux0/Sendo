@@ -79,7 +79,7 @@ class RelayTest {
             )
         }
 
-        override fun beacon(url: String): String? = beacons[url]
+        override suspend fun beacon(url: String): String? = beacons[url]
     }
 
     @Test
@@ -159,8 +159,23 @@ class RelayTest {
         val http = object : RelayHttp {
             override fun post(url: String, body: String) = RelayHttp.Reply.NotFound
 
-            override fun beacon(url: String): String? = null
+            override suspend fun beacon(url: String): String? = null
         }
         assertNull(RelayFollower("http://10.0.0.1:8080/s/tok123", "leo", http).run())
+    }
+
+    @Test
+    fun aLinkWithoutPortGoesToPort80AndNeverToMinusOne() = runTest {
+        val asked = mutableListOf<String>()
+        val http = object : RelayHttp {
+            override fun post(url: String, body: String): RelayHttp.Reply {
+                asked += url
+                return RelayHttp.Reply.NotFound
+            }
+
+            override suspend fun beacon(url: String): String? = null
+        }
+        assertNull(RelayFollower("http://192.168.43.1/s/tok123#pase=k", "leo", http).run())
+        assertEquals(listOf("http://192.168.43.1:80/relevo/tok123"), asked)
     }
 }

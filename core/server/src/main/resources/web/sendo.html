@@ -475,7 +475,7 @@
   // El servidor manda la lista de móviles con la app que seguirían si él se va. Si se va, la página
   // prueba sus direcciones y entra en el primero que responda, con el mismo pase y en la misma sala.
   var relayHosts = [], moving = false;
-  var RELAY_SEARCH_MS = 40000, RELAY_PORTS = [8080, 8081, 8082];
+  var RELAY_SEARCH_MS = 40000, RELAY_PORTS = [{{PORTS}}]; // los mismos que en la app (SendoBeacon.PORTS)
   function serverNotice(text) {
     retryNote = text;
     $('estado').hidden = false;

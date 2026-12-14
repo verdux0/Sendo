@@ -4,6 +4,7 @@ import java.net.Inet4Address
 import java.net.InetAddress
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -23,14 +24,14 @@ class SubnetProbeTest {
 
     @Test
     fun readsTheBeacon() {
-        val found = SubnetProbe.parse(
+        val found = SendoBeacon.parse(
             "192.168.1.34",
             8080,
             "{\"n\":\"Bar \\\"Ana\\\" \\u00f1\",\"p\":\"/s/abcDEF\",\"t\":99}",
         )
         assertEquals(FoundServer("Bar \"Ana\" ñ", "http://192.168.1.34:8080/s/abcDEF", 99), found)
-        assertNull(SubnetProbe.parse("192.168.1.34", 8080, "<html>otro servidor</html>"))
-        assertNull(SubnetProbe.parse("192.168.1.34", 8080, "{\"p\":\"/admin\"}"))
+        assertNull(SendoBeacon.parse("192.168.1.34", 8080, "<html>otro servidor</html>"))
+        assertNull(SendoBeacon.parse("192.168.1.34", 8080, "{\"p\":\"/admin\"}"))
     }
 
     @Test
@@ -61,5 +62,32 @@ class SubnetProbeTest {
     @Test
     fun firstIsNullWhenNobodyAnswers() = runTest {
         assertNull(SubnetProbe(fetch = { null }).first(ip("192.168.1.20")))
+    }
+
+    @Test
+    fun probeTriesEveryPortAndChecksTheToken() = runTest {
+        val asked = mutableListOf<String>()
+        val fetch: suspend (String) -> String? = { url ->
+            asked += url
+            if (url == "http://192.168.1.9:8083/sendo") "{\"n\":\"Bar\",\"p\":\"/s/tokenB\",\"t\":5}" else null
+        }
+        val found = SendoBeacon.probe("192.168.1.9", fetch = fetch)!!
+        assertEquals("http://192.168.1.9:8083/s/tokenB", found.link)
+        assertEquals(SendoBeacon.PORTS.map { "http://192.168.1.9:$it/sendo" }, asked)
+        assertNull(SendoBeacon.probe("192.168.1.9", token = "otroToken", fetch = fetch))
+        assertEquals(found, SendoBeacon.probe("192.168.1.9", token = "tokenB", fetch = fetch))
+    }
+
+    @Test
+    fun answersAsksTheBeaconOfThatServerNotItsPage() = runTest {
+        val asked = mutableListOf<String>()
+        val fetch: suspend (String) -> String? = { url ->
+            asked += url
+            "{\"n\":\"Bar\",\"p\":\"/s/tokenB\",\"t\":5}"
+        }
+        assertTrue(SendoBeacon.answers("http://192.168.1.9:8081/s/tokenB", fetch))
+        assertEquals(listOf("http://192.168.1.9:8081/sendo"), asked)
+        assertFalse(SendoBeacon.answers("http://192.168.1.9:8081/s/otroToken", fetch))
+        assertFalse(SendoBeacon.answers("http://8.8.8.8:8081/s/tokenB", fetch))
     }
 }

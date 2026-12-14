@@ -52,8 +52,6 @@ import io.github.verdux0.sendo.core.session.SendSession
 import io.github.verdux0.sendo.core.session.SessionState
 import io.github.verdux0.sendo.core.session.isActive
 import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -70,23 +68,6 @@ private fun chatFragment(profile: Profile?): String {
 
 private fun Context.cameraGranted(): Boolean =
     ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-
-/** Si el servidor de [link] contesta ya (1,5 s como mucho). Solo red local: la app no sale a internet. */
-internal suspend fun reachable(link: String): Boolean = withContext(Dispatchers.IO) {
-    runCatching {
-        val connection = URL(link).openConnection() as HttpURLConnection
-        connection.connectTimeout = REACH_MILLIS
-        connection.readTimeout = REACH_MILLIS
-        connection.requestMethod = "GET"
-        try {
-            connection.responseCode in 200..399
-        } finally {
-            connection.disconnect()
-        }
-    }.getOrDefault(false)
-}
-
-private const val REACH_MILLIS = 1500
 
 private fun nickColor(profile: Profile): Color {
     val hex = Names.cleanColor(profile.color) ?: Names.defaultColor(profile.nick)

@@ -35,7 +35,15 @@ class DirectFileServer(
 
     /** Arranca en [host] y devuelve el puerto. */
     suspend fun start(host: Inet4Address): Int {
-        val port = withContext(Dispatchers.IO) { KtorTransferServer.freePort(host, firstPort) }
+        val port = withContext(Dispatchers.IO) {
+            KtorTransferServer.freePort(
+                host,
+                (
+                    firstPort until
+                        firstPort + PORT_ATTEMPTS
+                    ).toList(),
+            )
+        }
         val engine = embeddedServer(CIO, host = host.hostAddress, port = port) {
             install(PartialContent)
             routing {
@@ -73,6 +81,7 @@ class DirectFileServer(
 
     companion object {
         const val FIRST_PORT = 8090
+        private const val PORT_ATTEMPTS = 20
         const val TICKET_MILLIS = 30 * 60_000L
     }
 }

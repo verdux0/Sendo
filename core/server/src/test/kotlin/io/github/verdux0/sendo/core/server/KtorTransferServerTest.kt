@@ -20,7 +20,7 @@ class KtorTransferServerTest {
         val library = SharedLibrary()
         val item = library.add(InMemoryFile("a.bin", data))
         val handle = withTimeout(10_000) {
-            KtorTransferServer(firstPort = 18080).start(loopback, library, 60_000)
+            KtorTransferServer(ports = listOf(18080, 18081)).start(loopback, library, 60_000)
         }
         try {
             assertTrue(handle.linkUrl, handle.linkUrl.startsWith("http://127.0.0.1:"))

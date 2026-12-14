@@ -44,6 +44,15 @@ interface ServerDiscovery {
     }
 }
 
+/** Un enlace de servidor ya comprobado: dónde está y cuál es (su token). [gallery] para `/g/`. */
+data class ServerLink(val host: String, val port: Int, val token: String, val gallery: Boolean = false) {
+    /** `http://ip:puerto`, la base para las demás rutas del servidor. */
+    val origin: String get() = "http://$host:$port"
+
+    /** La entrada del servidor: `http://ip:puerto/s/{token}`. */
+    val entry: String get() = "$origin/s/$token"
+}
+
 /** Reglas comunes del anuncio: lo que se acepta de otros, para no abrir nada fuera de la red local. */
 object DiscoveryRules {
     const val SERVICE_TYPE = "_sendo._tcp"
@@ -69,13 +78,24 @@ object DiscoveryRules {
      * Si [url] es la entrada de un servidor Sendo de la red local (`http://IP-privada:puerto/s/…`),
      * con o sin fragmento. La app solo deja navegar a estos enlaces fuera de su propio servidor (R7-03).
      */
-    fun isServerLink(url: String): Boolean {
-        val m = SERVER_LINK.matchEntire(url.substringBefore('#')) ?: return false
-        val port = m.groupValues[2].toIntOrNull() ?: return false
-        return link(m.groupValues[1], port, m.groupValues[3]) != null
+    fun isServerLink(url: String): Boolean =
+        serverLink(url)?.takeIf { !it.gallery }?.let { url.substringBefore('#') == it.entry } == true
+
+    /**
+     * La única regla para leer un enlace de Sendo: `http://IP-privada[:puerto]/s|g/{token}`, con
+     * más ruta (las páginas del servidor), consulta o fragmento opcionales. Sin puerto vale el 80, como en el navegador.
+     * Null si no es un enlace de un servidor de la red local.
+     */
+    fun serverLink(url: String): ServerLink? {
+        val m = SERVER_LINK.matchEntire(url.trim()) ?: return null
+        val port = m.groupValues[2].ifEmpty { "80" }.toIntOrNull()?.takeIf { it in 1..65_535 } ?: return null
+        val address = parseIpv4(m.groupValues[1]) ?: return null
+        if (!InterfaceResolver.isPrivate(address)) return null
+        return ServerLink(m.groupValues[1], port, m.groupValues[4], gallery = m.groupValues[3] == "g")
     }
 
-    private val SERVER_LINK = Regex("^http://([0-9.]{7,15}):([0-9]{1,5})(/s/[A-Za-z0-9_-]{4,128})$")
+    private val SERVER_LINK =
+        Regex("^http://([0-9.]{7,15})(?::([0-9]{1,5}))?/([sg])/([A-Za-z0-9_-]{4,128})(?:/[^?#]*)?(?:[?#].*)?$")
 
     /** Solo cuatro números de 0 a 255: nunca se resuelve un nombre por DNS. */
     private fun parseIpv4(text: String): Inet4Address? {

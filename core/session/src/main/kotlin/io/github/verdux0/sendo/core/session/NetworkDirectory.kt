@@ -1,5 +1,6 @@
 package io.github.verdux0.sendo.core.session
 
+import io.github.verdux0.sendo.core.network.DiscoveryRules
 import io.github.verdux0.sendo.core.network.FoundServer
 import io.github.verdux0.sendo.core.server.Directory
 import io.github.verdux0.sendo.core.server.PeerServer
@@ -34,5 +35,5 @@ internal object NetworkDirectory {
     }
 
     /** El token de un enlace de servidor (`http://ip:puerto/s/{token}`), o null. */
-    fun tokenOf(link: String): String? = Regex("/s/([A-Za-z0-9_-]+)").find(link)?.groupValues?.get(1)
+    fun tokenOf(link: String): String? = DiscoveryRules.serverLink(link)?.token
 }

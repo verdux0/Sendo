@@ -48,7 +48,7 @@ class ChatRoutesTest {
             Directory(listOf(PeerServer("Casa \"Leo\"", "http://10.0.0.9:8080/s/abc")), "http://10.0.0.9:8080/s/abc")
         },
     )
-    private val context = TransferContext(registry, main, extras = extras) {}
+    private val context = TransferContext(registry, main, extras = extras, ports = listOf(8080, 8081)) {}
     private val t = registry.create().token
 
     @Test
@@ -57,6 +57,9 @@ class ChatRoutesTest {
         val page = client.get("/s/$t").bodyAsText()
         assertTrue(page.contains("'$t'"))
         assertTrue(page.contains("/ws/"))
+        // La página busca al heredero en los mismos puertos que el servidor, sin lista propia.
+        assertTrue(page.contains("RELAY_PORTS = [8080,8081]"))
+        assertFalse(page.contains("{{"))
         val gallery = client.get("/g/$t?sala=fotos").bodyAsText()
         assertTrue(gallery.contains("archivos compartidos"))
     }

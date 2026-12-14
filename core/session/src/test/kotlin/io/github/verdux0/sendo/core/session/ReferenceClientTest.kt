@@ -50,7 +50,7 @@ class ReferenceClientTest {
     private fun scenario(direct: Boolean) = runBlocking {
         val library = SharedLibrary(UploadPolicy(Files.createTempDirectory("sendo-ref").toFile()))
         library.setUploadsAllowed(true)
-        val handle = KtorTransferServer(firstPort = 18_080).start(loopback, library)
+        val handle = KtorTransferServer(ports = listOf(18_080, 18_081)).start(loopback, library)
         val base = handle.linkUrl.substringBefore("/s/")
         val client = ReferenceClient(
             base = base,

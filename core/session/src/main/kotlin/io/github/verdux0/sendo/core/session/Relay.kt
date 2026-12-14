@@ -1,7 +1,8 @@
 package io.github.verdux0.sendo.core.session
 
+import io.github.verdux0.sendo.core.network.DiscoveryRules
+import io.github.verdux0.sendo.core.network.SendoBeacon
 import java.net.HttpURLConnection
-import java.net.URI
 import java.net.URL
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -179,21 +180,6 @@ internal object RelayWire {
 /** A quién se cedió el sitio al pulsar «Detener» (R7-12), para entrar ahí como uno más. */
 data class Handoff(val ip: String, val token: String, val passKey: String?)
 
-/** Busca el servidor que tomó el relevo. */
-object RelayProbe {
-    private val PORTS = listOf(8080, 8081, 8082)
-
-    /** «http://ip:puerto» del servidor con este [token] en [ip], si ya responde; si no, null. */
-    fun serverAt(ip: String, token: String, http: RelayHttp = RelayHttp.Default): String? {
-        if (ip.isEmpty() || token.isEmpty()) return null
-        val wanted = "\"p\":\"/s/$token\""
-        return PORTS.firstNotNullOfOrNull { port ->
-            val url = "http://$ip:$port"
-            http.beacon("$url/sendo")?.takeIf { it.contains(wanted) }?.let { url }
-        }
-    }
-}
-
 /** Las peticiones HTTP del sucesor, aparte para poder probarlo sin red. */
 interface RelayHttp {
     sealed interface Reply {
@@ -208,7 +194,7 @@ interface RelayHttp {
     fun post(url: String, body: String): Reply
 
     /** `GET /sendo` de otro servidor: su texto, o null si no responde. */
-    fun beacon(url: String): String?
+    suspend fun beacon(url: String): String?
 
     /** Peticiones de verdad, solo por la red local y con tiempos cortos. */
     object Default : RelayHttp {
@@ -235,16 +221,7 @@ interface RelayHttp {
             }
         }.getOrDefault(Reply.Failed)
 
-        override fun beacon(url: String): String? = runCatching {
-            val c = URL(url).openConnection() as HttpURLConnection
-            try {
-                c.connectTimeout = BEACON_TIMEOUT_MILLIS
-                c.readTimeout = BEACON_TIMEOUT_MILLIS
-                if (c.responseCode == HttpURLConnection.HTTP_OK) read(c.inputStream, BEACON_MAX) else null
-            } finally {
-                c.disconnect()
-            }
-        }.getOrNull()
+        override suspend fun beacon(url: String): String? = SendoBeacon.fetch(url)
 
         private fun read(input: java.io.InputStream, max: Int): String? = input.use { s ->
             val out = java.io.ByteArrayOutputStream()
@@ -259,9 +236,7 @@ interface RelayHttp {
         }
 
         private const val TIMEOUT_MILLIS = 2_500
-        private const val BEACON_TIMEOUT_MILLIS = 800
         private const val ANSWER_MAX = 4 * 1024 * 1024
-        private const val BEACON_MAX = 1024
         private const val BUFFER = 8 * 1024
     }
 }
@@ -278,8 +253,9 @@ class RelayFollower(
     private val clock: () -> Long = System::currentTimeMillis,
     random: SecureRandom = SecureRandom(),
 ) {
-    private val token: String = TOKEN.find(link)?.groupValues?.get(1) ?: ""
-    private var base: String = origin(link)
+    private val server = DiscoveryRules.serverLink(link)
+    private val token: String = server?.token.orEmpty()
+    private var base: String = server?.origin.orEmpty()
     private val id: String = ByteArray(ID_BYTES).also(random::nextBytes)
         .let { Base64.getUrlEncoder().withoutPadding().encodeToString(it) }
 
@@ -318,7 +294,7 @@ class RelayFollower(
                 // ¿Ya tomó el relevo alguien que iba antes? Entonces se le sigue a él (también si
                 // este móvil no llegó a oír la señal: seguir a otro no es proclamarse anfitrión).
                 val before = known.hosts.take(known.rank - 1)
-                val moved = before.firstNotNullOfOrNull(::serverAt)
+                val moved = before.firstNotNullOfOrNull { serverAt(it) }
                 if (moved != null) {
                     base = moved
                     last = known.copy(rank = 0)
@@ -345,7 +321,9 @@ class RelayFollower(
         }
     }
 
-    private fun serverAt(ip: String): String? = RelayProbe.serverAt(ip, token, http)
+    /** `http://ip:puerto` del servidor con este token en [ip], si ya responde. */
+    private suspend fun serverAt(ip: String): String? = SendoBeacon.probe(ip, token, fetch = http::beacon)
+        ?.let { DiscoveryRules.serverLink(it.link)?.origin }
 
     companion object {
         const val POLL_MILLIS = 2_000L
@@ -357,11 +335,5 @@ class RelayFollower(
         /** Cuánto más espera cada puesto antes de tomar el relevo, si los de delante no lo hacen. */
         const val RANK_WAIT_MILLIS = 8_000L
         private const val ID_BYTES = 16
-        private val TOKEN = Regex("/s/([A-Za-z0-9_-]{4,128})")
-
-        private fun origin(link: String): String = runCatching {
-            val u = URI(link)
-            if (u.scheme != "http" || u.host == null) "" else "http://${u.host}:${u.port}"
-        }.getOrDefault("")
     }
 }

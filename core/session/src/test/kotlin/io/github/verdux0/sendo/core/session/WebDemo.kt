@@ -44,7 +44,7 @@ class WebDemo {
                 rooms.hub.passOf(rooms.hostKey)?.let { io.github.verdux0.sendo.core.server.PassRef(it.id, it.nick) }
             },
         )
-        val handle = KtorTransferServer(firstPort = 18_100).start(ip, library, null, extras, "demo")
+        val handle = KtorTransferServer(ports = listOf(18_100)).start(ip, library, null, extras, "demo")
         File(System.getenv("SENDO_DEMO_OUT") ?: "demo-link.txt").writeText(handle.linkUrl + "\n" + rooms.hostKey)
         Thread.sleep((System.getenv("SENDO_DEMO_SECONDS") ?: "600").toLong() * 1000)
         handle.stop()

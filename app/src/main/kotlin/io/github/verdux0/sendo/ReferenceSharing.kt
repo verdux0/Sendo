@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.core.content.ContextCompat
+import io.github.verdux0.sendo.core.network.DiscoveryRules
 import io.github.verdux0.sendo.core.server.ContentUriFile
 import io.github.verdux0.sendo.core.server.LibraryItem
 import io.github.verdux0.sendo.core.server.Owner
@@ -159,9 +160,7 @@ class ReferenceSharing(
         private const val KEY_ID = "id"
 
         /** `http://ip:puerto` y el token de una página de servidor (`…/s/{token}…`). */
-        fun serverOf(pageUrl: String): Pair<String, String>? {
-            val m = Regex("^(http://[0-9.]+:[0-9]+)/[sg]/([A-Za-z0-9_-]{4,128})").find(pageUrl) ?: return null
-            return m.groupValues[1] to m.groupValues[2]
-        }
+        fun serverOf(pageUrl: String): Pair<String, String>? =
+            DiscoveryRules.serverLink(pageUrl)?.let { it.origin to it.token }
     }
 }

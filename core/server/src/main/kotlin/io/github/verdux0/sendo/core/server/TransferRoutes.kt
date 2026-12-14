@@ -34,6 +34,8 @@ class TransferContext(
     val thumbnails: Thumbnails = Thumbnails(),
     /** Archivos de otros móviles compartidos por referencia (v2). */
     val references: References = References(),
+    /** Los puertos donde puede estar un servidor Sendo: la página los usa para buscar al heredero. */
+    val ports: List<Int> = emptyList(),
     private val onEvent: (ServerEvent) -> Unit,
 ) {
     /** Biblioteca de una sala (`?sala=`); sin sala, la principal. */
@@ -106,7 +108,13 @@ fun Application.transferModule(context: TransferContext) {
             val share = call.findShare(context) ?: return@get
             context.peerOpened()
             call.response.header(HttpHeaders.CacheControl, "no-store")
-            val page = if (context.extras.chat != null) ChatPages.app(share) else ReceptorPage.render(share)
+            val page = if (context.extras.chat !=
+                null
+            ) {
+                ChatPages.app(share, context.ports)
+            } else {
+                ReceptorPage.render(share)
+            }
             call.respondText(page, ContentType.Text.Html.withCharset(Charsets.UTF_8))
         }
         get("/g/{token}") {
