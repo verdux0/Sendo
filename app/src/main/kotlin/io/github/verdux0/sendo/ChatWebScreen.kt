@@ -49,6 +49,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import io.github.verdux0.sendo.core.network.DiscoveryRules
 
+/**
+ * El selector de archivos del sistema, directo y con selección múltiple si la página la pide (v2).
+ * `params.createIntent()` abría antes el menú genérico de «elegir contenido».
+ */
+internal fun openDocuments(params: WebChromeClient.FileChooserParams): Intent =
+    Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+        addCategory(Intent.CATEGORY_OPENABLE)
+        type = "*/*"
+        val mimes = params.acceptTypes.orEmpty().map { it.trim() }.filter { '/' in it }
+        if (mimes.isNotEmpty()) putExtra(Intent.EXTRA_MIME_TYPES, mimes.toTypedArray())
+        putExtra(Intent.EXTRA_ALLOW_MULTIPLE, params.mode == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE)
+    }
+
 /** Todos los archivos que devuelve un selector: uno en `data` o varios en `clipData`. */
 internal fun pickedUris(data: Intent?): Array<Uri>? {
     if (data == null) return null
@@ -165,7 +178,7 @@ fun ChatWebScreen(
                         ): Boolean {
                             pendingFiles?.onReceiveValue(null)
                             pendingFiles = callback
-                            return runCatching { chooser.launch(params.createIntent()) }
+                            return runCatching { chooser.launch(openDocuments(params)) }
                                 .onFailure {
                                     pendingFiles = null
                                     callback.onReceiveValue(null)

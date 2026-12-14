@@ -626,9 +626,16 @@
   window.addEventListener('storage', function (e) { if (e.key === 'sendo:nick') applyNick(); });
   $('buscar').addEventListener('input', function (e) { state.query = e.target.value; render(); });
   $('orden').addEventListener('change', function (e) { state.sort = e.target.value; render(); });
+  // v2: con nickname ya conocido, «Subir archivos» abre directamente el selector; el panel solo
+  // aparece para pedir el nickname la primera vez (y para ver la cola de subidas).
   $('abrirSubida').addEventListener('click', function () {
+    if ($('nick').value.trim()) {
+      $('subida').hidden = false;
+      $('ficheros').click();
+      return;
+    }
     $('subida').hidden = !$('subida').hidden;
-    if (!$('subida').hidden && !$('nick').value) $('nick').focus();
+    if (!$('subida').hidden) $('nick').focus();
   });
   // Sin nickname no se abre el selector: se pide primero.
   document.querySelector('label[for=ficheros]').addEventListener('click', function (e) {
