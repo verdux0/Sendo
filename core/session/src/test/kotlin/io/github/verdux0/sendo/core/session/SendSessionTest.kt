@@ -372,4 +372,17 @@ class SendSessionTest {
         assertTrue(serverStopped)
         assertTrue(netClosed)
     }
+
+    @Test
+    fun chatServerDoesNotCloseForIdleness() = runTest {
+        val session = SendSession(backgroundScope, network, server, idleMillis = 10_000)
+        session.start(emptyList(), chat = ChatOptions(hostNick = "verdu", serverName = "Fiesta"))
+        runCurrent()
+        // Una hora sin nadie conectado: un servidor con chat sigue abierto hasta «Detener».
+        advanceTimeBy(60 * 60_000L)
+        runCurrent()
+        assertTrue(session.state.value is SessionState.Sharing)
+        session.stop()
+        assertTrue(serverStopped)
+    }
 }

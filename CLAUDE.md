@@ -14,8 +14,9 @@ programación (`S1-01` … `S9-03`, `B4-xx`, `C5-xx`, `N6-01`, `D6-01`, en
   inyectar el servicio (fase 3).
 - minSdk 26, targetSdk 36, compileSdk 37. `applicationId` `io.github.verdux0.sendo`.
 - Orden de red: primero modo C (misma Wi-Fi), luego A (hotspot solo local), luego B.
-- Enlace: varios receptores; desde la 0.4 no caduca a los 15 min, la sesión se cierra tras 10 min
-  sin actividad o al pulsar «Detener».
+- Enlace: varios receptores; desde la 0.4 no caduca a los 15 min. Un servidor con chat (todos desde
+  la 1.1) solo se cierra con «Detener» o si Android quita la red; el apagado tras 10 min sin
+  actividad queda solo para sesiones sin chat (1.6).
 - Textos en español (`values/strings.xml`); inglés en la 1.0.
 - Página web como recurso en `core/server/src/main/resources/web` (desde la fase 4, la galería
   `biblioteca.html`); sin dependencias externas y los datos siempre con `textContent`.
