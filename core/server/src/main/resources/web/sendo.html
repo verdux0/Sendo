@@ -180,6 +180,17 @@
   .visor.real .lienzo { display: block; }
   .visor.real img { max-width: none; max-height: none; cursor: zoom-out; }
   .visor .cargando { color: var(--muted); font-family: var(--mono); }
+  /* v2: sugerencias al escribir ! (archivos) o @ (personas) */
+  .sugerencias { max-height: 40vh; overflow-y: auto; border-top: 1px solid var(--line); background: rgba(15, 17, 15, 0.98); }
+  .sugerencias[hidden] { display: none; }
+  .sugerencias .tit { padding: 0.35rem 0.75rem; font-size: 0.75rem; color: var(--muted); font-family: var(--mono); }
+  .sug { display: flex; align-items: center; gap: 0.6rem; width: 100%; padding: 0.4rem 0.75rem; min-height: 3rem; background: none; border: 0; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+  .sug[aria-selected=true] { background: var(--green-dark); }
+  .sug img, .sug .ico { width: 2.5rem; height: 2.5rem; flex: none; border-radius: 0.4rem; object-fit: cover; background: #0a0c0a; display: flex; align-items: center; justify-content: center; font-size: 1.2rem; }
+  .sug .txt { flex: 1; min-width: 0; }
+  .sug .txt b { font-family: var(--mono); font-weight: 400; color: var(--accent); }
+  .sug .txt small { display: block; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  form.say .clip { flex: none; min-width: 2.75rem; }
 </style>
 </head>
 <body>
@@ -261,7 +272,9 @@
   <div class="log" id="log" aria-live="polite"></div>
   <iframe class="files" id="archivos" title="Archivos de la sala" hidden></iframe>
   <div class="tools" id="herramientas" hidden></div>
+  <div class="sugerencias" id="sugerencias" role="listbox" aria-label="Sugerencias" hidden></div>
   <form class="say" id="formDecir">
+    <button class="btn ghost small clip" id="citar" type="button" title="Citar un archivo de la sala" aria-label="Citar un archivo de la sala">📎</button>
     <span class="prompt">&gt;</span>
     <input type="text" id="texto" maxlength="340" autocomplete="off" placeholder="Mensaje" aria-label="Mensaje">
     <button class="btn small" type="submit">Enviar</button>
@@ -807,12 +820,25 @@
   function setFileCount(n) {
     $('tabArchivos').textContent = T('Archivos') + (n > 0 ? ' · ' + n : '');
   }
-  window.sendoFiles = function (room, n) { if (room === state.current) setFileCount(n); };
+  // v2: la lista también sirve para citar archivos (!etiqueta) y para «archivos de X».
+  state.files = {};
+  window.sendoFiles = function (room, n) {
+    if (room === state.current) setFileCount(n);
+    loadFiles(room, true);
+  };
   function loadFileCount(id) {
     setFileCount(0);
+    loadFiles(id, false);
+  }
+  function loadFiles(id, quiet, then) {
     fetch('/api/files/' + TOKEN + '?sala=' + encodeURIComponent(id), { cache: 'no-store' })
       .then(function (res) { return res.ok ? res.json() : null; })
-      .then(function (d) { if (d && state.current === id) setFileCount(d.files.length); })
+      .then(function (d) {
+        if (!d) return;
+        state.files[id] = d.files || [];
+        if (!quiet && state.current === id) setFileCount(d.files.length);
+        if (then) then();
+      })
       .catch(function () {});
   }
 
@@ -991,6 +1017,172 @@
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && viewerOpen) closeViewer(false); });
   window.addEventListener('popstate', function () { if (viewerOpen) closeViewer(true); });
 
+  // ---------------------------------------------------------------- Sugerencias (v2)
+  // Al escribir ! salen los archivos de la sala y al escribir @, las personas. Se filtra mientras
+  // se escribe y se elige con flechas + Intro/Tab o con el dedo/ratón. En el campo queda algo
+  // legible (!foto-3, @ana); al enviar se cambia por la marca con el id ({f:…}, {@…}).
+  function fold(s) {
+    return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  }
+  var KIND_WORDS = { foto: 'foto fotos imagen imagenes image photo', video: 'video videos', audio: 'audio musica cancion sonido', documento: 'documento doc pdf texto' };
+  function dayWords(ms) {
+    var d = new Date(ms);
+    var today = new Date();
+    var y = new Date(today.getTime() - 86400000);
+    if (d.toDateString() === today.toDateString()) return 'hoy today';
+    if (d.toDateString() === y.toDateString()) return 'ayer yesterday';
+    return '';
+  }
+  function fileHay(f) {
+    return fold([f.label, f.name, f.owner === 'host' ? 'dueno ' + (f.ownerName || '') : f.ownerName,
+      f.kind, KIND_WORDS[f.kind] || '', dayWords(f.added)].join(' '));
+  }
+  function matchFiles(q) {
+    var words = fold(q).split(/[\s,]+/).filter(Boolean);
+    var list = (state.files[state.current] || []).filter(function (f) {
+      if (f.away) return false;
+      var hay = fileHay(f);
+      return words.every(function (w) { return hay.indexOf(w) >= 0; });
+    });
+    // Lo más reciente primero: suele ser lo que se acaba de compartir.
+    list.sort(function (a, b) { return (b.added || 0) - (a.added || 0); });
+    return list.slice(0, 12);
+  }
+  function fileOption(f) {
+    var b = el('button', 'sug');
+    b.type = 'button';
+    b.setAttribute('role', 'option');
+    if (f.kind === 'foto') {
+      var img = document.createElement('img');
+      img.loading = 'lazy';
+      img.alt = '';
+      img.src = fileUrl('t', state.current, f.id);
+      b.appendChild(img);
+    } else {
+      b.appendChild(el('span', 'ico', { video: '🎬', audio: '🎵', documento: '📄' }[f.kind] || '📎'));
+    }
+    var txt = el('span', 'txt');
+    txt.appendChild(el('b', '', '!' + f.label));
+    txt.appendChild(document.createTextNode(' ' + f.name));
+    var who = f.owner === 'host' ? T('Dueño') : (f.ownerName || '');
+    txt.appendChild(el('small', '', who + ' · ' + hhmm(f.added)));
+    b.appendChild(txt);
+    return b;
+  }
+
+  var suggest = {
+    open: false, items: [], active: 0, start: 0, end: 0, kind: null,
+    show: function (kind, items, start, end) {
+      var box = $('sugerencias');
+      this.kind = kind; this.items = items; this.start = start; this.end = end;
+      this.active = 0;
+      box.textContent = '';
+      if (!items.length) {
+        box.appendChild(el('div', 'tit', kind === '!' ? T('Ningún archivo coincide. Busca por nombre, etiqueta, persona, tipo o «hoy».') : T('Nadie coincide.')));
+      } else {
+        box.appendChild(el('div', 'tit', kind === '!' ? T('Citar un archivo de la sala') : T('Mencionar a alguien')));
+      }
+      var self = this;
+      items.forEach(function (it, i) {
+        var b = kind === '!' ? fileOption(it) : personOption(it);
+        b.id = 'sug' + i;
+        // mousedown: elegir sin que el campo pierda el foco (y el teclado no se cierre).
+        b.addEventListener('mousedown', function (e) { e.preventDefault(); self.active = i; self.pick(); });
+        box.appendChild(b);
+      });
+      box.hidden = false;
+      this.open = true;
+      this.mark();
+    },
+    mark: function () {
+      var box = $('sugerencias');
+      var opts = box.querySelectorAll('.sug');
+      for (var i = 0; i < opts.length; i++) opts[i].setAttribute('aria-selected', String(i === this.active));
+      if (opts[this.active]) opts[this.active].scrollIntoView({ block: 'nearest' });
+      $('texto').setAttribute('aria-activedescendant', opts[this.active] ? 'sug' + this.active : '');
+    },
+    move: function (d) {
+      if (!this.items.length) return;
+      this.active = (this.active + d + this.items.length) % this.items.length;
+      this.mark();
+    },
+    pick: function () {
+      var it = this.items[this.active];
+      if (!it) { this.close(); return false; }
+      var t = $('texto');
+      var word = this.kind === '!' ? '!' + it.label : '@' + it.nick;
+      t.value = t.value.slice(0, this.start) + word + ' ' + t.value.slice(this.end);
+      var caret = this.start + word.length + 1;
+      t.setSelectionRange(caret, caret);
+      this.close();
+      t.focus();
+      return true;
+    },
+    close: function () {
+      this.open = false;
+      this.items = [];
+      $('sugerencias').hidden = true;
+      $('texto').removeAttribute('aria-activedescendant');
+    },
+  };
+
+  function personOption(p) { return el('button', 'sug'); }
+  function matchPeople(q) { return []; }
+
+  /** Mira la palabra que se está escribiendo: si empieza por ! o @, enseña sugerencias. */
+  function updateSuggestions() {
+    var t = $('texto');
+    var caret = t.selectionStart || 0;
+    var before = t.value.slice(0, caret);
+    var m = /(^|\s)([!@])([^\s!@]*)$/.exec(before);
+    if (!m || !state.current || t.value.charAt(0) === '/' && !/^\/me\s/.test(t.value)) { suggest.close(); return; }
+    var start = caret - m[3].length - 1;
+    var end = caret;
+    while (end < t.value.length && !/\s/.test(t.value.charAt(end))) end++;
+    if (m[2] === '!') {
+      if (!state.files[state.current]) loadFiles(state.current, true, updateSuggestions);
+      suggest.show('!', matchFiles(m[3]), start, end);
+    } else {
+      suggest.show('@', matchPeople(m[3]), start, end);
+    }
+  }
+  $('texto').addEventListener('input', updateSuggestions);
+  $('texto').addEventListener('click', updateSuggestions);
+  $('texto').addEventListener('blur', function () { setTimeout(function () { suggest.close(); }, 150); });
+  $('texto').addEventListener('keydown', function (e) {
+    if (!suggest.open) return;
+    if (e.key === 'ArrowDown') { e.preventDefault(); suggest.move(1); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); suggest.move(-1); }
+    else if (e.key === 'Tab' && suggest.items.length) { e.preventDefault(); suggest.pick(); }
+    else if (e.key === 'Escape') { e.preventDefault(); suggest.close(); }
+  });
+  $('citar').addEventListener('click', function () {
+    var t = $('texto');
+    var pos = t.selectionStart === null ? t.value.length : t.selectionStart;
+    var pre = t.value.slice(0, pos);
+    var add = (pre && !/\s$/.test(pre) ? ' ' : '') + '!';
+    t.value = pre + add + t.value.slice(pos);
+    t.focus();
+    t.setSelectionRange(pos + add.length, pos + add.length);
+    loadFiles(state.current, true, updateSuggestions);
+    updateSuggestions();
+  });
+
+  /**
+   * Al enviar: !etiqueta → {f:id} si esa etiqueta existe en la sala. Los comandos (/msg…) se dejan
+   * tal cual, salvo /me, que es un mensaje más.
+   */
+  function encodeCites(text) {
+    if (text.charAt(0) === '/' && !/^\/me\s/.test(text)) return text;
+    var files = state.files[state.current] || [];
+    text = text.replace(/(^|\s)!([a-z]+-\d+)(?=$|[\s.,;:!?)])/g, function (all, sp, label) {
+      for (var i = 0; i < files.length; i++) if (files[i].label === label) return sp + '{f:' + files[i].id + '}';
+      return all;
+    });
+    return encodeMentions(text);
+  }
+  function encodeMentions(text) { return text; }
+
   function insert(text) {
     var t = $('texto');
     t.value = text;
@@ -1008,8 +1200,9 @@
   });
   $('formDecir').addEventListener('submit', function (e) {
     e.preventDefault();
+    if (suggest.open && suggest.pick()) return;
     var t = $('texto');
-    var text = t.value.trim();
+    var text = encodeCites(t.value.trim());
     if (!text || !state.current) return;
     if (say(state.current, text)) t.value = '';
   });
