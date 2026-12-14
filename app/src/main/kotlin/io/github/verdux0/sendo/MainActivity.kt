@@ -173,6 +173,16 @@ class MainActivity : ComponentActivity() {
         var showVisitorQr by rememberSaveable { mutableStateOf(false) }
         var chatExtra by rememberSaveable { mutableStateOf("") }
         var problem by remember { mutableStateOf<JoinProblem?>(null) }
+        val local by app.local.collectAsState()
+        // v2, fase 1: la búsqueda empieza al abrir la app, mientras se rellena el registro.
+        LaunchedEffect(Unit) { app.lookForLocalServer() }
+        // Servidores de esta Wi-Fi por los que ya se ha preguntado: no se repite la pregunta.
+        var asked by rememberSaveable { mutableStateOf(emptyList<String>()) }
+        // Se dijo «No» al servidor de la red: Unirse / Crear en modo «fuera».
+        var outside by rememberSaveable { mutableStateOf(false) }
+        // «Unirse con QR a otra red»: el lector aunque aquí haya servidor.
+        var qrOnly by rememberSaveable { mutableStateOf(false) }
+        var joiningWifi by remember { mutableStateOf<String?>(null) }
         val bridge = remember { BridgeCaps.of(this) }
         var antenna by remember { mutableStateOf<AntennaCheck>(AntennaCheck.Idle) }
         fun checkAntenna() {
@@ -190,6 +200,27 @@ class MainActivity : ComponentActivity() {
             chatUrl = link
         }
 
+        fun closeRooms() {
+            chatUrl = null
+            app.wifiJoiner.leave()
+            app.lookForLocalServer()
+        }
+
+        fun joinWifi(wifi: JoinTarget.Wifi) {
+            joiningWifi = wifi.ssid
+            scope.launch {
+                val link = app.joinWifi(wifi)
+                joiningWifi = null
+                if (link != null) {
+                    qrOnly = false
+                    openRooms(link)
+                } else {
+                    app.wifiJoiner.leave()
+                    problem = JoinProblem.NoServerThere(wifi.ssid)
+                }
+            }
+        }
+
         fun join(text: String?) {
             problem = when (val target = text?.let(JoinTarget::parse)) {
                 null -> JoinProblem.NoQrFound
@@ -201,7 +232,12 @@ class MainActivity : ComponentActivity() {
                     null
                 }
 
-                is JoinTarget.Wifi -> JoinProblem.WifiFirst(target.ssid)
+                is JoinTarget.Wifi -> if (app.wifiJoiner.supported) {
+                    joinWifi(target)
+                    null
+                } else {
+                    JoinProblem.WifiFirst(target.ssid)
+                }
 
                 JoinTarget.Unknown -> JoinProblem.NotSendo
             }
@@ -262,6 +298,7 @@ class MainActivity : ComponentActivity() {
             } else if (state == SessionState.Idle && wasSharing) {
                 wasSharing = false
                 screen = Screen.HOME
+                app.lookForLocalServer()
                 // R7-12: si otro móvil tomó el relevo, se entra en su servidor como uno más.
                 val handoff = session.handoff.value
                 if (handoff != null) {
@@ -275,8 +312,6 @@ class MainActivity : ComponentActivity() {
             screen = Screen.HOME
         }
         BackHandler(enabled = screen == Screen.JOIN && !editingNick && chatUrl == null) { screen = Screen.HOME }
-        // Servidores de la red en los que ya se entró solos: al salir no se vuelve a entrar sin pedirlo.
-        var autoOpened by rememberSaveable { mutableStateOf(emptyList<String>()) }
         // Enlaces de los servidores de este móvil: nunca se abren como «otro servidor de la red».
         var ownLinks by rememberSaveable { mutableStateOf(emptyList<String>()) }
         LaunchedEffect(state) {
@@ -300,15 +335,42 @@ class MainActivity : ComponentActivity() {
             onChangeNick = { editingNick = true },
             onJoin = {
                 problem = null
+                qrOnly = false
                 screen = Screen.JOIN
             },
             onBack = { screen = Screen.HOME },
             onCreate = { screen = Screen.SERVER },
+            onCreateOwn = { screen = Screen.SERVER },
+            onJoinOther = {
+                problem = null
+                qrOnly = true
+                screen = Screen.JOIN
+            },
+            onStayOutside = { outside = false },
             onOpenPeer = { link -> openRooms(link) },
             onCheckAntenna = {
                 if (WifiSignal.canScan(this)) checkAntenna() else askLocation.launch(WifiSignal.locationPermissions())
             },
         )
+        // v2, fase 1: al terminar el registro, si hay servidor en esta Wi-Fi se pregunta si entrar.
+        val offered = (local as? LocalLookup.Found)?.server
+        if (current.nick.isNotEmpty() && offered != null && offered.link !in asked && offered.link !in ownLinks &&
+            openChat == null && state == SessionState.Idle && screen == Screen.HOME && !editingNick
+        ) {
+            ConfirmDialog(
+                title = getString(R.string.join_ask_title, offered.name),
+                text = getString(R.string.join_ask_text),
+                onYes = {
+                    asked = asked + offered.link
+                    outside = false
+                    openRooms(offered.link)
+                },
+                onNo = {
+                    asked = asked + offered.link
+                    outside = true
+                },
+            )
+        }
         when {
             current.nick.isEmpty() -> NickScreen(
                 initial = current.nick,
@@ -328,9 +390,9 @@ class MainActivity : ComponentActivity() {
                 }
                 ChatWebScreen(
                     url = "$openChat#" + chatFragment(current) + chatExtra,
-                    onClose = { chatUrl = null },
+                    onClose = ::closeRooms,
                     onLoadFailed = {
-                        chatUrl = null
+                        closeRooms()
                         Toast.makeText(this, R.string.join_unreachable, Toast.LENGTH_LONG).show()
                     },
                     title = getString(R.string.app_name),
@@ -365,31 +427,14 @@ class MainActivity : ComponentActivity() {
                 server = null,
             )
 
-            screen == Screen.HOME && offer == null && state == SessionState.Idle -> {
-                // Solo se busca en la red mientras se ve el inicio: al salir se para el descubrimiento.
-                val announced by remember { app.discovery.browse() }.collectAsState(initial = emptyList())
-                // El servidor propio recién detenido puede seguir anunciado unos segundos: fuera.
-                val found = announced.filter { it.link !in ownLinks }
-                // C5-21: si en esta red ya hay un servidor, se entra directo (el más antiguo, el de #ayuda),
-                // pero solo si responde: un anuncio viejo abriría una página vacía.
-                LaunchedEffect(found) {
-                    for (server in found.sortedBy { it.since }) {
-                        if (server.link in autoOpened) return@LaunchedEffect
-                        if (reachable(server.link)) {
-                            autoOpened = autoOpened + server.link
-                            openRooms(server.link)
-                            return@LaunchedEffect
-                        }
-                    }
-                }
-                HomeScreen(
-                    nick = current.nick,
-                    nickColor = nickColor(current),
-                    servers = found.sortedBy { it.name.lowercase() },
-                    version = BuildConfigInfo.versionName(this),
-                    actions = homeActions,
-                )
-            }
+            screen == Screen.HOME && offer == null && state == SessionState.Idle -> HomeScreen(
+                nick = current.nick,
+                nickColor = nickColor(current),
+                local = local,
+                outside = outside,
+                version = BuildConfigInfo.versionName(this),
+                actions = homeActions,
+            )
 
             screen == Screen.JOIN && offer == null && state == SessionState.Idle -> {
                 var signal by remember { mutableStateOf(WifiSignal.current(this)) }
@@ -400,6 +445,8 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 JoinScreen(
+                    localServer = if (qrOnly) null else (local as? LocalLookup.Found)?.server,
+                    joiningWifi = joiningWifi,
                     problem = problem,
                     signal = signal,
                     antenna = antenna,
@@ -410,6 +457,7 @@ class MainActivity : ComponentActivity() {
 
             else -> SendRoute(
                 profile = current,
+                here = (local as? LocalLookup.None)?.onWifi == true,
                 chatReady = hostChatUrl != null,
                 hostChatUrl = hostChatUrl,
                 onBackHome = { screen = Screen.HOME },
@@ -427,6 +475,8 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun SendRoute(
         profile: Profile,
+        /** Se puede crear en la Wi-Fi actual: hay Wi-Fi y no tiene servidor. */
+        here: Boolean,
         chatReady: Boolean,
         hostChatUrl: String?,
         onBackHome: () -> Unit,
@@ -696,6 +746,7 @@ class MainActivity : ComponentActivity() {
             chatReady = chatReady,
             version = BuildConfigInfo.versionName(this),
             notice = notice,
+            here = here,
             actions = actions,
         )
     }

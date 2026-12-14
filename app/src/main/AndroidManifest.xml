@@ -5,6 +5,8 @@
     <!-- Abrir sockets locales para el servidor; la app no usa internet. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- v2: conectarse sola a la Wi-Fi de un QR (WifiNetworkSpecifier, Android 10+). -->
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
 
     <!-- Modo A: hotspot solo local creado por la app (startLocalOnlyHotspot). -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />

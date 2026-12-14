@@ -151,6 +151,11 @@ class HomeActions(
     val onJoin: () -> Unit,
     val onBack: () -> Unit,
     val onCreate: () -> Unit,
+    /** Fuera de la red con servidor: crear la red propia (sin la opción «aquí»). */
+    val onCreateOwn: () -> Unit,
+    /** Fuera de la red con servidor: unirse con el QR de otra red. */
+    val onJoinOther: () -> Unit,
+    val onStayOutside: () -> Unit,
     val onOpenPeer: (String) -> Unit,
     val onCheckAntenna: () -> Unit,
 )
@@ -177,14 +182,25 @@ sealed interface JoinProblem {
     data object NoCamera : JoinProblem
 
     data class WifiFirst(val ssid: String) : JoinProblem
+
+    /** Conectado (o no) a la Wi-Fi del QR, pero allí no responde ningún Sendo. */
+    data class NoServerThere(val ssid: String) : JoinProblem
 }
 
 /**
- * Inicio (C5-21): tu nombre arriba y dos botones, «Unirse» y «Crear». Si en esta red ya hay un
- * servidor, la app entra sola en él; si luego se sale, aquí quedan los de la red para volver.
+ * Unirse / Crear (v2, fase 1). Normal: «Unirse» y «Crear». En modo «fuera» (hay servidor en esta
+ * Wi-Fi y se ha dicho que no): crear la red propia, unirse con QR a otra o quedarse fuera. Nunca
+ * se ofrece crear un segundo servidor en una red que ya tiene uno.
  */
 @Composable
-fun HomeScreen(nick: String, nickColor: Color, servers: List<FoundServer>, version: String, actions: HomeActions) {
+fun HomeScreen(
+    nick: String,
+    nickColor: Color,
+    local: LocalLookup,
+    outside: Boolean,
+    version: String,
+    actions: HomeActions,
+) {
     HomeFrame {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -198,15 +214,44 @@ fun HomeScreen(nick: String, nickColor: Color, servers: List<FoundServer>, versi
             GearButton(onClick = actions.onChangeNick)
         }
         GeometryArt(modifier = Modifier.fillMaxWidth().height(180.dp))
-        Button(onClick = actions.onJoin, modifier = Modifier.fillMaxWidth().heightIn(min = HomeButton)) {
-            Text(stringResource(R.string.home_join), style = MaterialTheme.typography.titleLarge)
-        }
-        OutlinedButton(onClick = actions.onCreate, modifier = Modifier.fillMaxWidth().heightIn(min = HomeButton)) {
-            Text(stringResource(R.string.home_create), style = MaterialTheme.typography.titleLarge)
-        }
-        if (servers.isNotEmpty()) {
-            HomeSection(stringResource(R.string.home_on_network))
-            servers.forEach { PeerCard(it, actions) }
+        val server = (local as? LocalLookup.Found)?.server
+        if (outside && server != null) {
+            Text(
+                stringResource(R.string.outside_title, server.name),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Button(onClick = actions.onCreateOwn, modifier = Modifier.fillMaxWidth().heightIn(min = HomeButton)) {
+                Text(stringResource(R.string.create_own), style = MaterialTheme.typography.titleLarge)
+            }
+            Text(stringResource(R.string.create_own_leaves), style = MaterialTheme.typography.bodySmall)
+            OutlinedButton(
+                onClick = actions.onJoinOther,
+                modifier = Modifier.fillMaxWidth().heightIn(min = HomeButton),
+            ) {
+                Text(stringResource(R.string.join_other_qr), style = MaterialTheme.typography.titleLarge)
+            }
+            TextButton(onClick = actions.onStayOutside, modifier = Modifier.fillMaxWidth().heightIn(min = BigButton)) {
+                Text(stringResource(R.string.stay_outside))
+            }
+        } else {
+            Button(onClick = actions.onJoin, modifier = Modifier.fillMaxWidth().heightIn(min = HomeButton)) {
+                Text(stringResource(R.string.home_join), style = MaterialTheme.typography.titleLarge)
+            }
+            OutlinedButton(onClick = actions.onCreate, modifier = Modifier.fillMaxWidth().heightIn(min = HomeButton)) {
+                Text(stringResource(R.string.home_create), style = MaterialTheme.typography.titleLarge)
+            }
+            when {
+                local == LocalLookup.Searching -> Text(
+                    stringResource(R.string.home_searching),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = SendoColors.Grey,
+                )
+
+                server != null -> {
+                    HomeSection(stringResource(R.string.home_on_network))
+                    PeerCard(server, actions)
+                }
+            }
         }
         Text(
             stringResource(R.string.version_label, version),
@@ -217,9 +262,14 @@ fun HomeScreen(nick: String, nickColor: Color, servers: List<FoundServer>, versi
     }
 }
 
-/** «Unirse»: escanear el QR, importarlo de la galería o pegar el enlace. Abajo, la red. */
+/**
+ * «Unirse» (v2, fase 1). Si en esta Wi-Fi hay servidor, su nombre y la pregunta de si entrar; si
+ * no (o se pide otra red), el lector de QR: cámara, foto o enlace pegado. Abajo, la red.
+ */
 @Composable
 fun JoinScreen(
+    localServer: FoundServer?,
+    joiningWifi: String?,
     problem: JoinProblem?,
     signal: SignalInfo?,
     antenna: AntennaCheck,
@@ -238,7 +288,11 @@ fun JoinScreen(
             }
             GearButton(onClick = actions.onChangeNick)
         }
-        JoinCard(problem, actions)
+        if (localServer != null) {
+            LocalServerCard(localServer, actions)
+        } else {
+            JoinCard(joiningWifi, problem, actions)
+        }
         HomeSection(stringResource(R.string.diag_title))
         SignalCard(signal, antenna, actions)
         BridgeCard(bridge)
@@ -322,11 +376,37 @@ private fun SignalCard(signal: SignalInfo?, antenna: AntennaCheck, actions: Home
     }
 }
 
+/** Hay servidor en esta Wi-Fi: se dice cuál y se pregunta si entrar. */
 @Composable
-private fun JoinCard(problem: JoinProblem?, actions: HomeActions) {
+private fun LocalServerCard(server: FoundServer, actions: HomeActions) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(stringResource(R.string.join_here_question, server.name), style = MaterialTheme.typography.titleMedium)
+            Button(
+                onClick = { actions.onOpenPeer(server.link) },
+                modifier = Modifier.fillMaxWidth().heightIn(min = BigButton),
+            ) {
+                Text(stringResource(R.string.join_here_yes))
+            }
+            TextButton(onClick = actions.onJoinOther, modifier = Modifier.heightIn(min = BigButton)) {
+                Text(stringResource(R.string.join_other_qr))
+            }
+        }
+    }
+}
+
+@Composable
+private fun JoinCard(joiningWifi: String?, problem: JoinProblem?, actions: HomeActions) {
     var link by rememberSaveable { mutableStateOf("") }
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (joiningWifi != null) {
+                Text(
+                    stringResource(R.string.join_connecting, joiningWifi),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = SendoColors.Green,
+                )
+            }
             Text(stringResource(R.string.join_explain), style = MaterialTheme.typography.bodyMedium)
             Button(onClick = actions.onScanQr, modifier = Modifier.fillMaxWidth().heightIn(min = BigButton)) {
                 Text(stringResource(R.string.join_scan))
@@ -360,6 +440,8 @@ private fun JoinCard(problem: JoinProblem?, actions: HomeActions) {
                 JoinProblem.NoQrFound -> ProblemText(stringResource(R.string.join_no_qr))
 
                 JoinProblem.NoCamera -> ProblemText(stringResource(R.string.join_no_camera))
+
+                is JoinProblem.NoServerThere -> ProblemText(stringResource(R.string.join_no_server_there, problem.ssid))
 
                 is JoinProblem.WifiFirst -> {
                     ProblemText(stringResource(R.string.join_wifi_first, problem.ssid))

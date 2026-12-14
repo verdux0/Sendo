@@ -45,8 +45,24 @@ class JoinTargetTest {
 
     @Test
     fun recognisesTheWifiQrAndItsEscapedName() {
-        assertEquals(JoinTarget.Wifi("Sendo-AB;C"), JoinTarget.parse("WIFI:T:WPA;S:Sendo-AB\\;C;P:x;;"))
-        assertEquals(JoinTarget.Wifi("Fiesta"), JoinTarget.parse(WifiQr.encode("Fiesta", "k7mq2xpf9tbn4hwr")))
+        assertEquals(JoinTarget.Wifi("Sendo-AB;C", "x"), JoinTarget.parse("WIFI:T:WPA;S:Sendo-AB\\;C;P:x;;"))
+        assertEquals(
+            JoinTarget.Wifi("Fiesta", "k7mq2xpf9tbn4hwr"),
+            JoinTarget.parse(WifiQr.encode("Fiesta", "k7mq2xpf9tbn4hwr")),
+        )
+    }
+
+    @Test
+    fun readsPasswordAndSecurityInAnyOrder() {
+        assertEquals(
+            JoinTarget.Wifi("Bar", "a:b;c\\d", JoinTarget.WifiSecurity.WPA3),
+            JoinTarget.parse("WIFI:P:a\\:b\\;c\\\\d;S:Bar;T:SAE;;"),
+        )
+        assertEquals(
+            JoinTarget.Wifi("Libre", null, JoinTarget.WifiSecurity.OPEN),
+            JoinTarget.parse(WifiQr.encode("Libre", null)),
+        )
+        assertEquals(JoinTarget.Unknown, JoinTarget.parse("WIFI:T:WPA;P:x;;"))
     }
 
     @Test

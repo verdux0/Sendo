@@ -1,5 +1,6 @@
 package io.github.verdux0.sendo.core.chat
 
+import java.text.Normalizer
 import java.util.Locale
 
 /**
@@ -68,6 +69,29 @@ object Names {
         .joinToString("")
         .trim()
         .take(max)
+
+    /**
+     * Nombre del servidor tal como se escribe en la casilla con `.local` detrás (v2): una etiqueta
+     * de dirección. Minúsculas sin tildes, números y guiones; el espacio pasa a guion. Mientras se
+     * escribe se deja un guion al final, para poder seguir escribiendo («fiesta-»).
+     */
+    fun typedHost(raw: String): String {
+        val plain = Normalizer.normalize(raw.lowercase(Locale.ROOT), Normalizer.Form.NFD)
+        return buildString {
+            for (c in plain) {
+                val next = when {
+                    c in 'a'..'z' || c in '0'..'9' -> c
+                    c == '-' || c == '_' || c == '.' || c.isWhitespace() -> '-'
+                    else -> null
+                } ?: continue
+                if (next == '-' && (isEmpty() || last() == '-')) continue
+                append(next)
+            }
+        }.take(SERVER_MAX)
+    }
+
+    /** El nombre del servidor ya terminado, como etiqueta de `nombre.local`; null si queda vacío. */
+    fun hostLabel(raw: String?): String? = typedHost(raw.orEmpty()).trim('-').takeIf { it.isNotEmpty() }
 
     /** Mensaje de chat: sin caracteres de control (salvo que se convierten en espacio) ni invisibles. */
     fun cleanMessage(raw: String, max: Int): String = cleanLine(raw, max)

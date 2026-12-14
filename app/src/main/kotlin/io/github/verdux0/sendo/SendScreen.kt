@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -56,6 +57,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -121,6 +123,7 @@ fun SendScreen(
     chatReady: Boolean,
     version: String,
     notice: Int?,
+    here: Boolean,
     actions: SendActions,
 ) {
     Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -134,6 +137,7 @@ fun SendScreen(
             chatReady,
             version,
             notice,
+            here,
             actions,
         )
     }
@@ -149,6 +153,7 @@ private fun ScreenContent(
     chatReady: Boolean,
     version: String,
     notice: Int?,
+    here: Boolean,
     actions: SendActions,
 ) {
     Column(
@@ -182,7 +187,7 @@ private fun ScreenContent(
             }
         }
         when (state) {
-            SessionState.Idle -> IdleContent(offer, network, profile, actions)
+            SessionState.Idle -> IdleContent(offer, network, profile, here, actions)
             SessionState.StartingNetwork -> Text(stringResource(R.string.starting_network))
             is SessionState.Sharing -> SharingContent(state, items, chatReady, actions)
             is SessionState.Finished -> FinishedContent(state, actions)
@@ -197,9 +202,20 @@ private fun ScreenContent(
     }
 }
 
-/** Crear un servidor por pasos (C5-21): 1, el nombre; 2, en qué red. Luego, directo al panel. */
+/**
+ * Crear un servidor por pasos (v2, fase 1). 1: el nombre, que es también la dirección
+ * `nombre.local`. 2: dónde. «En la red actual» solo si esta Wi-Fi no tiene servidor ([here]);
+ * «Crear mi red propia», siempre. Nombre y contraseña de la Wi-Fi propia solo se piden si Android
+ * deja elegirlos (17 o superior); si no, los pone el sistema y se ven al crearla.
+ */
 @Composable
-private fun IdleContent(offer: SharedOffer?, network: NetworkSettings, profile: Profile, actions: SendActions) {
+private fun IdleContent(
+    offer: SharedOffer?,
+    network: NetworkSettings,
+    profile: Profile,
+    here: Boolean,
+    actions: SendActions,
+) {
     var step by rememberSaveable { mutableIntStateOf(1) }
     if (offer != null) {
         Text(
@@ -212,16 +228,27 @@ private fun IdleContent(offer: SharedOffer?, network: NetworkSettings, profile: 
         }
     }
     if (step == 1) {
+        val label = Names.hostLabel(profile.serverName)
+        val next = {
+            if (label != null) {
+                actions.onProfileChange(profile.copy(serverName = label))
+                step = 2
+            }
+        }
         Text(stringResource(R.string.create_step1), style = MaterialTheme.typography.headlineSmall)
         OutlinedTextField(
             value = profile.serverName,
-            onValueChange = { actions.onProfileChange(profile.copy(serverName = it.take(Names.SERVER_MAX))) },
+            onValueChange = { actions.onProfileChange(profile.copy(serverName = Names.typedHost(it))) },
             label = { Text(stringResource(R.string.server_name)) },
             placeholder = { Text(stringResource(R.string.server_name_placeholder)) },
+            suffix = { Text(".local", color = SendoColors.Grey) },
+            supportingText = { Text(stringResource(R.string.server_name_hint)) },
             singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
+            keyboardActions = KeyboardActions(onNext = { next() }),
             modifier = Modifier.fillMaxWidth(),
         )
-        Button(onClick = { step = 2 }, modifier = Modifier.fillMaxWidth().heightIn(min = BigButton)) {
+        Button(onClick = next, enabled = label != null, modifier = Modifier.fillMaxWidth().heightIn(min = BigButton)) {
             Text(stringResource(R.string.create_next))
         }
         if (offer == null) {
@@ -230,26 +257,39 @@ private fun IdleContent(offer: SharedOffer?, network: NetworkSettings, profile: 
             }
         }
     } else {
+        var ownOpen by rememberSaveable { mutableStateOf(false) }
         Text(stringResource(R.string.create_step2), style = MaterialTheme.typography.headlineSmall)
+        if (here) {
+            OutlinedButton(onClick = {
+                actions.onChoose(SendMode.SAME_WIFI)
+            }, modifier = Modifier.fillMaxWidth().heightIn(min = BigButton)) {
+                Text(stringResource(R.string.send_same_wifi))
+            }
+            Text(stringResource(R.string.send_same_wifi_hint), style = MaterialTheme.typography.bodySmall)
+            var router by rememberSaveable { mutableStateOf(false) }
+            TextButton(onClick = { router = !router }, modifier = Modifier.heightIn(min = BigButton)) {
+                Text(stringResource(R.string.router_title) + if (router) " ▴" else " ▾")
+            }
+            if (router) RouterCard(profile, actions.onProfileChange)
+        }
         Button(onClick = {
-            actions.onChoose(SendMode.OWN_NETWORK)
+            if (LocalOnlyHotspotSource.customSupported) ownOpen = !ownOpen else actions.onChoose(SendMode.OWN_NETWORK)
         }, modifier = Modifier.fillMaxWidth().heightIn(min = BigButton)) {
-            Text(stringResource(R.string.send_own_network))
+            Text(stringResource(R.string.create_own))
         }
         Text(stringResource(R.string.send_own_network_hint), style = MaterialTheme.typography.bodySmall)
-        OutlinedButton(onClick = {
-            actions.onChoose(SendMode.SAME_WIFI)
-        }, modifier = Modifier.fillMaxWidth().heightIn(min = BigButton)) {
-            Text(stringResource(R.string.send_same_wifi))
-        }
-        Text(stringResource(R.string.send_same_wifi_hint), style = MaterialTheme.typography.bodySmall)
-        var options by rememberSaveable { mutableStateOf(false) }
-        TextButton(onClick = { options = !options }, modifier = Modifier.heightIn(min = BigButton)) {
-            Text(stringResource(R.string.create_options) + if (options) " ▴" else " ▾")
-        }
-        if (options) {
+        if (!LocalOnlyHotspotSource.customSupported) {
+            Text(stringResource(R.string.network_system_chooses), style = MaterialTheme.typography.bodySmall)
+        } else if (ownOpen) {
+            val ok = remember(network) { HotspotCredentialRules.problems(network.name, network.password).isEmpty() }
             NetworkCard(network, actions.onNetworkChange)
-            RouterCard(profile, actions.onProfileChange)
+            Button(
+                onClick = { actions.onChoose(SendMode.OWN_NETWORK) },
+                enabled = ok,
+                modifier = Modifier.fillMaxWidth().heightIn(min = BigButton),
+            ) {
+                Text(stringResource(R.string.create_own_go))
+            }
         }
         TextButton(onClick = { step = 1 }, modifier = Modifier.heightIn(min = BigButton)) {
             Text(stringResource(R.string.create_back))

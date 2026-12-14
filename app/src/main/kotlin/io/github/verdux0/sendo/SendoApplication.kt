@@ -21,6 +21,7 @@ import io.github.verdux0.sendo.core.network.NsdDiscovery
 import io.github.verdux0.sendo.core.network.SameWifiSource
 import io.github.verdux0.sendo.core.network.ServerDiscovery
 import io.github.verdux0.sendo.core.network.SubnetProbe
+import io.github.verdux0.sendo.core.qr.JoinTarget
 import io.github.verdux0.sendo.core.server.ContentUriFile
 import io.github.verdux0.sendo.core.server.KtorTransferServer
 import io.github.verdux0.sendo.core.server.LibraryItem
@@ -37,6 +38,7 @@ import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -57,6 +59,16 @@ enum class SendMode {
 
     /** Modo C: la Wi-Fi o el punto de acceso que ya hay. */
     SAME_WIFI,
+}
+
+/** Qué hay en la Wi-Fi actual (v2, fase 1): se busca en segundo plano desde que se abre la app. */
+sealed interface LocalLookup {
+    data object Searching : LocalLookup
+
+    /** No hay servidor. [onWifi]: hay Wi-Fi, así que se puede crear uno en ella. */
+    data class None(val onWifi: Boolean) : LocalLookup
+
+    data class Found(val server: FoundServer) : LocalLookup
 }
 
 /** Archivos recibidos desde «Compartir» de otra app, a la espera de elegir cómo compartirlos. */
@@ -109,6 +121,15 @@ class SendoApplication : Application() {
     }
 
     private val persisted: MutableSet<Uri> = ConcurrentHashMap.newKeySet()
+
+    private val _local = MutableStateFlow<LocalLookup>(LocalLookup.Searching)
+
+    /** Servidor de la Wi-Fi actual, si lo hay. Lo refresca [lookForLocalServer]. */
+    val local: StateFlow<LocalLookup> = _local.asStateFlow()
+    private var lookup: Job? = null
+
+    /** Conexión a la Wi-Fi de un QR (Android 10+). */
+    val wifiJoiner by lazy { WifiJoiner(this) }
 
     private val _shared = MutableStateFlow<SharedOffer?>(null)
     val shared: StateFlow<SharedOffer?> = _shared.asStateFlow()
@@ -250,12 +271,41 @@ class SendoApplication : Application() {
             discovery.browse().first { it.isNotEmpty() }
         }.orEmpty().sortedBy { it.since }
         announced.firstOrNull { reachable(it.link) }?.let { return it }
-        val self = InterfaceResolver.pick(
-            InterfaceResolver.systemCandidates().filter { it.name in InterfaceResolver.WIFI_NAMES },
-            InterfaceResolver.WIFI_NAMES,
-        ) ?: return null
+        val self = wifiAddress() ?: return null
         return runCatching { SubnetProbe().find(self) }.getOrDefault(emptyList()).firstOrNull()
     }
+
+    /**
+     * Vuelve a mirar si hay un servidor en la Wi-Fi actual, en segundo plano (v2, fase 1). Mientras
+     * este móvil sirve no se busca: el servidor de la red es él.
+     */
+    fun lookForLocalServer() {
+        lookup?.cancel()
+        if (session.state.value.isActive) return
+        _local.value = LocalLookup.Searching
+        lookup = appScope.launch {
+            val found = runCatching { existingServer() }.getOrNull()
+            _local.value = if (found != null) LocalLookup.Found(found) else LocalLookup.None(wifiAddress() != null)
+        }
+    }
+
+    /**
+     * Se conecta a la Wi-Fi del QR y busca su servidor (v2, fase 1). Devuelve el enlace, o null
+     * si el usuario no aceptó la red, no se pudo conectar o allí no hay ningún Sendo.
+     */
+    suspend fun joinWifi(wifi: JoinTarget.Wifi): String? {
+        wifiJoiner.join(wifi) ?: return null
+        repeat(WIFI_FIND_TRIES) {
+            existingServer()?.let { return it.link }
+            delay(WIFI_FIND_STEP_MILLIS)
+        }
+        return null
+    }
+
+    private fun wifiAddress() = InterfaceResolver.pick(
+        InterfaceResolver.systemCandidates().filter { it.name in InterfaceResolver.WIFI_NAMES },
+        InterfaceResolver.WIFI_NAMES,
+    )
 
     /** Recurso automático (S7-03): primero la red propia y, si falla, la Wi-Fi actual. */
     private fun sources(mode: SendMode): List<NetworkSource> = when (mode) {
@@ -278,5 +328,7 @@ class SendoApplication : Application() {
         const val MDNS_WAIT_MILLIS = 2_000L
         const val HANDOFF_TRIES = 20
         const val HANDOFF_STEP_MILLIS = 500L
+        const val WIFI_FIND_TRIES = 4
+        const val WIFI_FIND_STEP_MILLIS = 1_500L
     }
 }

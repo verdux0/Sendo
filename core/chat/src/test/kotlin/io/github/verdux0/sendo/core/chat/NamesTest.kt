@@ -31,4 +31,14 @@ class NamesTest {
         assertEquals("abc", Names.cleanLine("abcdef", 3))
         assertEquals("ab", Names.cleanLine("a‮b", 10).replace(" ", ""))
     }
+
+    @Test
+    fun serverNamesBecomeLocalAddresses() {
+        assertEquals("fiesta-de-ana", Names.hostLabel("Fiesta de Ana"))
+        assertEquals("musica-y-cana", Names.hostLabel("  Música y Caña!! "))
+        assertEquals("fiesta-", Names.typedHost("fiesta "))
+        assertEquals("a-b", Names.typedHost("a__.b"))
+        assertNull(Names.hostLabel("¡¡!!"))
+        assertEquals(Names.SERVER_MAX, Names.typedHost("x".repeat(40)).length)
+    }
 }
