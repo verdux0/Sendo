@@ -38,3 +38,14 @@ mano en un móvil.
   compilados y pasados por lint.
 - Sin probar en móvil: WebView de la app con la comprobación de `Origin`, «permitir visitantes»
   desde el arranque, reinicio real de sesión, página del chat tras quitar CSS/JS muerto.
+
+
+## Ronda 2 (tras R1-R8, commit 53822ad)
+- `./gradlew lint testDebugUnitTest assembleDebug`: verde. **231 pruebas** (219 + 12 nuevas), 0
+  fallos, 1 saltada (`WebDemo`). Lint 0 errores (avisos: app 14, server 3, network 3, session 0,
+  contados en SARIF). ktlint 1.8.0 limpio. `node --check` de `sendo.html` y `biblioteca.html`.
+- Página real (servidor `WebDemo` en 127.0.0.1:18100, con curl): la plantilla sale con
+  `RELAY_PORTS = [18100]`, sin `{{…}}`, y su JavaScript es válido. El navegador no estaba conectado:
+  sin prueba visual.
+- **Sin verificar en móvil**: R4 (arranque/parada/relevo), R6 (permisos), R7 (compartir desde la
+  app con pase) y la búsqueda real por la red. La app no tiene pruebas automáticas.

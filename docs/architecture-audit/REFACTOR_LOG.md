@@ -75,3 +75,31 @@
     (`refuse` usaba otro juego de caracteres) y tres cargadores de plantillas.
   - `app`: un solo `passwordProblemText` y un solo `SectionTitle` (`HomeSection` era igual).
 - Pruebas: ver etapa 4.
+
+
+# Ronda 2 — refactorización R1-R8 (plan aprobado)
+
+| Paso | Commit | Qué | Pruebas nuevas |
+|------|--------|-----|----------------|
+| R1 | 472e945 | `SendoBeacon` (un lector de `/sendo`, `probe`, `answers`), `SendoBeacon.PORTS` 8080-8083 para servidor, subred, relevo y página (inyectados en la plantilla), `DiscoveryRules.serverLink`/`ServerLink`. Arregla `http://ip:-1` y la visita falsa de `reachable`. Fuera `RelayProbe`, `SubnetProbe.parse`, `reachable`, 5 expresiones de enlace. | lector y enlaces, `probe`, `answers`, enlace sin puerto en el relevo, puertos en la página |
+| R2 | a94af64 | `ServerFinder` (core:session): `first`, `watch`, `locate`. La app y la sesión lo comparten; la sesión barre la subred durante la ventana de ceder sitio. | 5 del buscador; ceder sitio con mDNS bloqueado (comprobado que falla sin el arreglo) |
+| R3 | 468ef20 | `Sharing` lleva `hostChatUrl`, `inheritedFrom`, `localAddress`; `Finished` lleva `yieldedTo`. Fuera 4 flujos, `link`, `chatReady`. `localNetwork` por sesión (arregla el aviso de mudanza equivocado al rearrancar). | heredero: dueño visible y ajustes bloqueados |
+| R4 | 2a3b637 | `startSession`, `stopSession` (appScope), `leaveVisit`; tomar el relevo deja de compartir; `SharingService.onDestroy` deja de compartir. | (app sin pruebas: compilación + lint) |
+| R5 | ace28e6 | `applyProfile` solo aplica lo que cambia (no reanuncia mDNS por la letra); `station` desde un sitio; fuera `routerSsid/Password` (no se borran del disco). | — |
+| R6 | 0560010 | `FileAccess`: un dueño de los permisos de URI; libera solo lo que ni la sesión ni el historial usan. Fuera `persisted`, `keepAccess`, liberación propia del historial. | (app sin pruebas) |
+| R7 | acb92cf | `/ref` decide el autor por el pase (`passOwner`, la misma regla que `/u`); la galería da el pase a la app, con respaldo para apps antiguas. Fuera `passNamed`. | autoría por pase y nunca por nick |
+| R8 | 53822ad | `Foreground` (notificación, primer plano, Wi-Fi) común a los dos servicios; `attempt` en llamadas suspend. | — |
+
+## Decisiones cambiadas respecto al plan (y por qué)
+- `first()` sigue siendo «el primero que conteste», no «el más antiguo»: en cada Wi-Fi hay un solo
+  servidor (lo asegura la regla de ceder sitio, ahora también sin mDNS) y esperar al barrido entero
+  costaría ~3 s en cada búsqueda. `watch()` sí ordena del más antiguo al más nuevo.
+- `handoff` sigue como flujo: es el resultado de `stop()`, no copia de otro estado; un estado
+  `Stopped` obligaría a un paso de «aceptar» en toda la app.
+- La visita (`chatUrl`) sigue en Compose y el seguimiento del relevo en la actividad (P5): pasarlo
+  a la app cambia el comportamiento en segundo plano y solo se puede probar en móviles.
+- El interruptor de subidas escribe en el chat y en la biblioteca a propósito (el chat puede
+  rechazarlo si la sala principal no es del dueño). Las reglas de nick siguen por módulo (el
+  servidor no puede conocer el chat). La vista de archivo para galería y citas no se unifica: dan
+  formatos distintos y comparten 4 líneas.
+- No hechos: errores con código (R8), sala principal con un solo nombre (R8), dividir `ChatHub` (R9).

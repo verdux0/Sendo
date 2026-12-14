@@ -479,7 +479,8 @@ luego estados y ciclo de vida, y al final lo menor. Cada paso es un commit con p
 <p class="muted">Fuera de este plan, con decisión propia: S3 (archivos de salas privadas) y los chats
 privados 1 a 1.</p>
 
-<h2 id="hecho">14. Ya hecho (primera ronda) y pruebas</h2>
+<h2 id="hecho">14. Ya hecho y pruebas</h2>
+<p>Ronda 2 (plan R1-R8): ver la sección 15 y <code>REFACTOR_LOG.md</code>. Primera ronda:</p>
 <table>
 <tr><th>Commit</th><th>Cambio</th><th>Archivos</th></tr>
 <tr><td><code>f7ee9e8</code></td><td>Sin HTML ejecutable en el servidor (S1); enlace legible solo desde la red local y WebSocket con <code>Origin</code> (S2)</td><td><code>ServedFileContent, TransferRoutes, ChatRoutes, LocalOrigin</code></td></tr>
@@ -495,11 +496,53 @@ privados 1 a 1.</p>
 probado en un móvil.</p>
 
 <h2 id="final">15. Arquitectura final</h2>
-<div class="card verdict">
-  <p><b>Pendiente.</b> La arquitectura final será la de la sección 12 cuando se aprueben y se hagan los
-  pasos R1-R9. Este apartado se actualizará con lo que de verdad quede, con su diagrama y sus
-  pruebas.</p>
-</div>
+<p>Tras R1-R8 (commits <code>472e945</code> a <code>53822ad</code> en <code>audit/arquitectura</code>).</p>
+<pre class="mermaid">
+flowchart TB
+  subgraph app
+    UI[MainActivity · pantallas] --> APP[SendoApplication<br/>startSession · stopSession · leaveVisit]
+    APP --> FA[FileAccess<br/>único dueño de permisos]
+    APP --> REF[ReferenceSharing] --> FA
+    TS[TransferService] & SS[SharingService] --> FG[Foreground]
+  end
+  subgraph session[core:session]
+    SESS[SendSession<br/>SessionState = única verdad]
+    FIND[ServerFinder<br/>first · watch · locate]
+    REL[RelayFollower]
+  end
+  subgraph network[core:network]
+    BEA[SendoBeacon<br/>PORTS · parse · probe · answers]
+    LINK[DiscoveryRules.serverLink]
+    NSD[NsdDiscovery] 
+    SUB[SubnetProbe]
+  end
+  APP --> SESS
+  APP --> FIND
+  SESS --> FIND
+  FIND --> NSD & SUB & BEA
+  REL --> BEA
+  SUB --> BEA
+  BEA --> LINK
+  SRV[core:server<br/>KtorTransferServer(PORTS)] -. "puertos en la plantilla" .-> WEB[sendo.html]
+  APP -- "SendoBeacon.PORTS" --> SRV
+</pre>
+<table>
+<tr><th>Responsabilidad</th><th>Antes</th><th>Ahora</th></tr>
+<tr><td>Buscar servidores</td><td>6 caminos, reglas distintas</td><td><code>ServerFinder</code> (app y sesión); el BLE sigue aparte (otra plataforma)</td></tr>
+<tr><td>Leer <code>/sendo</code></td><td>3 lectores + <code>reachable</code> (pedía la página)</td><td><code>SendoBeacon</code>; la página sigue el mismo contrato</td></tr>
+<tr><td>Puertos</td><td>8080-8099 / 8080-8081 / 8080-8082</td><td><code>SendoBeacon.PORTS</code> (8080-8083) en todos</td></tr>
+<tr><td>Enlaces</td><td>8 expresiones</td><td><code>DiscoveryRules.serverLink</code> (y <code>JoinTarget</code> en core:qr, que no puede depender de red)</td></tr>
+<tr><td>Un servidor por Wi-Fi</td><td>solo con mDNS</td><td>mDNS + barrido de subred durante la ventana; anuncios viejos que no responden no cuentan</td></tr>
+<tr><td>Estado de la sesión</td><td><code>SessionState</code> + 7 copias</td><td><code>SessionState</code> (queda <code>handoff</code>, resultado de parar)</td></tr>
+<tr><td>Arrancar / parar</td><td>2 entradas / 4 caminos con alcances distintos</td><td><code>startSession</code> / <code>stopSession</code> en appScope</td></tr>
+<tr><td>Permisos de archivos</td><td>2 dueños que se pisaban</td><td><code>FileAccess</code></td></tr>
+<tr><td>Autoría de visitantes</td><td>pase en <code>/u</code>, nick en <code>/ref</code></td><td><code>passOwner</code> para los dos</td></tr>
+<tr><td>Servicios</td><td>notificación y Wi-Fi copiadas</td><td><code>Foreground</code></td></tr>
+</table>
+<p><b>Pruebas:</b> 231 (12 nuevas), 0 fallos, lint y ktlint limpios, build en verde, página real
+comprobada con el servidor de demostración. <b>Sin verificar en móvil</b>: arranque, parada,
+relevo, permisos y compartir desde la app. Decisiones cambiadas y pendientes: <code>REFACTOR_LOG.md</code>
+y <code>NEXT_STEPS.md</code>.</p>
 
 </main>
 <script type="module">
