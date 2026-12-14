@@ -137,11 +137,7 @@
         <item quantity="one">Linked to %1$d network</item>
         <item quantity="other">Linked to %1$d networks</item>
     </plurals>
-    <string name="bridge_show">Bridge diagnostics</string>
-    <string name="bridge_hide">Hide diagnostics</string>
-    <string name="bridge_title">Can it link two networks?</string>
     <string name="bridge_ble">Bluetooth LE</string>
-    <string name="bridge_l2cap">Bluetooth channels (Android 10+)</string>
     <string name="bridge_sta_ap">Wi-Fi and hotspot at once</string>
     <string name="bridge_aware">Wi-Fi Aware</string>
     <string name="bridge_yes">It can link networks over Bluetooth.</string>
@@ -245,4 +241,11 @@
         <item quantity="one">%d person is connected. Changing the name or password disconnects them; they will need the new QR to come back.</item>
         <item quantity="other">%d people are connected. Changing the name or password disconnects them; they will need the new QR to come back.</item>
     </plurals>
+    <string name="diag_wifi">Wi-Fi</string>
+    <string name="diag_link">Link</string>
+    <string name="diag_ssid">Network: %1$s</string>
+    <string name="diag_ip">IP: %1$s</string>
+    <string name="diag_link_speed">Link speed: %1$d Mbps</string>
+    <string name="diag_band">Band: %1$s GHz</string>
+    <string name="cap_wifi_direct">Wi-Fi Direct</string>
 </resources>

@@ -146,11 +146,7 @@
         <item quantity="many">Unido a %1$d redes</item>
         <item quantity="other">Unido a %1$d redes</item>
     </plurals>
-    <string name="bridge_show">Diagnóstico de puente</string>
-    <string name="bridge_hide">Ocultar diagnóstico</string>
-    <string name="bridge_title">¿Puede enlazar dos redes?</string>
     <string name="bridge_ble">Bluetooth LE</string>
-    <string name="bridge_l2cap">Canales Bluetooth (Android 10+)</string>
     <string name="bridge_sta_ap">Wi-Fi y punto de acceso a la vez</string>
     <string name="bridge_aware">Wi-Fi Aware</string>
     <string name="bridge_yes">Puede enlazar redes por Bluetooth.</string>
@@ -256,4 +252,11 @@
         <item quantity="one">Hay %d persona conectada. Al cambiar el nombre o la contraseña se desconectará y tendrá que volver a entrar con el QR nuevo.</item>
         <item quantity="other">Hay %d personas conectadas. Al cambiar el nombre o la contraseña se desconectarán y tendrán que volver a entrar con el QR nuevo.</item>
     </plurals>
+    <string name="diag_wifi">Wi-Fi</string>
+    <string name="diag_link">Enlace</string>
+    <string name="diag_ssid">Red: %1$s</string>
+    <string name="diag_ip">IP: %1$s</string>
+    <string name="diag_link_speed">Velocidad del enlace: %1$d Mbps</string>
+    <string name="diag_band">Banda: %1$s GHz</string>
+    <string name="cap_wifi_direct">Wi-Fi Direct</string>
 </resources>

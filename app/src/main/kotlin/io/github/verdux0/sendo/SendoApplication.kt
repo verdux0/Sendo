@@ -162,7 +162,7 @@ class SendoApplication : Application() {
                     else -> WifiSignal.betterAntenna(this@SendoApplication)?.let { AntennaCheck.Better(it) }
                         ?: AntennaCheck.Best
                 }
-                _diagnosis.value = SignalDiagnosis(signal, antenna)
+                _diagnosis.value = SignalDiagnosis(signal, antenna, WifiSignal.details(this@SendoApplication))
             } finally {
                 _diagnosing.value = false
             }

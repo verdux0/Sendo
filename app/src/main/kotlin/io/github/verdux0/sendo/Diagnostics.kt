@@ -23,11 +23,12 @@ import androidx.compose.ui.unit.dp
  * Resultado del último «Diagnosticar señal» (v2). Se guarda en la app mientras está abierta, para
  * enseñarlo al volver a Ajustes sin repetir la prueba.
  */
-data class SignalDiagnosis(val signal: SignalInfo?, val antenna: AntennaCheck)
+data class SignalDiagnosis(val signal: SignalInfo?, val antenna: AntennaCheck, val details: WifiDetails? = null)
 
 /**
- * Bloque «Diagnóstico» de Ajustes (v2): el botón «Diagnosticar señal» y, al lado, el último
- * resultado si ya se hizo. Debajo, lo que admite el móvil para enlazar redes.
+ * Bloque «Diagnóstico» de Ajustes (v2): «Wi-Fi», con el botón «Diagnosticar señal» y, al lado, el
+ * último resultado (y debajo red, IP, velocidad del enlace y banda); y «Enlace», lo que admite este
+ * móvil para enlazar redes.
  */
 @Composable
 fun ColumnScope.DiagnosticsContent(
@@ -36,6 +37,11 @@ fun ColumnScope.DiagnosticsContent(
     bridge: BridgeCaps,
     onDiagnose: () -> Unit,
 ) {
+    Text(
+        stringResource(R.string.diag_wifi),
+        style = MaterialTheme.typography.titleMedium,
+        color = SendoColors.GreenLight,
+    )
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         OutlinedButton(onClick = onDiagnose, enabled = !running, modifier = Modifier.heightIn(min = BigButton)) {
             Text(stringResource(if (diagnosis == null) R.string.diag_signal else R.string.diag_again))
@@ -66,8 +72,27 @@ fun ColumnScope.DiagnosticsContent(
             )
         }
     }
+    val details = diagnosis?.details
+    if (details != null && !running) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            details.ssid?.let { DetailLine(stringResource(R.string.diag_ssid, it)) }
+            details.ip?.let { DetailLine(stringResource(R.string.diag_ip, it)) }
+            details.linkMbps?.let { DetailLine(stringResource(R.string.diag_link_speed, it)) }
+            details.bandGhz?.let { DetailLine(stringResource(R.string.diag_band, it)) }
+        }
+    }
     Text(stringResource(R.string.diag_speed), style = MaterialTheme.typography.bodySmall, color = SendoColors.Grey)
-    BridgeCapsList(bridge)
+    Text(
+        stringResource(R.string.diag_link),
+        style = MaterialTheme.typography.titleMedium,
+        color = SendoColors.GreenLight,
+    )
+    LinkCaps(bridge)
+}
+
+@Composable
+private fun DetailLine(text: String) {
+    Text(text, style = MaterialTheme.typography.bodyMedium)
 }
 
 @Composable
@@ -78,20 +103,14 @@ private fun signalSummary(signal: SignalInfo?): String {
     return stringResource(R.string.signal_line, level, signal.rssi)
 }
 
-/** Qué admite este móvil para enlazar dos redes (C5-07). Plegado: es para curiosos. */
+/** Qué admite este móvil para enlazar redes (C5-07; v2: Wi-Fi Direct también; Nearby no). */
 @Composable
-private fun BridgeCapsList(caps: BridgeCaps) {
-    var open by rememberSaveable { mutableStateOf(false) }
-    TextButton(onClick = { open = !open }, modifier = Modifier.heightIn(min = BigButton)) {
-        Text(stringResource(if (open) R.string.bridge_hide else R.string.bridge_show))
-    }
-    if (!open) return
+private fun LinkCaps(caps: BridgeCaps) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(stringResource(R.string.bridge_title), style = MaterialTheme.typography.titleSmall)
         CapLine(R.string.bridge_ble, caps.ble)
-        CapLine(R.string.bridge_l2cap, caps.l2cap)
-        CapLine(R.string.bridge_sta_ap, caps.staAp)
         CapLine(R.string.bridge_aware, caps.wifiAware)
+        CapLine(R.string.cap_wifi_direct, caps.wifiDirect)
+        CapLine(R.string.bridge_sta_ap, caps.staAp)
         Text(
             stringResource(if (caps.canBridge) R.string.bridge_yes else R.string.bridge_no),
             style = MaterialTheme.typography.bodyMedium,
