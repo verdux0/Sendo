@@ -218,7 +218,6 @@
     <string name="join_here_yes">Unirme</string>
     <string name="join_connecting">Conectando a «%1$s» y buscando su servidor…</string>
     <string name="join_no_server_there">No se pudo entrar en «%1$s» o allí no hay ningún Sendo. Si Android te preguntó, acepta la red.</string>
-    <string name="server_name_hint">Será también su dirección. Letras sin tildes, números y guiones.</string>
     <string name="network_system_chooses">Android elige el nombre y la contraseña de la Wi-Fi (elegirlos requiere Android 17). Los verás al crearla.</string>
     <string name="diag_signal">Diagnosticar señal</string>
     <string name="diag_again">Repetir</string>

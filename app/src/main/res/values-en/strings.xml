@@ -207,7 +207,6 @@
     <string name="join_here_yes">Join</string>
     <string name="join_connecting">Connecting to “%1$s” and looking for its server…</string>
     <string name="join_no_server_there">Could not get into “%1$s”, or there is no Sendo there. If Android asked, accept the network.</string>
-    <string name="server_name_hint">It is also its address. Plain letters, numbers and hyphens.</string>
     <string name="network_system_chooses">Android picks the Wi-Fi name and password (choosing them needs Android 17). You will see them once it is created.</string>
     <string name="diag_signal">Check signal</string>
     <string name="diag_again">Again</string>

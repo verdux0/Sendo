@@ -223,8 +223,7 @@ private fun ScreenContent(
 }
 
 /**
- * Crear un servidor por pasos (v2, fase 1). 1: el nombre, que es también la dirección
- * `nombre.local`. 2: dónde. «En la red actual» solo si esta Wi-Fi no tiene servidor ([here]);
+ * Crear un servidor por pasos (v2, fase 1). 1: el nombre que ve la gente. 2: dónde. «En la red actual» solo si esta Wi-Fi no tiene servidor ([here]);
  * «Crear mi red propia», siempre. Nombre y contraseña de la Wi-Fi propia solo se piden si Android
  * deja elegirlos (17 o superior); si no, los pone el sistema y se ven al crearla.
  */
@@ -252,27 +251,24 @@ private fun IdleContent(
         }
     }
     if (step == 1) {
-        val label = Names.hostLabel(profile.serverName)
+        // El nombre que ve la gente, libre («server 1»); no es una dirección. Los enlaces y el QR van
+        // siempre por IP; `nombre.local` llegará como dirección opcional (fase 3).
         val next = {
-            if (label != null) {
-                actions.onProfileChange(profile.copy(serverName = label))
-                step = 2
-            }
+            actions.onProfileChange(profile.copy(serverName = Names.cleanLine(profile.serverName, Names.SERVER_MAX)))
+            step = 2
         }
         Text(stringResource(R.string.create_step1), style = MaterialTheme.typography.headlineSmall)
         OutlinedTextField(
             value = profile.serverName,
-            onValueChange = { actions.onProfileChange(profile.copy(serverName = Names.typedHost(it))) },
+            onValueChange = { actions.onProfileChange(profile.copy(serverName = it.take(Names.SERVER_MAX))) },
             label = { Text(stringResource(R.string.server_name)) },
             placeholder = { Text(stringResource(R.string.server_name_placeholder)) },
-            suffix = { Text(".local", color = SendoColors.Grey) },
-            supportingText = { Text(stringResource(R.string.server_name_hint)) },
             singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
             keyboardActions = KeyboardActions(onNext = { next() }),
             modifier = Modifier.fillMaxWidth(),
         )
-        Button(onClick = next, enabled = label != null, modifier = Modifier.fillMaxWidth().heightIn(min = BigButton)) {
+        Button(onClick = next, modifier = Modifier.fillMaxWidth().heightIn(min = BigButton)) {
             Text(stringResource(R.string.create_next))
         }
         if (offer == null) {
