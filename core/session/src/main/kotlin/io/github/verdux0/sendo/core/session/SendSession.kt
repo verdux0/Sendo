@@ -80,8 +80,13 @@ class SendSession(
     /** Caducidad fija del enlace; null (por defecto) para cerrar solo por inactividad o «Detener». */
     private val ttlMillis: Long? = null,
     private val idleMillis: Long = Defaults.IDLE_SHUTDOWN_MINUTES * 60_000L,
-    /** Anunciar este servidor y ver los demás de la red (C5-18). */
+    /** Anunciar este servidor por mDNS (C5-18). */
     private val discovery: ServerDiscovery = ServerDiscovery.None,
+    /**
+     * Ver los demás servidores de la red (C5-18, R7-07). Por defecto sin preguntar a nadie
+     * (pruebas); la app pasa el suyo, el mismo con el que busca servidores antes de crear uno.
+     */
+    private val finder: ServerFinder = ServerFinder(discovery, fetch = { null }),
     /** Puente entre redes por Bluetooth LE (C5-09). */
     private val bridgeTransport: BridgeTransport = BridgeTransport.None,
     /** Baliza de «servidores cercanos» por Bluetooth LE (v2, fase 5a). */
@@ -375,7 +380,10 @@ class SendSession(
                     announce(serverName.get())
                     reannounce = ::announce
                     launch {
-                        discovery.browse().collect { found ->
+                        // En la red del local también se barre la subred mientras se puede ceder el
+                        // sitio: con un router que no deja pasar mDNS, la regla sigue valiendo.
+                        val self = current.ipv4.takeIf { localNetwork }
+                        finder.watch(self, sweepForMillis = YIELD_WINDOW_MILLIS).collect { found ->
                             val dir = NetworkDirectory.of(link.get().orEmpty(), since, found, currentToken)
                             directory.set(dir)
                             r.hub.setHelpHidden(dir.helpAt != null)

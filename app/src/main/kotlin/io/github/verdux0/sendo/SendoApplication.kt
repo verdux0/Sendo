@@ -18,6 +18,7 @@ import io.github.verdux0.sendo.core.data.Profile
 import io.github.verdux0.sendo.core.data.ProfileStore
 import io.github.verdux0.sendo.core.network.BleBridgeTransport
 import io.github.verdux0.sendo.core.network.BleNearbyTransport
+import io.github.verdux0.sendo.core.network.DiscoveryRules
 import io.github.verdux0.sendo.core.network.FoundServer
 import io.github.verdux0.sendo.core.network.HotspotCredentialRules
 import io.github.verdux0.sendo.core.network.InterfaceResolver
@@ -31,7 +32,6 @@ import io.github.verdux0.sendo.core.network.SameWifiSource
 import io.github.verdux0.sendo.core.network.SeenBeacon
 import io.github.verdux0.sendo.core.network.SendoBeacon
 import io.github.verdux0.sendo.core.network.ServerDiscovery
-import io.github.verdux0.sendo.core.network.SubnetProbe
 import io.github.verdux0.sendo.core.qr.JoinTarget
 import io.github.verdux0.sendo.core.server.ContentUriFile
 import io.github.verdux0.sendo.core.server.KtorTransferServer
@@ -42,13 +42,12 @@ import io.github.verdux0.sendo.core.session.ChatOptions
 import io.github.verdux0.sendo.core.session.Handoff
 import io.github.verdux0.sendo.core.session.RelayFollower
 import io.github.verdux0.sendo.core.session.SendSession
+import io.github.verdux0.sendo.core.session.ServerFinder
 import io.github.verdux0.sendo.core.session.SessionState
 import io.github.verdux0.sendo.core.session.Takeover
 import io.github.verdux0.sendo.core.session.isActive
 import java.io.File
-import java.net.URI
 import java.util.concurrent.ConcurrentHashMap
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -69,7 +68,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 
 /** Cómo consigue red la sesión. */
 enum class SendMode {
@@ -112,6 +110,9 @@ class SendoApplication : Application() {
 
     /** Servidores Sendo de la misma red (C5-18): anuncia el propio y encuentra los demás. */
     val discovery: ServerDiscovery by lazy { NsdDiscovery(this) }
+
+    /** El único buscador de servidores de la app; la sesión usa el mismo. */
+    val finder: ServerFinder by lazy { ServerFinder(discovery) }
     private val profileStore by lazy { ProfileStore(this) }
 
     private val _profile = MutableStateFlow<Profile?>(null)
@@ -134,6 +135,7 @@ class SendoApplication : Application() {
             server = KtorTransferServer(SendoBeacon.PORTS),
             uploadDir = uploadDir,
             discovery = discovery,
+            finder = finder,
             bridgeTransport = BleBridgeTransport(this),
             nearby = nearbyTransport,
             interfaces = InterfaceResolver::systemCandidates,
@@ -457,47 +459,18 @@ class SendoApplication : Application() {
     }
 
     /** Tras ceder el sitio, el enlace del nuevo servidor en cuanto responda (unos segundos como mucho). */
-    suspend fun handoffLink(handoff: Handoff): String? = withContext(Dispatchers.IO) {
-        repeat(HANDOFF_TRIES) {
-            SendoBeacon.probe(handoff.ip, handoff.token)?.let { return@withContext it.link }
-            delay(HANDOFF_STEP_MILLIS)
-        }
-        null
-    }
+    suspend fun handoffLink(handoff: Handoff): String? = finder.locate(handoff.ip, handoff.token)?.link
 
     /**
-     * Servidor Sendo que ya haya en la Wi-Fi actual (R7-05, R7-06; más rápido en la v2). A la vez:
-     * el anuncio mDNS y las preguntas directas a la red, empezando por las pistas (el último
-     * servidor visto, la puerta de enlace y el servidor DHCP: en la red de un móvil, él mismo). Gana
-     * el primero que conteste; como en cada Wi-Fi solo hay uno, no se espera a los demás.
+     * Servidor Sendo que ya haya en la Wi-Fi actual (R7-05, R7-06). Lo busca [finder] (mDNS y la
+     * subred a la vez, empezando por las pistas); aquí solo se recuerda dónde estaba para la próxima.
      */
-    suspend fun existingServer(): FoundServer? = coroutineScope {
-        val self = wifiAddress()
-        val winner = CompletableDeferred<FoundServer?>()
-        val mdns = launch {
-            discovery.browse().collect { list ->
-                list.sortedBy { it.since }.firstOrNull { SendoBeacon.answers(it.link) }?.let(winner::complete)
-            }
+    suspend fun existingServer(): FoundServer? {
+        val found = finder.first(wifiAddress(), probeHints()) ?: return null
+        DiscoveryRules.serverLink(found.link)?.host?.let { host ->
+            appScope.launch { runCatching { networkStore.saveLastServerHost(host) } }
         }
-        val probe = launch {
-            val found = self?.let { runCatching { SubnetProbe().first(it, probeHints()) }.getOrNull() }
-            if (found != null) {
-                winner.complete(found)
-            } else {
-                // Nadie contestó a las preguntas: un poco más de margen para el anuncio mDNS.
-                delay(MDNS_GRACE_MILLIS)
-                winner.complete(null)
-            }
-        }
-        val found = withTimeoutOrNull(LOOKUP_TIMEOUT_MILLIS) { winner.await() }
-        mdns.cancel()
-        probe.cancel()
-        found?.let { server ->
-            runCatching { URI(server.link).host }.getOrNull()?.let { host ->
-                launch { runCatching { networkStore.saveLastServerHost(host) } }
-            }
-        }
-        found
+        return found
     }
 
     /** Direcciones que preguntar antes que el resto de la red. */
@@ -545,12 +518,11 @@ class SendoApplication : Application() {
         try {
             lookForLocalServer()
             launch {
-                discovery.browse().collect { list ->
+                // Solo mDNS (los barridos de la subred son los de lookForLocalServer, cada poco).
+                finder.watch().collect { list ->
                     if (session.state.value.isActive) return@collect
                     val current = (_local.value as? LocalLookup.Found)?.server
-                    val fresh = list.sortedBy {
-                        it.since
-                    }.firstOrNull { it.link != current?.link && SendoBeacon.answers(it.link) }
+                    val fresh = list.firstOrNull { it.link != current?.link }
                     if (current == null && fresh != null) _local.value = LocalLookup.Found(fresh)
                     // El que teníamos ya no se anuncia: se comprueba de verdad.
                     if (current != null && list.none { it.link == current.link }) lookForLocalServer()
@@ -635,10 +607,6 @@ class SendoApplication : Application() {
 
     private companion object {
         const val SAVE_DELAY_MILLIS = 400L
-        const val MDNS_GRACE_MILLIS = 1_500L
-        const val LOOKUP_TIMEOUT_MILLIS = 6_000L
-        const val HANDOFF_TRIES = 20
-        const val HANDOFF_STEP_MILLIS = 500L
         const val NEARBY_REFRESH_MILLIS = 30_000L
         const val WIFI_FIND_TRIES = 2
         const val WATCH_EVERY_MILLIS = 20_000L

@@ -1,6 +1,7 @@
 package io.github.verdux0.sendo.core.session
 
 import io.github.verdux0.sendo.core.network.Announcement
+import io.github.verdux0.sendo.core.network.DiscoveryRules
 import io.github.verdux0.sendo.core.network.FoundServer
 import io.github.verdux0.sendo.core.network.InterfaceAddress
 import io.github.verdux0.sendo.core.network.LocalNetwork
@@ -8,6 +9,7 @@ import io.github.verdux0.sendo.core.network.NetError
 import io.github.verdux0.sendo.core.network.NetMode
 import io.github.verdux0.sendo.core.network.NetWatch
 import io.github.verdux0.sendo.core.network.NetworkSource
+import io.github.verdux0.sendo.core.network.SendoBeacon
 import io.github.verdux0.sendo.core.network.ServerDiscovery
 import io.github.verdux0.sendo.core.server.Beacon
 import io.github.verdux0.sendo.core.server.Owner
@@ -163,7 +165,15 @@ class SendSessionTest {
         }
         // En un punto Wi-Fi propio no se cede el sitio: solo se pasa la #ayuda al más antiguo.
         val session =
-            SendSession(backgroundScope, hotspotNet, server, uploadDir, discovery = discovery, clock = { 500 })
+            SendSession(
+                backgroundScope,
+                hotspotNet,
+                server,
+                uploadDir,
+                discovery = discovery,
+                finder = finderOf(discovery) { found.value },
+                clock = { 500 },
+            )
         session.start(emptyList(), chat = ChatOptions(hostNick = "verdu", serverName = "Fiesta"))
         runCurrent()
         assertEquals(Announcement("Fiesta", "192.168.1.20", 8080, "/s/tok", 500), announced.single())
@@ -486,12 +496,54 @@ class SendSessionTest {
         override fun browse() = found
     }
 
+    /** Un buscador con [found] por mDNS, y cuyo `/sendo` de mentira contesta por cada uno de [answering]. */
+    private fun finderOf(discovery: ServerDiscovery, answering: () -> List<FoundServer>) =
+        ServerFinder(discovery) { url ->
+            answering().firstOrNull {
+                SendoBeacon.url(DiscoveryRules.serverLink(it.link)!!.host, DiscoveryRules.serverLink(it.link)!!.port) ==
+                    url
+            }
+                ?.let {
+                    "{\"n\":\"${it.name}\",\"p\":\"/s/${DiscoveryRules.serverLink(
+                        it.link,
+                    )!!.token}\",\"t\":${it.since}}"
+                }
+        }
+
+    @Test
+    fun aNewLocalServerYieldsEvenWhenTheRouterBlocksMdns() = runTest {
+        // Nadie se anuncia por mDNS, pero el barrido de la subred encuentra al más antiguo.
+        val older = FoundServer("Carlos", "http://192.168.1.30:8080/s/carlos", 900)
+        var now = 1_000L
+        val session = SendSession(
+            backgroundScope,
+            network,
+            server,
+            uploadDir,
+            finder = finderOf(ServerDiscovery.None) { listOf(older) },
+            clock = { now },
+        )
+        session.start(chat = ChatOptions(hostNick = "bruno", serverName = "Bruno"))
+        now += 5_000
+        runCurrent()
+        assertEquals(SessionState.Finished(EndReason.YIELDED, 0), session.state.value)
+        assertEquals(older.link, session.yieldedTo.value)
+    }
+
     @Test
     fun aNewLocalServerYieldsToAnOlderOne() = runTest {
         val found = MutableStateFlow<List<FoundServer>>(emptyList())
         var now = 1_000L
         val session =
-            SendSession(backgroundScope, network, server, uploadDir, discovery = discoveryOf(found), clock = { now })
+            SendSession(
+                backgroundScope,
+                network,
+                server,
+                uploadDir,
+                discovery = discoveryOf(found),
+                finder = finderOf(discoveryOf(found)) { found.value },
+                clock = { now },
+            )
         session.start(chat = ChatOptions(hostNick = "bruno", serverName = "Bruno"))
         runCurrent()
         now += 5_000
@@ -509,7 +561,15 @@ class SendSessionTest {
         val found = MutableStateFlow<List<FoundServer>>(emptyList())
         var now = 1_000L
         val session =
-            SendSession(backgroundScope, network, server, uploadDir, discovery = discoveryOf(found), clock = { now })
+            SendSession(
+                backgroundScope,
+                network,
+                server,
+                uploadDir,
+                discovery = discoveryOf(found),
+                finder = finderOf(discoveryOf(found)) { found.value },
+                clock = { now },
+            )
         session.start(chat = ChatOptions(hostNick = "bruno", serverName = "Bruno"))
         runCurrent()
         now += SendSession.YIELD_WINDOW_MILLIS
