@@ -506,13 +506,28 @@ class ChatHub(
         if (!conn.talk.take()) return conn.out(Out.error(SLOW_DOWN))
         val roomId = Names.roomId(roomRaw) ?: roomRaw
         if (text.startsWith("/")) return command(conn, pass, roomId, text)
-        val room = rooms[roomId]?.takeIf { roomId in conn.rooms }
-            ?: return conn.out(Out.error("No estás en esa sala."))
+        val room = presentIn(conn, pass, roomId) ?: return
         if (room.help) {
             val reply = HelpBot.answer(text)
             return conn.out(Out.bot(room.id, reply.text, reply.links))
         }
         speak(room, pass, text, action = false)
+    }
+
+    /** La única respuesta a «¿está [passId] en la sala [roomId]?»: alguna de sus conexiones está dentro. */
+    fun isPresent(passId: String, roomId: String): Boolean = synchronized(lock) {
+        conns.values.any { it.pass?.id == passId && roomId in it.rooms }
+    }
+
+    /**
+     * La sala [roomId] si [pass] está en ella. Si la persona está pero no por [conn] (una conexión
+     * nueva que aún no ha vuelto a entrar, otra pestaña), esa conexión entra ahora; quien no está
+     * recibe el error, como siempre.
+     */
+    private fun presentIn(conn: Conn, pass: Pass, roomId: String): Room? {
+        val room = rooms[roomId]
+        if (room != null && roomId !in conn.rooms && connsOf(pass).any { roomId in it.rooms }) join(conn, pass, roomId)
+        return room?.takeIf { roomId in conn.rooms } ?: null.also { conn.out(Out.error("No estás en esa sala.")) }
     }
 
     // ---------------------------------------------------------------- Comandos

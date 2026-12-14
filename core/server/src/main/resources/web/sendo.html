@@ -581,8 +581,9 @@
         $('yo').textContent = m.nick;
         $('servidor').textContent = m.server;
         if (!state.current) show('indice');
-        // Tras reconectar, vuelve a las salas en las que estaba.
-        state.wantedRooms.forEach(function (id) { if (!state.joined[id]) send({ t: 'join', room: id }); });
+        // Tras reconectar, vuelve a TODAS las salas en las que estaba: la conexión nueva aún no está
+        // en ninguna aunque la página las tenga abiertas (entrar dos veces no hace nada).
+        state.wantedRooms.forEach(function (id) { send({ t: 'join', room: id }); });
         if (pendingRoom) {
           var j = { t: 'join', room: pendingRoom.id };
           if (pendingRoom.code) j.code = pendingRoom.code;

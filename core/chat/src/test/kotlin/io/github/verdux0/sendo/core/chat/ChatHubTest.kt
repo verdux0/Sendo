@@ -487,4 +487,22 @@ class ChatHubTest {
         assertEquals(listOf("sala"), closed)
         assertEquals(0, hub.onlineCount())
     }
+
+    @Test
+    fun aReconnectedPageIsStillInItsRoomWhenItSpeaks() {
+        val ana = registered("ana")
+        ana.say("ayuda", "/crear #fiesta")
+        val id = ana.last("welcome")!!.str("id")!!
+        assertTrue(hub.isPresent(id, "fiesta"))
+        // Conexión nueva de la misma persona (la vieja aún no se ha dado por caída): habla sin
+        // haber vuelto a entrar y el mensaje llega.
+        val again = Client()
+        again.hello(null, ana.key)
+        again.say("fiesta", "sigo aqui")
+        assertTrue(again.of("error").isEmpty())
+        assertEquals(listOf("ana> sigo aqui"), again.texts("fiesta"))
+        ana.link.closed()
+        assertTrue(hub.isPresent(id, "fiesta"))
+        assertFalse(hub.isPresent("otro-id", "fiesta"))
+    }
 }
