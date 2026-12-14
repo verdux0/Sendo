@@ -90,6 +90,11 @@
   .name.scroll::-webkit-scrollbar { display: none; }
   .meta { color: var(--muted); font-size: 0.8rem; }
   .owner { color: var(--muted); font-size: 0.8rem; }
+  /* v2: archivos de una persona (desde su menú en el chat) y «Enviar al chat» */
+  .de { display: flex; align-items: center; gap: 0.5rem; margin: 0.5rem 0; padding: 0.5rem 0.75rem; border: 1px solid var(--line); border-radius: 0.75rem; color: var(--green-light); }
+  .de[hidden] { display: none; }
+  .de span { flex: 1; }
+  .label { font-family: var(--mono); color: var(--accent); }
   .owner b { color: var(--text); font-weight: 600; }
   .card .btn { margin-top: auto; width: 100%; min-height: 2.9rem; padding: 0.55rem; font-size: 0.95rem; }
   /* v2: compartido por referencia y su dueño se fue: en gris hasta que vuelva. */
@@ -170,6 +175,7 @@
       <button type="button" id="vistaLista" aria-pressed="false">Lista</button>
     </div>
   </div>
+  <div class="de" id="dePersona" hidden><span id="deTexto"></span><button class="btn ghost small" id="deQuitar" type="button">Ver todos</button></div>
   <div class="chips" id="filtros" role="toolbar" aria-label="Filtrar por tipo"></div>
   <div class="bar">
     <a class="btn" id="todo" href="/zip/{{TOKEN}}" hidden>Descargar todo</a>
@@ -220,6 +226,18 @@
   var Q = SALA ? '?sala=' + encodeURIComponent(SALA) : '';
   var AMP = SALA ? '&sala=' + encodeURIComponent(SALA) : '';
   var EMBED = PARAMS.get('embed') === '1';
+  // v2: «Ver archivos» desde el menú de una persona en el chat: solo los suyos (por su id; sin id,
+  // por su nickname).
+  var BY = { id: PARAMS.get('de') || '', nick: PARAMS.get('deNombre') || '' };
+  function byPerson(f) {
+    if (!BY.id && !BY.nick) return true;
+    if (f.byId) return f.byId === BY.id;
+    return !!BY.nick && f.ownerName === BY.nick;
+  }
+  /** Dentro del chat, la cita de un archivo se puede mandar a la conversación. */
+  function canCite() {
+    try { return EMBED && typeof window.parent.sendoCite === 'function'; } catch (e) { return false; }
+  }
   if (EMBED) {
     document.body.classList.add('embed');
     // Dentro del chat (1.5): deslizar el dedo vuelve al chat. Las filas que se desplazan solas no cuentan.
@@ -317,7 +335,8 @@
   function visibleFiles() {
     var q = state.query.trim().toLowerCase();
     var list = state.files.filter(function (f) {
-      return (state.kind === 'todo' || f.kind === state.kind) && (!q || f.name.toLowerCase().indexOf(q) >= 0);
+      return byPerson(f) && (state.kind === 'todo' || f.kind === state.kind) &&
+        (!q || f.name.toLowerCase().indexOf(q) >= 0 || (f.label || '').indexOf(q) >= 0);
     });
     var byName = function (a, b) { return a.name.localeCompare(b.name, I18N.en ? 'en' : 'es', { numeric: true, sensitivity: 'base' }); };
     var size = function (f) { return f.size === null ? -1 : f.size; };
@@ -378,7 +397,10 @@
     var nm = el('div', 'name ' + (f.auto ? 'cut' : 'scroll'), f.name);
     nm.title = f.name;
     info.appendChild(nm);
-    info.appendChild(el('div', 'meta', humanSize(f.size)));
+    var meta = el('div', 'meta');
+    if (f.label) meta.appendChild(el('span', 'label', '!' + f.label + ' · '));
+    meta.appendChild(document.createTextNode(humanSize(f.size) + ' · ' + when(f.added)));
+    info.appendChild(meta);
     var owner = el('div', 'owner', T(f.ref ? 'Compartido por ' : 'Subido por '));
     owner.appendChild(el('b', '', f.owner === 'host' ? T('Dueño') : f.ownerName));
     info.appendChild(owner);
@@ -393,6 +415,13 @@
     a.setAttribute('download', f.name);
     a.addEventListener('click', function () { setTimeout(function () { markDownloaded([f.id]); }, 300); });
     info.appendChild(a);
+    if (canCite() && f.label) {
+      // La cita apunta al archivo original: nada se descarga ni se vuelve a subir.
+      var cite = el('button', 'btn ghost', T('Enviar al chat'));
+      cite.type = 'button';
+      cite.addEventListener('click', function () { try { window.parent.sendoCite(SALA, f.label); } catch (e) {} });
+      info.appendChild(cite);
+    }
     c.appendChild(info);
     return c;
   }
@@ -486,8 +515,26 @@
   });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('visor').hidden) closeViewer(); });
 
+  /** Hora si es de hoy; si no, día y hora. */
+  function when(ms) {
+    if (!ms) return '';
+    var d = new Date(ms);
+    var hm = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+    return d.toDateString() === new Date().toDateString() ? hm : d.getDate() + '/' + (d.getMonth() + 1) + ' ' + hm;
+  }
+
+  function renderPerson() {
+    var box = $('dePersona');
+    box.hidden = !BY.id && !BY.nick;
+    if (box.hidden) return;
+    var n = state.files.filter(byPerson).length;
+    $('deTexto').textContent = T('Archivos de') + ' ' + (BY.nick || '?') + ' · ' + n;
+  }
+  $('deQuitar').addEventListener('click', function () { BY = { id: '', nick: '' }; render(); });
+
   function render() {
     if (expired) return;
+    renderPerson();
     renderFilters();
     var files = visibleFiles();
     var list = $('lista');

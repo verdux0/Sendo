@@ -193,6 +193,12 @@
   form.say .clip { flex: none; min-width: 2.75rem; }
   .mencion { color: var(--accent); background: rgba(79, 224, 138, 0.12); border-radius: 0.3rem; padding: 0 0.2rem; }
   .mencion.yo { color: var(--accent-text); background: var(--accent); }
+  .menu-persona { position: fixed; z-index: 30; min-width: 13rem; background: var(--card); border: 1px solid var(--line); border-radius: 0.75rem; padding: 0.35rem; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); }
+  .menu-persona .tit { padding: 0.35rem 0.6rem; font-family: var(--mono); color: var(--muted); }
+  .menu-persona .item { display: block; width: 100%; min-height: 2.75rem; padding: 0.5rem 0.6rem; background: none; border: 0; border-radius: 0.5rem; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+  .menu-persona .item:hover, .menu-persona .item:focus { background: var(--green-dark); outline: none; }
+  .menu-persona .item.peligro { color: var(--danger); }
+  .line.responder { cursor: pointer; }
   .line.para-mi { border-left: 3px solid var(--accent); padding-left: 0.4rem; background: rgba(79, 224, 138, 0.06); }
 </style>
 </head>
@@ -608,7 +614,8 @@
         break;
       case 'pm':
         var room = state.current || Object.keys(state.joined)[0];
-        var line = { ts: m.ts, kind: 'pm', text: T('[privado]') + ' ' + m.from + ' → ' + m.to + ': ' + m.text };
+        var line = { ts: m.ts, kind: 'pm', text: T('[privado]') + ' ' + m.from + ' → ' + m.to + ': ' + m.text,
+          reply: state.me && m.from === state.me.nick ? m.to : m.from };
         if (room) addLine(room, line);
         if (!room || state.current === null) toast('Privado de ' + m.from + ': ' + m.text);
         break;
@@ -736,6 +743,8 @@
   function openRoom(id) {
     var r = state.joined[id];
     if (!r) return;
+    if (state.current !== id) state.filesOf = null;
+    closePersonMenu();
     state.current = id;
     try { sessionStorage.setItem(CURRENT_KEY, id); } catch (e) {}
     r.unread = 0;
@@ -762,8 +771,9 @@
       var b = el('button', mb.role, (mb.role === 'owner' ? '@' : mb.role === 'mod' ? '+' : '') + mb.nick);
       if (safeColor(mb.color)) b.style.color = mb.color;
       b.type = 'button';
-      b.title = T('Mensaje privado');
-      b.addEventListener('click', function () { insert('/msg ' + mb.nick + ' '); });
+      b.title = mb.nick;
+      b.setAttribute('aria-haspopup', 'menu');
+      b.addEventListener('click', function () { personMenu(b, mb); });
       box.appendChild(b);
     });
     var pins = $('fijados');
@@ -810,6 +820,8 @@
     frame.hidden = !files;
     if (files) {
       var src = '/g/' + TOKEN + '?sala=' + encodeURIComponent(state.current) + '&embed=1';
+      // v2: «Ver archivos» de una persona abre la galería filtrada por ella.
+      if (state.filesOf) src += '&de=' + encodeURIComponent(state.filesOf.id || '') + '&deNombre=' + encodeURIComponent(state.filesOf.nick);
       if (frame.getAttribute('src') !== src) frame.setAttribute('src', src);
     }
     if (animate && changed) {
@@ -923,6 +935,12 @@
       });
     }
     if (who && safeColor(line.color)) who.style.color = line.color;
+    if (line.kind === 'pm' && line.reply) {
+      // v2: tocar un privado prepara la respuesta a esa persona.
+      div.classList.add('responder');
+      div.title = T('Toca para responder en privado');
+      div.addEventListener('click', function () { insert('/msg ' + line.reply + ' '); });
+    }
     log.appendChild(div);
     if (atBottom || mine) log.scrollTop = log.scrollHeight;
   }
@@ -1233,6 +1251,95 @@
     });
   }
 
+  // ---------------------------------------------------------------- Menú de una persona (v2)
+  // Ver sus archivos, mencionarla, escribirle en privado y, a quien modera la sala, expulsar o
+  // bloquear (los mismos /kick y /ban de siempre: el servidor vuelve a comprobar el permiso).
+  function canModerate(r, mb) {
+    if (!r || !state.me || mb.id === state.me.id || mb.role === 'owner') return false;
+    if (r.role === 'owner') return true;
+    return r.role === 'mod' && mb.role !== 'mod';
+  }
+  function closePersonMenu() {
+    var old = $('menuPersona');
+    if (old) old.remove();
+  }
+  function personMenu(anchor, mb) {
+    closePersonMenu();
+    var r = state.joined[state.current];
+    var menu = el('div', 'menu-persona');
+    menu.id = 'menuPersona';
+    menu.setAttribute('role', 'menu');
+    var head = el('div', 'tit', mb.nick);
+    if (safeColor(mb.color)) head.style.color = mb.color;
+    menu.appendChild(head);
+    function item(text, cls, run) {
+      var b = el('button', 'item' + (cls ? ' ' + cls : ''), text);
+      b.type = 'button';
+      b.setAttribute('role', 'menuitem');
+      b.addEventListener('click', function () { run(b); });
+      menu.appendChild(b);
+      return b;
+    }
+    item(T('Ver archivos'), '', function () {
+      closePersonMenu();
+      state.filesOf = { id: mb.id, nick: mb.nick };
+      setTab('files', true);
+    });
+    var self = state.me && mb.id === state.me.id;
+    if (!self) {
+      item(T('Mencionar'), '', function () { closePersonMenu(); setTab('chat'); addWord('@' + mb.nick); });
+      item(T('Mensaje privado'), '', function () { closePersonMenu(); setTab('chat'); insert('/msg ' + mb.nick + ' '); });
+    }
+    if (canModerate(r, mb)) {
+      // Dos toques: el primero pide confirmación en el propio botón.
+      [['kick', T('Expulsar de la sala')], ['ban', T('Bloquear en la sala')]].forEach(function (k) {
+        item(k[1], 'peligro', function (b) {
+          if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = T('¿Seguro?') + ' ' + k[1]; return; }
+          closePersonMenu();
+          say(state.current, '/' + k[0] + ' ' + mb.nick);
+        });
+      });
+    }
+    document.body.appendChild(menu);
+    var rect = anchor.getBoundingClientRect();
+    var top = Math.min(rect.bottom + 4, window.innerHeight - menu.offsetHeight - 8);
+    var left = Math.min(rect.left, window.innerWidth - menu.offsetWidth - 8);
+    menu.style.top = Math.max(8, top) + 'px';
+    menu.style.left = Math.max(8, left) + 'px';
+    var first = menu.querySelector('.item');
+    if (first) first.focus();
+  }
+  document.addEventListener('mousedown', function (e) {
+    var m = $('menuPersona');
+    if (m && !m.contains(e.target)) closePersonMenu();
+  });
+  document.addEventListener('keydown', function (e) {
+    var m = $('menuPersona');
+    if (!m) return;
+    if (e.key === 'Escape') { closePersonMenu(); return; }
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    var items = Array.prototype.slice.call(m.querySelectorAll('.item'));
+    var i = items.indexOf(document.activeElement);
+    e.preventDefault();
+    items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus();
+  });
+
+  /** Añade una palabra al final de lo que se está escribiendo, con espacio si hace falta. */
+  function addWord(word) {
+    var t = $('texto');
+    var v = t.value;
+    t.value = v + (v && !/\s$/.test(v) ? ' ' : '') + word + ' ';
+    t.focus();
+    t.setSelectionRange(t.value.length, t.value.length);
+  }
+
+  // «Enviar al chat» desde la pestaña Archivos (v2): la cita apunta al archivo, no lo copia.
+  window.sendoCite = function (room, label) {
+    if (room !== state.current) return;
+    setTab('chat', true);
+    addWord('!' + label);
+  };
+
   function insert(text) {
     var t = $('texto');
     t.value = text;
@@ -1265,7 +1372,7 @@
   });
   $('verMiembros').addEventListener('click', function () { $('miembros').hidden = !$('miembros').hidden; });
   $('tabChat').addEventListener('click', function () { setTab('chat', true); });
-  $('tabArchivos').addEventListener('click', function () { setTab('files', true); });
+  $('tabArchivos').addEventListener('click', function () { state.filesOf = null; setTab('files', true); });
   $('abrirCrear').addEventListener('click', function () { $('crearFondo').hidden = false; $('nombreSala').focus(); });
   $('cancelarCrear').addEventListener('click', function () { $('crearFondo').hidden = true; });
   $('crearFondo').addEventListener('click', function (e) { if (e.target === this) this.hidden = true; });
