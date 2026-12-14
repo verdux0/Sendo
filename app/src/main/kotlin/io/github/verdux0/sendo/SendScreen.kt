@@ -266,11 +266,6 @@ private fun IdleContent(
                 Text(stringResource(R.string.send_same_wifi))
             }
             Text(stringResource(R.string.send_same_wifi_hint), style = MaterialTheme.typography.bodySmall)
-            var router by rememberSaveable { mutableStateOf(false) }
-            TextButton(onClick = { router = !router }, modifier = Modifier.heightIn(min = BigButton)) {
-                Text(stringResource(R.string.router_title) + if (router) " ▴" else " ▾")
-            }
-            if (router) RouterCard(profile, actions.onProfileChange)
         }
         Button(onClick = {
             if (LocalOnlyHotspotSource.customSupported) ownOpen = !ownOpen else actions.onChoose(SendMode.OWN_NETWORK)
@@ -460,43 +455,6 @@ internal fun AllowRoomsRow(profile: Profile, onChange: (Profile) -> Unit) {
             Text(stringResource(R.string.allow_rooms_hint), style = MaterialTheme.typography.bodySmall)
         }
         Switch(checked = profile.allowRooms, onCheckedChange = { onChange(profile.copy(allowRooms = it)) })
-    }
-}
-
-/**
- * Wi-Fi del router (C5-12): con un router la red no la crea Sendo, así que no sabe su nombre ni su
- * contraseña. Si el dueño los escribe, la app y la página de ayuda enseñan su QR. Se guardan solo
- * en este móvil.
- */
-@Composable
-private fun RouterCard(profile: Profile, onChange: (Profile) -> Unit) {
-    var visible by rememberSaveable { mutableStateOf(false) }
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SectionTitle(stringResource(R.string.router_title))
-            Text(stringResource(R.string.router_explain), style = MaterialTheme.typography.bodySmall)
-            OutlinedTextField(
-                value = profile.routerSsid,
-                onValueChange = { onChange(profile.copy(routerSsid = it.take(HotspotCredentialRules.MAX_SSID_BYTES))) },
-                label = { Text(stringResource(R.string.router_ssid)) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedTextField(
-                value = profile.routerPassword,
-                onValueChange = { onChange(profile.copy(routerPassword = it.take(HotspotCredentialRules.MAX_PASS))) },
-                label = { Text(stringResource(R.string.router_password)) },
-                singleLine = true,
-                visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                trailingIcon = {
-                    TextButton(onClick = { visible = !visible }) {
-                        Text(stringResource(if (visible) R.string.hide else R.string.show))
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
     }
 }
 

@@ -103,7 +103,6 @@
     <string name="create_step2">Paso 2 de 2 · ¿Dónde lo creo?</string>
     <string name="create_next">Siguiente</string>
     <string name="create_back">‹ Atrás</string>
-    <string name="create_options">Opciones de la red</string>
     <string name="qr_show">Ver QR del servidor</string>
     <string name="qr_title">QR del servidor</string>
     <string name="qr_close">Cerrar</string>
@@ -129,10 +128,6 @@
     <string name="server_name_placeholder" translatable="false">Sendo</string>
     <string name="allow_rooms">Otros pueden crear salas</string>
     <string name="allow_rooms_hint">Cada sala trae su chat y su biblioteca.</string>
-    <string name="router_title">Router (opcional)</string>
-    <string name="router_explain">Para enseñar el QR de su Wi-Fi. Solo se guarda aquí.</string>
-    <string name="router_ssid">Wi-Fi</string>
-    <string name="router_password">Contraseña</string>
     <string name="bridge_section">Puente entre redes</string>
     <string name="bridge_explain">Une este chat con otro Sendo cercano por Bluetooth. Las salas con puente se comparten.</string>
     <string name="bridge_host">Enseñar QR</string>
@@ -193,7 +188,6 @@
     <string name="signal_2">regular</string>
     <string name="signal_3">buena</string>
     <string name="signal_4">excelente</string>
-    <string name="antenna_check">Buscar antena mejor</string>
     <string name="antenna_checking">Buscando…</string>
     <string name="antenna_denied">Android pide la ubicación para ver las antenas.</string>
     <string name="antenna_best">Estás en la mejor antena.</string>
@@ -226,4 +220,7 @@
     <string name="join_no_server_there">No se pudo entrar en «%1$s» o allí no hay ningún Sendo. Si Android te preguntó, acepta la red.</string>
     <string name="server_name_hint">Será también su dirección. Letras sin tildes, números y guiones.</string>
     <string name="network_system_chooses">Android elige el nombre y la contraseña de la Wi-Fi (elegirlos requiere Android 17). Los verás al crearla.</string>
+    <string name="diag_signal">Diagnosticar señal</string>
+    <string name="diag_again">Repetir</string>
+    <string name="diag_not_yet">Aún sin diagnosticar.</string>
 </resources>

@@ -157,7 +157,6 @@ class HomeActions(
     val onJoinOther: () -> Unit,
     val onStayOutside: () -> Unit,
     val onOpenPeer: (String) -> Unit,
-    val onCheckAntenna: () -> Unit,
 )
 
 /** «Hay una antena mejor» (C5-17). */
@@ -264,18 +263,10 @@ fun HomeScreen(
 
 /**
  * «Unirse» (v2, fase 1). Si en esta Wi-Fi hay servidor, su nombre y la pregunta de si entrar; si
- * no (o se pide otra red), el lector de QR: cámara, foto o enlace pegado. Abajo, la red.
+ * no (o se pide otra red), el lector de QR: cámara, foto o enlace pegado. El diagnóstico está en Ajustes.
  */
 @Composable
-fun JoinScreen(
-    localServer: FoundServer?,
-    joiningWifi: String?,
-    problem: JoinProblem?,
-    signal: SignalInfo?,
-    antenna: AntennaCheck,
-    bridge: BridgeCaps,
-    actions: HomeActions,
-) {
+fun JoinScreen(localServer: FoundServer?, joiningWifi: String?, problem: JoinProblem?, actions: HomeActions) {
     HomeFrame {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -293,9 +284,6 @@ fun JoinScreen(
         } else {
             JoinCard(joiningWifi, problem, actions)
         }
-        HomeSection(stringResource(R.string.diag_title))
-        SignalCard(signal, antenna, actions)
-        BridgeCard(bridge)
     }
 }
 
@@ -324,54 +312,6 @@ private fun PeerCard(server: FoundServer, actions: HomeActions) {
                 Text(server.name, style = MaterialTheme.typography.titleMedium)
                 Text(stringResource(R.string.peer_hint), style = MaterialTheme.typography.bodySmall)
             }
-        }
-    }
-}
-
-/** Señal de la Wi-Fi y antena mejor (C5-17). La velocidad se mide en #ayuda. */
-@Composable
-private fun SignalCard(signal: SignalInfo?, antenna: AntennaCheck, actions: HomeActions) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (signal == null) {
-                Text(stringResource(R.string.signal_none), style = MaterialTheme.typography.bodyMedium)
-                return@Column
-            }
-            val names = listOf(
-                R.string.signal_0,
-                R.string.signal_1,
-                R.string.signal_2,
-                R.string.signal_3,
-                R.string.signal_4,
-            )
-            val level = stringResource(names[signal.level.coerceIn(0, names.lastIndex)])
-            Text(
-                stringResource(R.string.signal_line, level, signal.rssi),
-                style = MaterialTheme.typography.titleMedium,
-                color = if (signal.level >= 3) SendoColors.GreenLight else SendoColors.White,
-            )
-            when (antenna) {
-                AntennaCheck.Idle -> Unit
-
-                AntennaCheck.Checking -> Text(stringResource(R.string.antenna_checking))
-
-                AntennaCheck.NoPermission -> Text(stringResource(R.string.antenna_denied))
-
-                AntennaCheck.Best -> Text(stringResource(R.string.antenna_best))
-
-                is AntennaCheck.Better -> Text(
-                    stringResource(R.string.antenna_found, antenna.found.rssi, antenna.found.current),
-                    color = SendoColors.Green,
-                )
-            }
-            OutlinedButton(
-                onClick = actions.onCheckAntenna,
-                enabled = antenna != AntennaCheck.Checking,
-                modifier = Modifier.heightIn(min = BigButton),
-            ) {
-                Text(stringResource(R.string.antenna_check))
-            }
-            Text(stringResource(R.string.diag_speed), style = MaterialTheme.typography.bodySmall)
         }
     }
 }
@@ -460,43 +400,6 @@ private fun JoinCard(joiningWifi: String?, problem: JoinProblem?, actions: HomeA
 @Composable
 private fun ProblemText(text: String) {
     Text(text, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-}
-
-/** C5-07: si este móvil podrá enlazar dos redes de Sendo en la 1.3. Solo informa. */
-@Composable
-private fun BridgeCard(caps: BridgeCaps) {
-    var open by rememberSaveable { mutableStateOf(false) }
-    TextButton(onClick = { open = !open }) {
-        Text(stringResource(if (open) R.string.bridge_hide else R.string.bridge_show))
-    }
-    if (!open) return
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(stringResource(R.string.bridge_title), style = MaterialTheme.typography.titleMedium)
-            CapLine(R.string.bridge_ble, caps.ble)
-            CapLine(R.string.bridge_l2cap, caps.l2cap)
-            CapLine(R.string.bridge_sta_ap, caps.staAp)
-            CapLine(R.string.bridge_aware, caps.wifiAware)
-            Text(
-                stringResource(if (caps.canBridge) R.string.bridge_yes else R.string.bridge_no),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        }
-    }
-}
-
-@Composable
-private fun CapLine(label: Int, value: Boolean?) {
-    val answer = when (value) {
-        true -> stringResource(R.string.cap_yes)
-        false -> stringResource(R.string.cap_no)
-        null -> stringResource(R.string.cap_unknown)
-    }
-    Text(
-        stringResource(label) + ": " + answer,
-        style = MaterialTheme.typography.bodySmall,
-        color = if (value == true) SendoColors.GreenLight else SendoColors.Grey,
-    )
 }
 
 private const val MAX_LINK = 400

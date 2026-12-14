@@ -3,10 +3,14 @@ package io.github.verdux0.sendo.core.network
 import java.net.HttpURLConnection
 import java.net.Inet4Address
 import java.net.URL
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -23,7 +27,7 @@ class SubnetProbe(
     /** Los servidores que responden, del más antiguo al más nuevo. */
     suspend fun find(self: Inet4Address): List<FoundServer> = coroutineScope {
         val gate = Semaphore(PARALLEL)
-        hosts(self).flatMap { host -> ports.map { host to it } }
+        targets(hosts(self))
             .map { (host, port) ->
                 async {
                     gate.withPermit {
@@ -36,9 +40,47 @@ class SubnetProbe(
             .sortedBy { it.since }
     }
 
+    /**
+     * El primero que responda, o null (v2). Empieza por [hints] (el último servidor visto en esta
+     * red, la puerta de enlace…), que en una red creada por un móvil suele ser el servidor, y para
+     * todo lo demás en cuanto alguien contesta. En cada Wi-Fi solo hay un Sendo, así que no hace
+     * falta esperar a los otros.
+     */
+    suspend fun first(self: Inet4Address, hints: List<String> = emptyList()): FoundServer? = coroutineScope {
+        val all = hosts(self)
+        val ordered = (hints.filter { it in all } + all).distinct()
+        val winner = CompletableDeferred<FoundServer?>()
+        val gate = Semaphore(PARALLEL)
+        // Semaphore reparte los permisos por orden de llegada: las pistas van primero.
+        val jobs = targets(ordered).map { (host, port) ->
+            launch {
+                gate.withPermit {
+                    if (winner.isCompleted) return@withPermit
+                    fetch("http://$host:$port/sendo")?.let { parse(host, port, it) }?.let(winner::complete)
+                }
+            }
+        }
+        launch {
+            jobs.joinAll()
+            winner.complete(null)
+        }
+        val found = winner.await()
+        coroutineContext.cancelChildren()
+        found
+    }
+
+    /** Primero todas las direcciones en el puerto habitual y después en el de reserva. */
+    private fun targets(hosts: List<String>): List<Pair<String, Int>> =
+        ports.flatMap { port -> hosts.map { it to port } }
+
     companion object {
         val DEFAULT_PORTS = listOf(8080, 8081)
-        private const val PARALLEL = 96
+
+        /**
+         * Peticiones a la vez. Con Dispatchers.IO a secas el tope real era 64 hilos; con su propio
+         * reparto ([PROBE_IO]) la /24 entera se pregunta en unas pocas tandas de 400 ms.
+         */
+        private const val PARALLEL = 128
         private const val TIMEOUT_MILLIS = 400
         private const val MAX_BODY = 1024
 
@@ -83,7 +125,9 @@ class SubnetProbe(
             }
         }
 
-        private suspend fun httpGet(url: String): String? = withContext(Dispatchers.IO) {
+        private val PROBE_IO = Dispatchers.IO.limitedParallelism(PARALLEL)
+
+        private suspend fun httpGet(url: String): String? = withContext(PROBE_IO) {
             runCatching {
                 val c = URL(url).openConnection() as HttpURLConnection
                 c.connectTimeout = TIMEOUT_MILLIS

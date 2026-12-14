@@ -96,7 +96,6 @@
     <string name="create_step2">Step 2 of 2 · Where?</string>
     <string name="create_next">Next</string>
     <string name="create_back">‹ Back</string>
-    <string name="create_options">Network options</string>
     <string name="qr_show">Show server QR</string>
     <string name="qr_title">Server QR</string>
     <string name="qr_close">Close</string>
@@ -121,10 +120,6 @@
     <string name="server_name">Name</string>
     <string name="allow_rooms">Others can create rooms</string>
     <string name="allow_rooms_hint">Each room has its own chat and library.</string>
-    <string name="router_title">Router (optional)</string>
-    <string name="router_explain">To show the QR of its Wi-Fi. Only stored here.</string>
-    <string name="router_ssid">Wi-Fi</string>
-    <string name="router_password">Password</string>
     <string name="bridge_section">Bridge between networks</string>
     <string name="bridge_explain">Links this chat with another nearby Sendo over Bluetooth. Rooms with the bridge are shared.</string>
     <string name="bridge_host">Show QR</string>
@@ -182,7 +177,6 @@
     <string name="signal_2">fair</string>
     <string name="signal_3">good</string>
     <string name="signal_4">excellent</string>
-    <string name="antenna_check">Find a better access point</string>
     <string name="antenna_checking">Searching…</string>
     <string name="antenna_denied">Android needs location to see access points.</string>
     <string name="antenna_best">You are on the best access point.</string>
@@ -215,4 +209,7 @@
     <string name="join_no_server_there">Could not get into “%1$s”, or there is no Sendo there. If Android asked, accept the network.</string>
     <string name="server_name_hint">It is also its address. Plain letters, numbers and hyphens.</string>
     <string name="network_system_chooses">Android picks the Wi-Fi name and password (choosing them needs Android 17). You will see them once it is created.</string>
+    <string name="diag_signal">Check signal</string>
+    <string name="diag_again">Again</string>
+    <string name="diag_not_yet">Not checked yet.</string>
 </resources>

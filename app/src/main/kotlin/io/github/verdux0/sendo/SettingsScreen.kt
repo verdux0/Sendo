@@ -72,8 +72,8 @@ fun ScaledText(size: Int, content: @Composable () -> Unit) {
 }
 
 /**
- * Ajustes (C5-20, C5-22) en dos bloques: «Usuario» (nickname, color y tamaño de letra, con
- * selectores compactos que se despliegan al tocarlos) y «Servidor» ([server]). El tamaño se ve al
+ * Ajustes (C5-20, C5-22): «Usuario» (nickname, color y tamaño de letra, con selectores
+ * compactos que se despliegan al tocarlos), «Servidor» ([server]) y «Diagnóstico» ([diagnostics]). El tamaño se ve al
  * momento, antes de guardar.
  */
 @Composable
@@ -82,6 +82,7 @@ fun SettingsScreen(
     onSave: (Profile) -> Unit,
     onClose: () -> Unit,
     server: (@Composable ColumnScope.() -> Unit)?,
+    diagnostics: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     var text by rememberSaveable { mutableStateOf(profile.nick) }
     var color by rememberSaveable { mutableStateOf(profile.color) }
@@ -122,6 +123,7 @@ fun SettingsScreen(
             }
             // El cuadro «Servidor» solo dentro de las salas propias, con el servidor en marcha.
             if (server != null) SettingsBlock(stringResource(R.string.settings_server), content = server)
+            if (diagnostics != null) SettingsBlock(stringResource(R.string.diag_title), content = diagnostics)
         }
     }
 }
@@ -211,8 +213,9 @@ fun SettingsDialog(
     onSave: (Profile) -> Unit,
     onClose: () -> Unit,
     server: (@Composable ColumnScope.() -> Unit)?,
+    diagnostics: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        SettingsScreen(profile, onSave, onClose, server)
+        SettingsScreen(profile, onSave, onClose, server, diagnostics)
     }
 }

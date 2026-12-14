@@ -3,6 +3,7 @@ package io.github.verdux0.sendo.core.network
 import android.content.Context
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
+import android.net.wifi.WifiManager
 import java.net.Inet4Address
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.resume
@@ -21,6 +22,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  */
 class NsdDiscovery(context: Context) : ServerDiscovery {
     private val nsd: NsdManager? = context.applicationContext.getSystemService(NsdManager::class.java)
+    private val wifi: WifiManager? = context.applicationContext.getSystemService(WifiManager::class.java)
 
     override fun announce(announcement: Announcement): AutoCloseable {
         val manager = nsd ?: return AutoCloseable {}
@@ -84,12 +86,21 @@ class NsdDiscovery(context: Context) : ServerDiscovery {
             }
         }
         publish()
+        // v2: sin este candado, muchos móviles anteriores al NSD actualizable tiran las respuestas
+        // mDNS (multidifusión) y el descubrimiento tarda o no llega. Solo mientras se busca.
+        val lock = runCatching {
+            wifi?.createMulticastLock("sendo-mdns")?.apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+        }.getOrNull()
         val started = runCatching {
             manager.discoverServices(DiscoveryRules.SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, listener)
         }.isSuccess
         awaitClose {
             pending.close()
             if (started) runCatching { manager.stopServiceDiscovery(listener) }
+            runCatching { lock?.release() }
         }
     }
 

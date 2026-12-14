@@ -28,18 +28,20 @@ import io.github.verdux0.sendo.core.server.LibraryItem
 import io.github.verdux0.sendo.core.server.ServedFile
 import io.github.verdux0.sendo.core.session.ChatOptions
 import io.github.verdux0.sendo.core.session.Handoff
-import io.github.verdux0.sendo.core.session.KnownWifi
 import io.github.verdux0.sendo.core.session.RelayFollower
 import io.github.verdux0.sendo.core.session.RelayProbe
 import io.github.verdux0.sendo.core.session.SendSession
 import io.github.verdux0.sendo.core.session.Takeover
 import io.github.verdux0.sendo.core.session.isActive
 import java.io.File
+import java.net.URI
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -127,6 +129,35 @@ class SendoApplication : Application() {
     /** Servidor de la Wi-Fi actual, si lo hay. Lo refresca [lookForLocalServer]. */
     val local: StateFlow<LocalLookup> = _local.asStateFlow()
     private var lookup: Job? = null
+
+    private val _diagnosis = MutableStateFlow<SignalDiagnosis?>(null)
+
+    /** Último «Diagnosticar señal» (v2); null si aún no se ha hecho. */
+    val diagnosis: StateFlow<SignalDiagnosis?> = _diagnosis.asStateFlow()
+    private val _diagnosing = MutableStateFlow(false)
+    val diagnosing: StateFlow<Boolean> = _diagnosing.asStateFlow()
+
+    /** Mide la señal y, si hay permiso de ubicación, busca una antena mejor de la misma red. */
+    fun diagnoseSignal() {
+        if (_diagnosing.value) return
+        _diagnosing.value = true
+        appScope.launch {
+            try {
+                val signal = WifiSignal.current(this@SendoApplication)
+                val antenna = when {
+                    signal == null -> AntennaCheck.Idle
+
+                    !WifiSignal.canScan(this@SendoApplication) -> AntennaCheck.NoPermission
+
+                    else -> WifiSignal.betterAntenna(this@SendoApplication)?.let { AntennaCheck.Better(it) }
+                        ?: AntennaCheck.Best
+                }
+                _diagnosis.value = SignalDiagnosis(signal, antenna)
+            } finally {
+                _diagnosing.value = false
+            }
+        }
+    }
 
     /** Conexión a la Wi-Fi de un QR (Android 10+). */
     val wifiJoiner by lazy { WifiJoiner(this) }
@@ -220,11 +251,8 @@ class SendoApplication : Application() {
         val profile = _profile.value ?: Profile()
         val chat =
             ChatOptions(hostNick = profile.nick, serverName = profile.serverName, allowRooms = profile.allowRooms)
-        val router = profile.routerSsid.trim().takeIf { it.isNotEmpty() }?.let {
-            KnownWifi(it, profile.routerPassword.ifEmpty { null })
-        }
         session.station = profile.station
-        session.start(files, sources(mode), chat = chat, knownWifi = router)
+        session.start(files, sources(mode), chat = chat)
         runCatching { ContextCompat.startForegroundService(this, Intent(this, TransferService::class.java)) }
     }
 
@@ -262,17 +290,44 @@ class SendoApplication : Application() {
     }
 
     /**
-     * Servidor Sendo que ya haya en la Wi-Fi actual (R7-05, R7-06): primero por el anuncio mDNS y,
-     * si el router o un repetidor no lo dejan pasar, preguntando a la red. El más antiguo que
-     * responde, o null si no hay ninguno.
+     * Servidor Sendo que ya haya en la Wi-Fi actual (R7-05, R7-06; más rápido en la v2). A la vez:
+     * el anuncio mDNS y las preguntas directas a la red, empezando por las pistas (el último
+     * servidor visto, la puerta de enlace y el servidor DHCP: en la red de un móvil, él mismo). Gana
+     * el primero que conteste; como en cada Wi-Fi solo hay uno, no se espera a los demás.
      */
-    suspend fun existingServer(): FoundServer? {
-        val announced = withTimeoutOrNull(MDNS_WAIT_MILLIS) {
-            discovery.browse().first { it.isNotEmpty() }
-        }.orEmpty().sortedBy { it.since }
-        announced.firstOrNull { reachable(it.link) }?.let { return it }
-        val self = wifiAddress() ?: return null
-        return runCatching { SubnetProbe().find(self) }.getOrDefault(emptyList()).firstOrNull()
+    suspend fun existingServer(): FoundServer? = coroutineScope {
+        val self = wifiAddress()
+        val winner = CompletableDeferred<FoundServer?>()
+        val mdns = launch {
+            discovery.browse().collect { list ->
+                list.sortedBy { it.since }.firstOrNull { reachable(it.link) }?.let(winner::complete)
+            }
+        }
+        val probe = launch {
+            val found = self?.let { runCatching { SubnetProbe().first(it, probeHints()) }.getOrNull() }
+            if (found != null) {
+                winner.complete(found)
+            } else {
+                // Nadie contestó a las preguntas: un poco más de margen para el anuncio mDNS.
+                delay(MDNS_GRACE_MILLIS)
+                winner.complete(null)
+            }
+        }
+        val found = withTimeoutOrNull(LOOKUP_TIMEOUT_MILLIS) { winner.await() }
+        mdns.cancel()
+        probe.cancel()
+        found?.let { server ->
+            runCatching { URI(server.link).host }.getOrNull()?.let { host ->
+                launch { runCatching { networkStore.saveLastServerHost(host) } }
+            }
+        }
+        found
+    }
+
+    /** Direcciones que preguntar antes que el resto de la red. */
+    private suspend fun probeHints(): List<String> {
+        val last = runCatching { networkStore.lastServerHost.first() }.getOrDefault("")
+        return (listOf(last) + WifiHints.gateways(this)).filter { it.isNotEmpty() }.distinct()
     }
 
     /**
@@ -325,10 +380,11 @@ class SendoApplication : Application() {
 
     private companion object {
         const val SAVE_DELAY_MILLIS = 400L
-        const val MDNS_WAIT_MILLIS = 2_000L
+        const val MDNS_GRACE_MILLIS = 1_500L
+        const val LOOKUP_TIMEOUT_MILLIS = 6_000L
         const val HANDOFF_TRIES = 20
         const val HANDOFF_STEP_MILLIS = 500L
-        const val WIFI_FIND_TRIES = 4
+        const val WIFI_FIND_TRIES = 2
         const val WIFI_FIND_STEP_MILLIS = 1_500L
     }
 }

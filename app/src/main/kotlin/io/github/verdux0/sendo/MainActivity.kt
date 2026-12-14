@@ -13,6 +13,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -88,8 +89,6 @@ private fun nickColor(profile: Profile): Color {
     val hex = Names.cleanColor(profile.color) ?: Names.defaultColor(profile.nick)
     return Color(android.graphics.Color.parseColor(hex))
 }
-
-private const val SIGNAL_REFRESH_MILLIS = 5_000L
 
 /** Pantalla de debajo del chat: el inicio o el montaje del servidor. */
 private enum class Screen { HOME, JOIN, SERVER }
@@ -184,16 +183,20 @@ class MainActivity : ComponentActivity() {
         var qrOnly by rememberSaveable { mutableStateOf(false) }
         var joiningWifi by remember { mutableStateOf<String?>(null) }
         val bridge = remember { BridgeCaps.of(this) }
-        var antenna by remember { mutableStateOf<AntennaCheck>(AntennaCheck.Idle) }
-        fun checkAntenna() {
-            antenna = AntennaCheck.Checking
-            scope.launch {
-                antenna = WifiSignal.betterAntenna(this@MainActivity)?.let { AntennaCheck.Better(it) }
-                    ?: AntennaCheck.Best
-            }
-        }
+        val diagnosis by app.diagnosis.collectAsState()
+        val diagnosing by app.diagnosing.collectAsState()
+        // Sin permiso de ubicación se mide igual la señal; solo falta la búsqueda de antenas.
         val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-            if (WifiSignal.canScan(this)) checkAntenna() else antenna = AntennaCheck.NoPermission
+            app.diagnoseSignal()
+        }
+        val diagnostics: @Composable ColumnScope.() -> Unit = {
+            DiagnosticsContent(diagnosis, diagnosing, bridge, onDiagnose = {
+                if (WifiSignal.canScan(this@MainActivity)) {
+                    app.diagnoseSignal()
+                } else {
+                    askLocation.launch(WifiSignal.locationPermissions())
+                }
+            })
         }
         fun openRooms(link: String, extra: String = "") {
             chatExtra = extra
@@ -348,9 +351,6 @@ class MainActivity : ComponentActivity() {
             },
             onStayOutside = { outside = false },
             onOpenPeer = { link -> openRooms(link) },
-            onCheckAntenna = {
-                if (WifiSignal.canScan(this)) checkAntenna() else askLocation.launch(WifiSignal.locationPermissions())
-            },
         )
         // v2, fase 1: al terminar el registro, si hay servidor en esta Wi-Fi se pregunta si entrar.
         val offered = (local as? LocalLookup.Found)?.server
@@ -413,6 +413,7 @@ class MainActivity : ComponentActivity() {
                         },
                         onClose = { editingNick = false },
                         server = null,
+                        diagnostics = diagnostics,
                     )
                 }
             }
@@ -425,6 +426,7 @@ class MainActivity : ComponentActivity() {
                 },
                 onClose = { editingNick = false },
                 server = null,
+                diagnostics = diagnostics,
             )
 
             screen == Screen.HOME && offer == null && state == SessionState.Idle -> HomeScreen(
@@ -437,20 +439,10 @@ class MainActivity : ComponentActivity() {
             )
 
             screen == Screen.JOIN && offer == null && state == SessionState.Idle -> {
-                var signal by remember { mutableStateOf(WifiSignal.current(this)) }
-                LaunchedEffect(Unit) {
-                    while (true) {
-                        signal = WifiSignal.current(this@MainActivity)
-                        delay(SIGNAL_REFRESH_MILLIS)
-                    }
-                }
                 JoinScreen(
                     localServer = if (qrOnly) null else (local as? LocalLookup.Found)?.server,
                     joiningWifi = joiningWifi,
                     problem = problem,
-                    signal = signal,
-                    antenna = antenna,
-                    bridge = bridge,
                     actions = homeActions,
                 )
             }
@@ -464,6 +456,7 @@ class MainActivity : ComponentActivity() {
                 onSettings = { editingNick = true },
                 settingsOpen = editingNick,
                 onCloseSettings = { editingNick = false },
+                diagnostics = diagnostics,
                 onEnter = { link ->
                     screen = Screen.HOME
                     openRooms(link)
@@ -483,6 +476,7 @@ class MainActivity : ComponentActivity() {
         onSettings: () -> Unit,
         settingsOpen: Boolean,
         onCloseSettings: () -> Unit,
+        diagnostics: @Composable ColumnScope.() -> Unit,
         /** Entrar en el servidor que ya hay en la red del local (R7-05). */
         onEnter: (String) -> Unit,
     ) {
@@ -702,19 +696,21 @@ class MainActivity : ComponentActivity() {
                         onCloseSettings()
                     },
                     onClose = onCloseSettings,
-                ) {
-                    ServerSettings(
-                        profile,
-                        uploadsAllowed,
-                        chatReady,
-                        bridgeUi,
-                        actions,
-                        local = sharing.net.mode == NetMode.SAME_WIFI,
-                    ) {
-                        onCloseSettings()
-                        actions.onStop()
-                    }
-                }
+                    server = {
+                        ServerSettings(
+                            profile,
+                            uploadsAllowed,
+                            chatReady,
+                            bridgeUi,
+                            actions,
+                            local = sharing.net.mode == NetMode.SAME_WIFI,
+                        ) {
+                            onCloseSettings()
+                            actions.onStop()
+                        }
+                    },
+                    diagnostics = diagnostics,
+                )
             }
             if (notice != null) {
                 LaunchedEffect(notice) {
@@ -734,6 +730,7 @@ class MainActivity : ComponentActivity() {
                 },
                 onClose = onCloseSettings,
                 server = null,
+                diagnostics = diagnostics,
             )
             return
         }

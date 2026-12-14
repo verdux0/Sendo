@@ -44,4 +44,22 @@ class SubnetProbeTest {
         assertEquals(listOf("Viejo", "Nuevo"), found.map { it.name })
         assertEquals("http://192.168.1.7:8081/s/viejo1", found.first().link)
     }
+
+    @Test
+    fun firstAsksTheHintsBeforeAnyoneElseAndStops() = runTest {
+        val asked = mutableListOf<String>()
+        val probe = SubnetProbe(fetch = { url ->
+            synchronized(asked) { asked += url }
+            if (url == "http://192.168.1.1:8080/sendo") "{\"n\":\"Punto\",\"p\":\"/s/punto1\",\"t\":5}" else null
+        })
+        val found = probe.first(ip("192.168.1.20"), hints = listOf("192.168.1.1", "10.0.0.1"))
+        assertEquals("Punto", found?.name)
+        assertEquals("http://192.168.1.1:8080/sendo", asked.first())
+        assertTrue("una pista fuera de la red no se pregunta", asked.none { "10.0.0.1" in it })
+    }
+
+    @Test
+    fun firstIsNullWhenNobodyAnswers() = runTest {
+        assertNull(SubnetProbe(fetch = { null }).first(ip("192.168.1.20")))
+    }
 }
