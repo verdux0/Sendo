@@ -26,7 +26,9 @@ import kotlinx.serialization.json.putJsonArray
  * - El servidor le contesta su puesto, la lista de sucesores y una copia del chat (pases, salas,
  *   roles e historial reciente; nunca archivos). La lista también va a las páginas.
  * - Si el anfitrión pulsa «Detener», avisa y el primero arranca un servidor con la copia y el mismo
- *   token. Si se cae sin avisar, el primero lo nota a los pocos segundos y hace lo mismo.
+ *   token. Solo esa señal dispara el relevo (v2): si el anfitrión se cae sin avisar, nadie se
+ *   proclama anfitrión. Antes bastaban unos fallos seguidos, y una Wi-Fi saturada o dormida hacía
+ *   que un visitante tomara el relevo con el anfitrión aún en marcha (dos servidores a la vez).
  * - Las páginas prueban las direcciones de la lista y entran con su pase de siempre.
  */
 
@@ -313,9 +315,8 @@ class RelayFollower(
             }
             val known = last
             if (known != null && known.rank >= 1 && (handoff || fails >= FAILS)) {
-                val now = clock()
-                val since = downSince ?: now.also { downSince = it }
-                // ¿Ya tomó el relevo alguien que iba antes? Entonces se le sigue a él.
+                // ¿Ya tomó el relevo alguien que iba antes? Entonces se le sigue a él (también si
+                // este móvil no llegó a oír la señal: seguir a otro no es proclamarse anfitrión).
                 val before = known.hosts.take(known.rank - 1)
                 val moved = before.firstNotNullOfOrNull(::serverAt)
                 if (moved != null) {
@@ -324,11 +325,12 @@ class RelayFollower(
                     handoff = false
                     fails = 0
                     downSince = null
-                } else {
+                } else if (handoff) {
+                    // Solo con la señal del anfitrión; cada puesto espera a los de delante.
+                    val now = clock()
+                    val since = downSince ?: now.also { downSince = it }
                     val wait = (known.rank - 1) * RANK_WAIT_MILLIS
-                    // Caída sin aviso: se comprueba una vez más que el anfitrión no responde.
-                    val hostDown = handoff || serverAt(hostOf(base)) == null
-                    if (now - since >= wait && hostDown) {
+                    if (now - since >= wait) {
                         return Takeover(
                             token = token,
                             snapshot = snapshot,
@@ -349,7 +351,7 @@ class RelayFollower(
         const val POLL_MILLIS = 2_000L
         private const val FAST_POLL_MILLIS = 500L
 
-        /** Peticiones fallidas seguidas para dar por caído al anfitrión (unos 6 s). */
+        /** Peticiones fallidas seguidas para buscar si otro sucesor ya tomó el relevo (unos 6 s). */
         const val FAILS = 3
 
         /** Cuánto más espera cada puesto antes de tomar el relevo, si los de delante no lo hacen. */
@@ -361,7 +363,5 @@ class RelayFollower(
             val u = URI(link)
             if (u.scheme != "http" || u.host == null) "" else "http://${u.host}:${u.port}"
         }.getOrDefault("")
-
-        private fun hostOf(base: String): String = runCatching { URI(base).host }.getOrNull().orEmpty()
     }
 }

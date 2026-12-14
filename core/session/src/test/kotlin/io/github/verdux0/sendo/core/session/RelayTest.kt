@@ -3,6 +3,7 @@ package io.github.verdux0.sendo.core.session
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -94,21 +95,36 @@ class RelayTest {
     }
 
     @Test
-    fun theFirstFollowerTakesOverWhenTheHostDisappears() = runTest {
+    fun withoutTheHostsSignalNobodyTakesOver() = runTest {
         val http = FakeHttp()
         http.hosts = listOf("10.0.0.2", "10.0.0.3")
         var calls = 0
         val wrapped = object : RelayHttp by http {
             override fun post(url: String, body: String): RelayHttp.Reply {
+                // El anfitrión deja de contestar sin avisar (Wi-Fi saturada, dormida o caído).
                 if (++calls > 2) http.up = false
                 return http.post(url, body)
             }
         }
-        val t = RelayFollower("http://10.0.0.1:8080/s/tok123", "leo", wrapped, clock = { currentTime }).run()
-        assertNotNull(t)
-        assertEquals(listOf("10.0.0.3"), t!!.next)
-        // Tres fallos seguidos (unos 6 s) antes de darlo por caído.
-        assertEquals(2 + RelayFollower.FAILS, calls)
+        val follower = RelayFollower("http://10.0.0.1:8080/s/tok123", "leo", wrapped, clock = { currentTime })
+        assertNull(withTimeoutOrNull(10 * 60_000L) { follower.run() })
+        // Sigue preguntando: si el anfitrión vuelve, todo sigue como estaba.
+        assertTrue(calls > 100)
+    }
+
+    @Test
+    fun aSignalHeardBeforeTheHostLeavesIsEnough() = runTest {
+        val http = FakeHttp()
+        var calls = 0
+        val wrapped = object : RelayHttp by http {
+            override fun post(url: String, body: String): RelayHttp.Reply {
+                calls++
+                if (calls == 2) http.handoff = true
+                if (calls > 2) http.up = false
+                return http.post(url, body)
+            }
+        }
+        assertNotNull(RelayFollower("http://10.0.0.1:8080/s/tok123", "leo", wrapped, clock = { currentTime }).run())
     }
 
     @Test
