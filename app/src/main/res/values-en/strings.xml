@@ -212,4 +212,17 @@
     <string name="diag_again">Again</string>
     <string name="diag_not_yet">Not checked yet.</string>
     <string name="create_checking_wifi">Checking the current Wi-Fi…</string>
+    <plurals name="refs_sharing">
+        <item quantity="one">Sharing %d file without uploading it</item>
+        <item quantity="other">Sharing %d files without uploading them</item>
+    </plurals>
+    <string name="refs_direct">Downloads come straight from this phone.</string>
+    <string name="refs_via_server">Downloads go through the server.</string>
+    <string name="refs_offline">No connection to the server: others see them greyed out.</string>
+    <string name="refs_stop">Stop sharing</string>
+    <string name="refs_reshare_title">Share again?</string>
+    <plurals name="refs_reshare_text">
+        <item quantity="one">You were sharing %d file on this server. Until you share it again, others see it greyed out.</item>
+        <item quantity="other">You were sharing %d files on this server. Until you share them again, others see them greyed out.</item>
+    </plurals>
 </resources>

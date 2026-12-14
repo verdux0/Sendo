@@ -110,6 +110,8 @@ class SendActions(
     val onCancelOffer: () -> Unit,
     val onNetworkChange: (NetworkSettings) -> Unit,
     val onAddFiles: () -> Unit,
+    /** «Subir archivos» desde la galería de una sala: el selector y, sin copiarlos, a esa sala (v2). */
+    val onAddFilesToRoom: (room: String) -> Unit,
     val onRemove: (LibraryItem) -> Unit,
     val onSave: (LibraryItem) -> Unit,
     val onUploadsAllowed: (Boolean) -> Unit,
@@ -586,6 +588,7 @@ fun HostRooms(
         url = url,
         onClose = null,
         title = profile.serverName.ifBlank { ChatHub.DEFAULT_SERVER_NAME },
+        onShareFiles = { _, room -> actions.onAddFilesToRoom(room) },
     ) {
         UploadsButton(state.uploadsReceived, onClick = { showUploads = true })
         QrButton(onClick = { showQr = true })

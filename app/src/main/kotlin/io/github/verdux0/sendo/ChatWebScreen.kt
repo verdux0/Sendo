@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.view.ViewGroup
+import android.webkit.JavascriptInterface
 import android.webkit.URLUtil
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -39,6 +40,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -85,6 +87,12 @@ fun ChatWebScreen(
     title: String,
     /** La página no carga (servidor apagado o fuera de la red). */
     onLoadFailed: (() -> Unit)? = null,
+    /**
+     * «Subir archivos» de la galería dentro de la app (v2): la página llama a `SendoApp.share(sala)`
+     * y la app comparte por referencia (o, en el servidor, sin copiar). Recibe la página principal
+     * que se está viendo y la sala. Null: la página sube como en el navegador.
+     */
+    onShareFiles: ((pageUrl: String, room: String) -> Unit)? = null,
     tools: @Composable RowScope.() -> Unit,
 ) {
     val activity = LocalActivity.current
@@ -92,6 +100,7 @@ fun ChatWebScreen(
     val origin = remember(url) { originOf(url) }
     var web by remember { mutableStateOf<WebView?>(null) }
     var pendingFiles by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
+    val shareFiles by rememberUpdatedState(onShareFiles)
 
     val chooser = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         // FileChooserParams.parseResult solo lee un archivo: con varios, Android los manda en
@@ -184,6 +193,21 @@ fun ChatWebScreen(
                                     callback.onReceiveValue(null)
                                 }.isSuccess
                         }
+                    }
+                    if (onShareFiles != null) {
+                        addJavascriptInterface(
+                            object {
+                                @JavascriptInterface
+                                fun share(room: String?) {
+                                    // Llega en otro hilo: la página y la app se tocan en el principal.
+                                    post {
+                                        val page = this@apply.url ?: return@post
+                                        shareFiles?.invoke(page, room.orEmpty())
+                                    }
+                                }
+                            },
+                            "SendoApp",
+                        )
                     }
                     setDownloadListener { link, _, disposition, mime, _ ->
                         // Solo del servidor que se está viendo (puede ser otro de la red, R7-03).

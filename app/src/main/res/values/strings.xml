@@ -223,4 +223,17 @@
     <string name="diag_again">Repetir</string>
     <string name="diag_not_yet">Aún sin diagnosticar.</string>
     <string name="create_checking_wifi">Comprobando la Wi-Fi actual…</string>
+    <plurals name="refs_sharing">
+        <item quantity="one">Compartes %d archivo sin subirlo</item>
+        <item quantity="other">Compartes %d archivos sin subirlos</item>
+    </plurals>
+    <string name="refs_direct">Quien descarga los recibe directamente de este móvil.</string>
+    <string name="refs_via_server">Quien descarga los recibe a través del servidor.</string>
+    <string name="refs_offline">Sin conexión con el servidor: para los demás están en gris.</string>
+    <string name="refs_stop">Dejar de compartir</string>
+    <string name="refs_reshare_title">¿Volver a compartir?</string>
+    <plurals name="refs_reshare_text">
+        <item quantity="one">Compartías %d archivo en este servidor. Mientras no vuelvas a compartirlo, los demás lo ven en gris.</item>
+        <item quantity="other">Compartías %d archivos en este servidor. Mientras no vuelvas a compartirlos, los demás los ven en gris.</item>
+    </plurals>
 </resources>

@@ -92,6 +92,9 @@
   .owner { color: var(--muted); font-size: 0.8rem; }
   .owner b { color: var(--text); font-weight: 600; }
   .card .btn { margin-top: auto; width: 100%; min-height: 2.9rem; padding: 0.55rem; font-size: 0.95rem; }
+  /* v2: compartido por referencia y su dueño se fue: en gris hasta que vuelva. */
+  .card.away { opacity: 0.5; filter: grayscale(1); }
+  .card .gone { margin-top: auto; font-size: 0.85rem; color: var(--muted, #8c958e); }
   .card.done .btn { background: transparent; color: var(--green-light); border: 1px solid #2d5c3f; }
   /* Vista en lista: una fila por archivo con miniatura pequeña. */
   .grid.list { grid-template-columns: 1fr; gap: 0.6rem; }
@@ -346,11 +349,12 @@
   function fileUrl(f) { return '/d/' + TOKEN + '/' + encodeURIComponent(f.id); }
 
   function card(f) {
-    var c = el('article', 'card' + (downloaded[f.id] ? ' done' : ''));
+    var c = el('article', 'card' + (downloaded[f.id] ? ' done' : '') + (f.away ? ' away' : ''));
     var media = f.kind === 'foto' || f.kind === 'video';
     // Las fotos se abren en el visor; el resto, solo con «Descargar».
-    var thumb = el(f.kind === 'foto' ? 'button' : 'div', 'thumb');
-    if (f.kind === 'foto') {
+    var viewable = f.kind === 'foto' && !f.away;
+    var thumb = el(viewable ? 'button' : 'div', 'thumb');
+    if (viewable) {
       thumb.type = 'button';
       thumb.setAttribute('aria-label', T('Ver') + ' ' + f.name);
       thumb.addEventListener('click', function () { openViewer(f); });
@@ -375,9 +379,15 @@
     nm.title = f.name;
     info.appendChild(nm);
     info.appendChild(el('div', 'meta', humanSize(f.size)));
-    var owner = el('div', 'owner', T('Subido por '));
+    var owner = el('div', 'owner', T(f.ref ? 'Compartido por ' : 'Subido por '));
     owner.appendChild(el('b', '', f.owner === 'host' ? T('Dueño') : f.ownerName));
     info.appendChild(owner);
+    if (f.away) {
+      // Los bytes siguen en su móvil: sin él no hay descarga.
+      info.appendChild(el('div', 'gone', f.ownerName + ' ' + T('se fue. Hasta que no vuelva, no estará disponible.')));
+      c.appendChild(info);
+      return c;
+    }
     var a = el('a', 'btn', T(downloaded[f.id] ? 'Descargar otra vez' : 'Descargar'));
     a.href = fileUrl(f) + Q;
     a.setAttribute('download', f.name);
@@ -669,6 +679,12 @@
   // v2: con nickname ya conocido, «Subir archivos» abre directamente el selector; el panel solo
   // aparece para pedir el nickname la primera vez (y para ver la cola de subidas).
   $('abrirSubida').addEventListener('click', function () {
+    // v2: dentro de la app no se sube nada: la app comparte una referencia y el archivo sigue en
+    // el móvil hasta que alguien lo descarga.
+    if (window.SendoApp && window.SendoApp.share) {
+      window.SendoApp.share(SALA);
+      return;
+    }
     if ($('nick').value.trim()) {
       $('subida').hidden = false;
       $('ficheros').click();

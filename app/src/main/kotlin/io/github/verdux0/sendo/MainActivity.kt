@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -176,6 +177,13 @@ class MainActivity : ComponentActivity() {
         // Salas de otro servidor: el enlace y, aparte, la sala o invitación; el pase se añade al abrir.
         var chatUrl by rememberSaveable { mutableStateOf<String?>(null) }
         var showVisitorQr by rememberSaveable { mutableStateOf(false) }
+        // v2: «Subir archivos» del visitante dentro de la app: por referencia, sin subirlos.
+        var sharingTo by remember { mutableStateOf<Pair<String, String>?>(null) }
+        val shareRefs = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+            val target = sharingTo
+            sharingTo = null
+            if (target != null && uris.isNotEmpty()) app.references.share(target.first, target.second, uris)
+        }
         var chatExtra by rememberSaveable { mutableStateOf("") }
         var problem by remember { mutableStateOf<JoinProblem?>(null) }
         val local by app.local.collectAsState()
@@ -210,6 +218,8 @@ class MainActivity : ComponentActivity() {
 
         fun closeRooms() {
             chatUrl = null
+            // v2: quien sale del servidor deja de compartir; sus archivos pasan a gris.
+            app.references.stop()
             app.wifiJoiner.leave()
             app.lookForLocalServer()
         }
@@ -400,9 +410,29 @@ class MainActivity : ComponentActivity() {
                     chatUrl = null
                     Toast.makeText(this@MainActivity, R.string.relay_taken, Toast.LENGTH_LONG).show()
                 }
+                // v2: lo que se compartía aquí por referencia y ahora no (la app se cerró o se salió).
+                var reshareOffer by remember(openChat) { mutableIntStateOf(0) }
+                LaunchedEffect(openChat) {
+                    reshareOffer = withContext(Dispatchers.IO) { app.references.pendingFor(openChat) }
+                }
+                if (reshareOffer > 0) {
+                    ConfirmDialog(
+                        title = getString(R.string.refs_reshare_title),
+                        text = resources.getQuantityString(R.plurals.refs_reshare_text, reshareOffer, reshareOffer),
+                        onYes = {
+                            reshareOffer = 0
+                            app.references.reshare(openChat)
+                        },
+                        onNo = { reshareOffer = 0 },
+                    )
+                }
                 ChatWebScreen(
                     url = "$openChat#" + chatFragment(current) + chatExtra,
                     onClose = ::closeRooms,
+                    onShareFiles = { page, room ->
+                        sharingTo = page to room
+                        runCatching { shareRefs.launch(arrayOf("*/*")) }
+                    },
                     onLoadFailed = {
                         closeRooms()
                         Toast.makeText(this, R.string.join_unreachable, Toast.LENGTH_LONG).show()
@@ -511,8 +541,11 @@ class MainActivity : ComponentActivity() {
         var pendingFiles by remember { mutableStateOf<List<ServedFile>>(emptyList()) }
         var saving by remember { mutableStateOf<LibraryItem?>(null) }
 
+        var addingToRoom by rememberSaveable { mutableStateOf("") }
         val addFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-            if (uris.isNotEmpty()) scope.launch { session.addFiles(readFiles(uris)) }
+            val room = addingToRoom
+            addingToRoom = ""
+            if (uris.isNotEmpty()) scope.launch { session.addFiles(readFiles(uris), room) }
         }
 
         val saveAs = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
@@ -681,7 +714,14 @@ class MainActivity : ComponentActivity() {
             onRetry = { files, mode -> choose(mode, files) },
             onCancelOffer = { app.offerShared(null) },
             onNetworkChange = { app.setNetwork(it) },
-            onAddFiles = { addFiles.launch(arrayOf("*/*")) },
+            onAddFiles = {
+                addingToRoom = ""
+                addFiles.launch(arrayOf("*/*"))
+            },
+            onAddFilesToRoom = { room ->
+                addingToRoom = room
+                runCatching { addFiles.launch(arrayOf("*/*")) }
+            },
             onRemove = { app.removeItem(it) },
             onSave = { item ->
                 saving = item

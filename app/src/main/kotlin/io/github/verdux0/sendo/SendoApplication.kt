@@ -129,6 +129,11 @@ class SendoApplication : Application() {
 
     private val persisted: MutableSet<Uri> = ConcurrentHashMap.newKeySet()
 
+    /** Lo que esta app comparte por referencia en el servidor de otro (v2). */
+    val references: ReferenceSharing by lazy {
+        ReferenceSharing(this, appScope, nick = { _profile.value?.nick.orEmpty() })
+    }
+
     private val _local = MutableStateFlow<LocalLookup>(LocalLookup.Searching)
 
     /** Servidor de la Wi-Fi actual, si lo hay. Lo refresca [lookForLocalServer]. */
@@ -196,7 +201,9 @@ class SendoApplication : Application() {
         // Si el sistema mató la app a mitad de una sesión, no quedan subidas huérfanas ni permisos.
         appScope.launch(Dispatchers.IO) {
             uploadDir.listFiles()?.forEach { it.deleteRecursively() }
-            contentResolver.persistedUriPermissions.forEach { release(it.uri) }
+            // Menos lo compartido por referencia, que se puede volver a compartir (v2).
+            val kept = references.keptUris()
+            contentResolver.persistedUriPermissions.filter { it.uri !in kept }.forEach { release(it.uri) }
         }
         // Al terminar la sesión se devuelven los permisos de lectura de los archivos del dueño.
         appScope.launch {

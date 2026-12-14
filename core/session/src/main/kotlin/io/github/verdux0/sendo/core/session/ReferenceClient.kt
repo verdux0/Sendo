@@ -53,7 +53,7 @@ class ReferenceClient(
     val token: String,
     private val ownerId: String,
     private val nick: () -> String,
-    private val thumbnail: (ServedFile) -> ByteArray?,
+    private val thumbnail: suspend (ServedFile) -> ByteArray?,
     private val direct: DirectFileServer? = DirectFileServer(),
     /** Solo para pruebas: la IP del modo directo. Por defecto, la de la ruta hacia el servidor. */
     private val localIp: (suspend () -> Inet4Address?)? = null,
@@ -132,6 +132,10 @@ class ReferenceClient(
 
     private suspend fun register(refs: List<SharedRef>) = registerLock.withLock {
         if (refs.isEmpty()) return@withLock
+        withContext(Dispatchers.IO) { announce(refs) }
+    }
+
+    private suspend fun announce(refs: List<SharedRef>) {
         val ip = directIp
         val port = directPort
         refs.groupBy { it.room }.forEach { (room, list) ->

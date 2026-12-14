@@ -407,9 +407,13 @@ class SendSession(
         }
     }
 
-    /** Añade archivos del dueño a la sesión en curso. Devuelve false si no hay sesión. */
-    fun addFiles(files: List<ServedFile>): Boolean {
-        val library = currentLibrary.value ?: return false
+    /**
+     * Añade archivos del dueño a la sesión en curso, sin copiarlos; con [room], a la biblioteca de
+     * esa sala (v2: «Subir archivos» de su galería). Devuelve false si no hay sesión o sala.
+     */
+    fun addFiles(files: List<ServedFile>, room: String = ""): Boolean {
+        val main = currentLibrary.value ?: return false
+        val library = if (room.isEmpty()) main else currentChat.value?.library(room) ?: return false
         files.forEach { library.add(it, Owner.Host) }
         ownerActivity.tryEmit(Unit)
         return true
