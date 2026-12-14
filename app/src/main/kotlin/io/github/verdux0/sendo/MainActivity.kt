@@ -153,7 +153,6 @@ class MainActivity : ComponentActivity() {
         val profile by app.profile.collectAsState()
         val state by session.state.collectAsState()
         val offer by app.shared.collectAsState()
-        val hostChatUrl by session.hostChatUrl.collectAsState()
         val scope = rememberCoroutineScope()
         var screen by rememberSaveable { mutableStateOf(Screen.HOME) }
         var editingNick by rememberSaveable { mutableStateOf(false) }
@@ -296,10 +295,9 @@ class MainActivity : ComponentActivity() {
             if (state.isActive) screen = Screen.SERVER
         }
         // R7-07: si este servidor cedió ante otro más antiguo de la red del local, se entra en ese.
-        val yieldedTo by session.yieldedTo.collectAsState()
-        LaunchedEffect(state, yieldedTo) {
-            val to = yieldedTo
-            if ((state as? SessionState.Finished)?.reason == EndReason.YIELDED && to != null) {
+        LaunchedEffect(state) {
+            val to = (state as? SessionState.Finished)?.takeIf { it.reason == EndReason.YIELDED }?.yieldedTo
+            if (to != null) {
                 session.stop()
                 screen = Screen.HOME
                 openRooms(to)
@@ -517,8 +515,6 @@ class MainActivity : ComponentActivity() {
                 // en la red actual se vuelve a comprobar igualmente (R7-05).
                 here = (local as? LocalLookup.None)?.onWifi == true,
                 checking = searching || local == LocalLookup.Searching,
-                chatReady = hostChatUrl != null,
-                hostChatUrl = hostChatUrl,
                 onBackHome = { screen = Screen.HOME },
                 onSettings = { editingNick = true },
                 settingsOpen = editingNick,
@@ -539,8 +535,6 @@ class MainActivity : ComponentActivity() {
         here: Boolean,
         /** Se está mirando la red: «En la red actual» aún no se sabe. */
         checking: Boolean,
-        chatReady: Boolean,
-        hostChatUrl: String?,
         onBackHome: () -> Unit,
         onSettings: () -> Unit,
         settingsOpen: Boolean,
@@ -762,8 +756,6 @@ class MainActivity : ComponentActivity() {
             onCheckNetwork = { app.lookForLocalServer() },
         )
         val bridgeUi = BridgeUi(bridge, session.bridgeSupported)
-        val localAddress by session.localAddress.collectAsState()
-        val inheritedFrom by session.inheritedFrom.collectAsState()
         // Ajustes › Red (v2): nombre y contraseña nuevos para la Wi-Fi propia, y cuántos se caerán.
         var wifiChange by remember { mutableStateOf<Pair<NetworkSettings, Int>?>(null) }
 
@@ -775,7 +767,9 @@ class MainActivity : ComponentActivity() {
             }
         }
         val sharing = state as? SessionState.Sharing
-        val hostUrl = hostChatUrl
+        val hostUrl = sharing?.hostChatUrl
+        val inheritedFrom = sharing?.inheritedFrom
+        val localAddress = sharing?.localAddress
         if (sharing != null && hostUrl != null) {
             // C5-23: con el servidor en marcha, la app ES las salas. Arriba a la derecha: subidas,
             // QR y ajustes (Usuario y Servidor), encima de las salas sin recargarlas.
@@ -837,7 +831,7 @@ class MainActivity : ComponentActivity() {
                     },
                     signal = {
                         val owner = inheritedFrom
-                        if (owner != null) HeirNote(owner) else SignalSettings(chatReady, bridgeUi, actions)
+                        if (owner != null) HeirNote(owner) else SignalSettings(sharing, bridgeUi, actions)
                     },
                 )
                 wifiChange?.let { (wanted, others) ->
@@ -890,7 +884,6 @@ class MainActivity : ComponentActivity() {
             offer = offer,
             network = network,
             profile = profile,
-            chatReady = chatReady,
             version = BuildConfigInfo.versionName(this),
             notice = notice,
             here = here,

@@ -126,7 +126,7 @@ class SendSessionTest {
         assertEquals(servedLibrary, extras.roomLibrary("general"))
         assertNull(extras.roomLibrary("no-existe"))
         // El dueño entra con su pase, que va en el fragmento del enlace.
-        val url = session.hostChatUrl.value!!
+        val url = (session.state.value as SessionState.Sharing).hostChatUrl!!
         assertTrue(url, url.startsWith("http://192.168.1.20:8080/s/tok#pase="))
         val sent = mutableListOf<String>()
         val visitor = chat.open(send = {
@@ -146,7 +146,7 @@ class SendSessionTest {
         assertTrue(join.linkQrSvg.startsWith("<svg"))
 
         session.stop()
-        assertNull(session.hostChatUrl.value)
+        assertEquals(SessionState.Idle, session.state.value)
         assertNull(extras.roomLibrary("fotos"))
     }
 
@@ -252,8 +252,7 @@ class SendSessionTest {
         advanceTimeBy(5_000)
         runCurrent()
         assertEquals(listOf("start", "stop", "start"), steps)
-        assertTrue(session.state.value is SessionState.Sharing)
-        assertTrue(session.hostChatUrl.value != null)
+        assertTrue((session.state.value as SessionState.Sharing).hostChatUrl != null)
     }
 
     @Test
@@ -432,7 +431,7 @@ class SendSessionTest {
         val session = SendSession(backgroundScope, network, moving, uploadDir, interfaces = { seen })
         session.start(chat = ChatOptions(hostNick = "ana", serverName = "Bar"))
         runCurrent()
-        val pass = session.hostChatUrl.value!!.substringAfter("#pase=")
+        val pass = (session.state.value as SessionState.Sharing).hostChatUrl!!.substringAfter("#pase=")
 
         seen = listOf(wlan("192.168.1.57"))
         // Un solo vistazo raro no basta: hacen falta dos seguidos.
@@ -448,7 +447,7 @@ class SendSessionTest {
         assertEquals("http://192.168.1.57:8080/s/tok", sharing.linkQr)
         assertEquals("192.168.1.57", sharing.net.ipv4.hostAddress)
         // El dueño sigue con el mismo pase en la nueva dirección.
-        assertEquals("http://192.168.1.57:8080/s/tok#pase=$pass", session.hostChatUrl.value)
+        assertEquals("http://192.168.1.57:8080/s/tok#pase=$pass", sharing.hostChatUrl)
         assertFalse(netClosed)
         session.stop()
     }
@@ -465,7 +464,6 @@ class SendSessionTest {
         assertEquals(SessionState.Finished(EndReason.NETWORK_LOST, 0), session.state.value)
         assertTrue(serverStopped)
         assertTrue(netClosed)
-        assertNull(session.hostChatUrl.value)
     }
 
     @Test
@@ -526,8 +524,7 @@ class SendSessionTest {
         session.start(chat = ChatOptions(hostNick = "bruno", serverName = "Bruno"))
         now += 5_000
         runCurrent()
-        assertEquals(SessionState.Finished(EndReason.YIELDED, 0), session.state.value)
-        assertEquals(older.link, session.yieldedTo.value)
+        assertEquals(SessionState.Finished(EndReason.YIELDED, 0, older.link), session.state.value)
     }
 
     @Test
@@ -549,8 +546,10 @@ class SendSessionTest {
         now += 5_000
         found.value = listOf(FoundServer("Carlos", "http://192.168.1.30:8080/s/carlos", 900))
         runCurrent()
-        assertEquals(SessionState.Finished(EndReason.YIELDED, 0), session.state.value)
-        assertEquals("http://192.168.1.30:8080/s/carlos", session.yieldedTo.value)
+        assertEquals(
+            SessionState.Finished(EndReason.YIELDED, 0, "http://192.168.1.30:8080/s/carlos"),
+            session.state.value,
+        )
         // Antes de apagar, las páginas reciben el aviso de cierre (R7-12).
         advanceTimeBy(1_000)
         assertTrue(serverStopped)
@@ -576,7 +575,24 @@ class SendSessionTest {
         found.value = listOf(FoundServer("Carlos", "http://192.168.1.30:8080/s/carlos", 900))
         runCurrent()
         assertTrue(session.state.value is SessionState.Sharing)
-        assertNull(session.yieldedTo.value)
+        session.stop()
+    }
+
+    @Test
+    fun anHeirSeesWhoseServerItIsAndCannotChangeTheOwnersSettings() = runTest {
+        val owner = io.github.verdux0.sendo.core.chat.ChatHub()
+        owner.hostKey("ana")
+        val session = SendSession(backgroundScope, network, server, uploadDir)
+        session.start(
+            chat = ChatOptions(hostNick = "leo", serverName = "Bar", restore = owner.snapshot()),
+            takeover = Takeover("tok", null, "Bar", 100, emptyList()),
+        )
+        runCurrent()
+        val sharing = session.state.value as SessionState.Sharing
+        assertEquals("ana", sharing.inheritedFrom)
+        assertTrue(sharing.hostChatUrl!!.startsWith("http://192.168.1.20:8080/s/tok#pase="))
+        session.setUploadsAllowed(true)
+        assertFalse(session.uploadsAllowed.value)
         session.stop()
     }
 }

@@ -139,7 +139,6 @@ fun SendScreen(
     offer: SharedOffer?,
     network: NetworkSettings,
     profile: Profile,
-    chatReady: Boolean,
     version: String,
     notice: Int?,
     here: Boolean,
@@ -154,7 +153,6 @@ fun SendScreen(
             offer,
             network,
             profile,
-            chatReady,
             version,
             notice,
             here,
@@ -171,7 +169,6 @@ private fun ScreenContent(
     offer: SharedOffer?,
     network: NetworkSettings,
     profile: Profile,
-    chatReady: Boolean,
     version: String,
     notice: Int?,
     here: Boolean,
@@ -211,7 +208,7 @@ private fun ScreenContent(
         when (state) {
             SessionState.Idle -> IdleContent(offer, network, profile, here, checking, actions)
             SessionState.StartingNetwork -> Text(stringResource(R.string.starting_network))
-            is SessionState.Sharing -> SharingContent(state, items, chatReady, actions)
+            is SessionState.Sharing -> SharingContent(state, items, actions)
             is SessionState.Finished -> FinishedContent(state, actions)
             is SessionState.Failed -> FailedContent(state, actions)
         }
@@ -500,18 +497,13 @@ private fun SecurityLine(security: WifiSecurity) {
 }
 
 @Composable
-private fun ColumnScope.SharingContent(
-    state: SessionState.Sharing,
-    items: List<LibraryItem>,
-    chatReady: Boolean,
-    actions: SendActions,
-) {
+private fun ColumnScope.SharingContent(state: SessionState.Sharing, items: List<LibraryItem>, actions: SendActions) {
     KeepScreenOn()
     state.fallbackFrom?.let {
         Text(stringResource(R.string.fallback_notice, networkErrorText(it)), color = MaterialTheme.colorScheme.error)
     }
     // Normalmente aquí ya se ven las salas (HostRooms); esto solo sale mientras arrancan.
-    if (!chatReady) Text(stringResource(R.string.starting_network))
+    if (state.hostChatUrl == null) Text(stringResource(R.string.starting_network))
     StatusLine(state, items)
 }
 
@@ -559,10 +551,10 @@ fun ColumnScope.ServerSettings(
     }
 }
 
-/** Bloque «Señal» (v2, fase 3): el puente entre redes; en la fase 5, el resto de enlaces. */
+/** Bloque «Señal» (v2, fase 3): el puente entre redes (solo con chat); en la fase 5, el resto de enlaces. */
 @Composable
-fun ColumnScope.SignalSettings(chatReady: Boolean, bridge: BridgeUi, actions: SendActions) {
-    if (chatReady && bridge.supported) {
+fun ColumnScope.SignalSettings(sharing: SessionState.Sharing, bridge: BridgeUi, actions: SendActions) {
+    if (sharing.hostChatUrl != null && bridge.supported) {
         BridgeSection(bridge.state, actions)
     } else {
         Text(

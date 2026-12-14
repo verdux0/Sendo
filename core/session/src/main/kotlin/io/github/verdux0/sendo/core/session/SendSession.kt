@@ -34,6 +34,7 @@ import io.github.verdux0.sendo.core.server.UploadPolicy
 import java.io.File
 import java.net.Inet4Address
 import java.net.URI
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -122,21 +123,6 @@ class SendSession(
 
     private val currentChat = MutableStateFlow<ChatRooms?>(null)
 
-    /**
-     * Dirección con la que la app abre su propio chat (C5-05): el enlace con el pase del dueño en el
-     * fragmento, que nunca viaja por la red. Null si no hay sesión con chat.
-     */
-    private val _hostChatUrl = MutableStateFlow<String?>(null)
-    val hostChatUrl: StateFlow<String?> = _hostChatUrl.asStateFlow()
-
-    private val _inheritedFrom = MutableStateFlow<String?>(null)
-
-    /**
-     * Tras tomar el relevo, el nickname del dueño de verdad (v2): este móvil solo sirve y sus
-     * ajustes no se pueden cambiar. Null si este móvil es el dueño o no hay servidor.
-     */
-    val inheritedFrom: StateFlow<String?> = _inheritedFrom.asStateFlow()
-
     /** Nombre del servidor y si otros pueden crear salas, para cambiarlos en marcha desde la app. */
     fun setServerName(name: String) {
         currentChat.value?.hub?.setServerName(name)
@@ -151,11 +137,11 @@ class SendSession(
     fun setAllowRooms(allowed: Boolean) {
         // v2: quien hereda el servidor no cambia los ajustes del dueño.
         val rooms = currentChat.value?.takeIf { !it.restored } ?: return
-        rooms.hub.setAllowRooms(allowed || localNetwork)
+        rooms.hub.setAllowRooms(allowed || onLocalNetwork())
     }
 
-    @Volatile
-    private var localNetwork = false
+    /** La sesión sirve en la red del local (misma Wi-Fi), donde hay un solo servidor (R7). */
+    private fun onLocalNetwork(): Boolean = (_state.value as? SessionState.Sharing)?.net?.mode == NetMode.SAME_WIFI
 
     /** Modo estación (R7-09): un móvil fijo junto al router; la sesión no se apaga por inactividad. */
     @Volatile
@@ -185,11 +171,6 @@ class SendSession(
             wifiQr = sharing?.wifiQr.takeIf { open },
         )
     }
-
-    private val _yieldedTo = MutableStateFlow<String?>(null)
-
-    /** Enlace del servidor más antiguo al que esta sesión cedió el sitio (R7-07); null si no cedió. */
-    val yieldedTo: StateFlow<String?> = _yieldedTo.asStateFlow()
 
     private val _bridgeState = MutableStateFlow<BridgeState>(BridgeState.Off)
 
@@ -236,14 +217,15 @@ class SendSession(
         currentLibrary.value = library
         val rooms = chat?.let { ChatRooms(it, library, uploadDir, onActivity = { ownerActivity.tryEmit(Unit) }) }
         currentChat.value = rooms
-        _inheritedFrom.value = rooms?.inheritedFrom
         // Síncrono: quien arranca la sesión (y el servicio) ya la ve activa.
         _state.value = SessionState.StartingNetwork
-        _yieldedTo.value = null
         _handoff.value = null
-        localNetwork = false
         job = scope.launch {
             previous?.join()
+            // De esta sesión: la siguiente no lo cambia mientras esta aún se cierra. Lo leen también
+            // las peticiones del relevo, desde los hilos del servidor.
+            val localNetwork = AtomicBoolean(false)
+            var yieldTo: String? = null
             var net: LocalNetwork? = null
             val live = AtomicReference<ServerHandle?>(null)
             // Sucesores del relevo (R7-12); tras un relevo, los que iban detrás conservan su puesto.
@@ -264,7 +246,6 @@ class SendSession(
                 val wifiNow =
                     AtomicReference(acquired.net.ssid?.let { KnownWifi(it, acquired.net.passphrase) } ?: knownWifi)
                 val wifi = wifiNow.get()
-                val link = AtomicReference<String?>(null)
                 val directory = AtomicReference(Directory())
                 val since = takeover?.since?.takeIf { it > 0 } ?: clock()
                 currentDesk = desk
@@ -275,17 +256,28 @@ class SendSession(
                     ServerExtras(
                         chat = rooms,
                         roomLibrary = { rooms.library(it) },
-                        joinInfo = { link.get()?.let { joinInfo(wifiNow.get(), it) } },
+                        joinInfo = { live.get()?.linkUrl?.let { joinInfo(wifiNow.get(), it) } },
                         qrSvg = { runCatching { QrSvg.render(it) }.getOrNull() },
                         directory = { directory.get() },
                         beacon = {
-                            link.get()?.let { l ->
+                            live.get()?.linkUrl?.let { l ->
                                 runCatching { URI(l).rawPath }.getOrNull()
                                     ?.let { Beacon(DiscoveryRules.name(serverName.get()), it, since) }
                             }
                         },
                         relay = { body, ip ->
-                            if (!localNetwork) null else relayAnswer(rooms, desk, body, ip, since, serverName.get())
+                            if (!localNetwork.get()) {
+                                null
+                            } else {
+                                relayAnswer(
+                                    rooms,
+                                    desk,
+                                    body,
+                                    ip,
+                                    since,
+                                    serverName.get(),
+                                )
+                            }
                         },
                         passOf = { key -> rooms.hub.passOf(key)?.let { PassRef(it.id, it.nick) } },
                         passNamed = { nick -> rooms.hub.passNamed(nick)?.let { PassRef(it.id, it.nick) } },
@@ -305,20 +297,20 @@ class SendSession(
                     return@launch fail(SessionError.ServerFailed(e), library)
                 }
                 live.set(first)
-                link.set(first.linkUrl)
                 currentToken = first.token
                 // Los eventos de todos los servidores de la sesión (uno, o varios si la IP cambia) van aquí.
                 val serverEvents = MutableSharedFlow<ServerEvent>(extraBufferCapacity = EVENT_BUFFER)
                 var forward = launch { first.events.collect { serverEvents.emit(it) } }
                 // Fin por la red: el sistema la apagó o desapareció (R7-01).
                 val netEnd = MutableStateFlow<EndReason?>(null)
-                _hostChatUrl.value = rooms?.let { "${first.linkUrl}#pase=${it.hostKey}" }
                 _state.value = SessionState.Sharing(
                     net = acquired.net,
                     wifiQr = wifi?.let { WifiQr.encode(it.ssid, it.passphrase) },
                     linkQr = first.linkUrl,
                     fallbackFrom = acquired.fallbackFrom,
                     knownWifi = wifi,
+                    hostChatUrl = rooms?.let { "${first.linkUrl}#pase=${it.hostKey}" },
+                    inheritedFrom = rooms?.inheritedFrom,
                 )
                 // Mientras haya alguien conectado al chat, la sesión no se apaga por inactividad.
                 val keepAlive = rooms?.let { r ->
@@ -334,7 +326,7 @@ class SendSession(
                 val relayList = rooms?.let { r ->
                     launch {
                         while (true) {
-                            r.hub.setRelayHosts(if (localNetwork) desk.hosts() else emptyList())
+                            r.hub.setRelayHosts(if (localNetwork.get()) desk.hosts() else emptyList())
                             delay(RELAY_REFRESH_MILLIS)
                         }
                     }
@@ -354,11 +346,8 @@ class SendSession(
                     } else {
                         null
                     }
-                    _localAddress.value = if (hostAnnouncement != null && entry != null) {
-                        "http://$host:${entry.port}"
-                    } else {
-                        null
-                    }
+                    val address = if (hostAnnouncement != null && entry != null) "http://$host:${entry.port}" else null
+                    _state.update { if (it is SessionState.Sharing) it.copy(localAddress = address) else it }
                     announcement = entry?.let { u ->
                         runCatching {
                             discovery.announce(
@@ -374,25 +363,25 @@ class SendSession(
                     }
                 }
                 // En la red del local todos pueden crear salas: el interruptor es solo del punto Wi-Fi (R7-08).
-                localNetwork = acquired.net.mode == NetMode.SAME_WIFI
-                if (rooms?.restored == false) rooms.hub.setAllowRooms(chat?.allowRooms != false || localNetwork)
+                localNetwork.set(acquired.net.mode == NetMode.SAME_WIFI)
+                if (rooms?.restored == false) rooms.hub.setAllowRooms(chat?.allowRooms != false || localNetwork.get())
                 val browsing = rooms?.let { r ->
                     announce(serverName.get())
                     reannounce = ::announce
                     launch {
                         // En la red del local también se barre la subred mientras se puede ceder el
                         // sitio: con un router que no deja pasar mDNS, la regla sigue valiendo.
-                        val self = current.ipv4.takeIf { localNetwork }
+                        val self = current.ipv4.takeIf { localNetwork.get() }
                         finder.watch(self, sweepForMillis = YIELD_WINDOW_MILLIS).collect { found ->
-                            val dir = NetworkDirectory.of(link.get().orEmpty(), since, found, currentToken)
+                            val dir = NetworkDirectory.of(live.get()?.linkUrl.orEmpty(), since, found, currentToken)
                             directory.set(dir)
                             r.hub.setHelpHidden(dir.helpAt != null)
                             // R7-07: en la red del local solo hay un servidor. Si otro más antiguo
                             // aparece justo al crear este y aún no ha entrado nadie, este cede.
                             val older = dir.helpAt
                             val young = clock() - since < YIELD_WINDOW_MILLIS
-                            if (localNetwork && older != null && young && r.hub.onlineCount() <= 1) {
-                                _yieldedTo.value = older
+                            if (localNetwork.get() && older != null && young && r.hub.onlineCount() <= 1) {
+                                yieldTo = older
                                 netEnd.value = EndReason.YIELDED
                             }
                         }
@@ -413,12 +402,18 @@ class SendSession(
                         return false
                     }
                     live.set(moved)
-                    link.set(moved.linkUrl)
                     forward = launch { moved.events.collect { serverEvents.emit(it) } }
                     current = current.copy(ipv4 = ip)
-                    _hostChatUrl.value = rooms?.let { "${moved.linkUrl}#pase=${it.hostKey}" }
                     _state.update {
-                        if (it is SessionState.Sharing) it.copy(net = current, linkQr = moved.linkUrl) else it
+                        if (it is SessionState.Sharing) {
+                            it.copy(
+                                net = current,
+                                linkQr = moved.linkUrl,
+                                hostChatUrl = rooms?.let { r -> "${moved.linkUrl}#pase=${r.hostKey}" },
+                            )
+                        } else {
+                            it
+                        }
                     }
                     if (rooms != null) announce(serverName.get())
                     ownerActivity.tryEmit(Unit)
@@ -533,24 +528,20 @@ class SendSession(
                     reannounce = null
                     runCatching { announcement?.close() }
                     runCatching { hostAnnouncement?.close() }
-                    _localAddress.value = null
                 }
-                _state.value = SessionReducer.finish(_state.value, end)
+                _state.value = SessionReducer.finish(_state.value, end, yieldTo.takeIf { end == EndReason.YIELDED })
             } finally {
                 withContext(NonCancellable) {
                     // Aviso a las páginas (R7-12): o sigue otro móvil, o el servidor se ha cerrado.
                     if (rooms != null && live.get() != null) {
-                        val moving = localNetwork && (desk.handoff || desk.hasFollowers())
+                        val moving = localNetwork.get() && (desk.handoff || desk.hasFollowers())
                         runCatching { rooms.hub.announceEnd(moving) }
                         delay(END_NOTICE_MILLIS)
                     }
                     if (currentDesk === desk) currentDesk = null
                     // El chat se olvida antes de cerrar nada: no queda ni un mensaje en memoria.
                     runCatching { rooms?.shutdown() }
-                    if (currentChat.compareAndSet(rooms, null)) {
-                        _hostChatUrl.value = null
-                        _inheritedFrom.value = null
-                    }
+                    currentChat.compareAndSet(rooms, null)
                     runCatching { live.get()?.stop?.invoke() }
                     runCatching { net?.close?.invoke() }
                     // Las subidas de visitantes no sobreviven a la sesión.
@@ -581,11 +572,6 @@ class SendSession(
     @Volatile
     private var restartNet: (suspend () -> Boolean)? = null
 
-    private val _localAddress = MutableStateFlow<String?>(null)
-
-    /** `http://nombre.local:puerto` mientras se anuncia (v2); null si no hay o el nombre no vale. */
-    val localAddress: StateFlow<String?> = _localAddress.asStateFlow()
-
     /** Rehace la red propia con sus ajustes actuales (v2, Ajustes › Red). False si no se puede. */
     suspend fun restartOwnNetwork(): Boolean = restartNet?.invoke() ?: false
 
@@ -594,7 +580,7 @@ class SendSession(
 
     /** Interruptor «Permitir que los visitantes suban archivos» (B4-05). */
     fun setUploadsAllowed(allowed: Boolean) {
-        if (_inheritedFrom.value != null) return
+        if (currentChat.value?.restored == true) return
         currentLibrary.value?.setUploadsAllowed(allowed)
         currentChat.value?.mainUploads(allowed)
         ownerActivity.tryEmit(Unit)
@@ -619,7 +605,7 @@ class SendSession(
         val desk = currentDesk
         _handoff.value = null
         // Una sola lectura: entre dos, el primer sucesor podría caducar y quedar la lista vacía.
-        val next = if (localNetwork) desk?.hosts()?.firstOrNull() else null
+        val next = if (onLocalNetwork()) desk?.hosts()?.firstOrNull() else null
         if (desk != null && next != null) {
             val token = currentToken
             if (token != null) {
