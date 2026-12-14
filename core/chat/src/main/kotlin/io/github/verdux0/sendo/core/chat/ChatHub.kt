@@ -575,7 +575,7 @@ class ChatHub(
         when (name) {
             "kick", "ban" -> {
                 val target =
-                    passesByNick[Names.key(arg)] ?: return conn.out(Out.error("No hay nadie con ese nickname."))
+                    passByNick(arg) ?: return conn.out(Out.error(NO_SUCH_NICK))
                 if (target.id == room.ownerPassId || (!isOwner && target.id in room.mods)) {
                     return conn.out(Out.error("No puedes echar a esa persona."))
                 }
@@ -600,7 +600,7 @@ class ChatHub(
 
             "unban" -> {
                 val target =
-                    passesByNick[Names.key(arg)] ?: return conn.out(Out.error("No hay nadie con ese nickname."))
+                    passByNick(arg) ?: return conn.out(Out.error(NO_SUCH_NICK))
                 room.banned -= target.id
                 conn.out(Out.notice(room.id, "${target.nick} puede volver a entrar."))
             }
@@ -621,7 +621,7 @@ class ChatHub(
 
             "mod", "unmod" -> {
                 val target =
-                    passesByNick[Names.key(arg)] ?: return conn.out(Out.error("No hay nadie con ese nickname."))
+                    passByNick(arg) ?: return conn.out(Out.error(NO_SUCH_NICK))
                 if (target.id == room.ownerPassId) return
                 if (name == "mod") room.mods += target.id else room.mods -= target.id
                 broadcast(
@@ -641,22 +641,14 @@ class ChatHub(
             }
 
             "subidas", "uploads" -> {
-                val on = when (arg.lowercase()) {
-                    "si", "sí", "yes", "on", "1" -> true
-                    "no", "off", "0" -> false
-                    else -> return conn.out(Out.error("Escribe /subidas si o /subidas no."))
-                }
+                val on = yesNo(arg) ?: return conn.out(Out.error("Escribe /subidas si o /subidas no."))
                 setUploads(room, on)
             }
 
             "cerrar", "close" -> closeRoom(room)
 
             "privada", "private" -> {
-                val on = when (arg.lowercase()) {
-                    "si", "sí", "yes", "on", "1" -> true
-                    "no", "off", "0" -> false
-                    else -> return conn.out(Out.error("Escribe /privada si o /privada no."))
-                }
+                val on = yesNo(arg) ?: return conn.out(Out.error("Escribe /privada si o /privada no."))
                 room.private = on
                 if (on) room.bridged = false
                 if (on) {
@@ -671,11 +663,7 @@ class ChatHub(
             }
 
             "puente", "bridge" -> {
-                val on = when (arg.lowercase()) {
-                    "si", "sí", "yes", "on", "1" -> true
-                    "no", "off", "0" -> false
-                    else -> return conn.out(Out.error("Escribe /puente si o /puente no."))
-                }
+                val on = yesNo(arg) ?: return conn.out(Out.error("Escribe /puente si o /puente no."))
                 // Una sala privada no sale de su red: al otro lado no hay invitaciones que la guarden.
                 if (on && room.private) return conn.out(Out.error("Una sala privada no cruza el puente."))
                 room.bridged = on
@@ -774,7 +762,7 @@ class ChatHub(
         val to = arg.substringBefore(' ')
         val text = arg.substringAfter(' ', "").trim()
         if (to.isEmpty() || text.isEmpty()) return conn.out(Out.error("Escribe /msg nick texto."))
-        val target = passesByNick[Names.key(to)] ?: return conn.out(Out.error("No hay nadie con ese nickname."))
+        val target = passByNick(to) ?: return conn.out(Out.error(NO_SUCH_NICK))
         val targets = connsOf(target)
         if (targets.isEmpty()) return conn.out(Out.error("${target.nick} no está conectado."))
         val out = Out.private(pass.nick, target.nick, text, clock())
@@ -949,6 +937,15 @@ class ChatHub(
 
     // ---------------------------------------------------------------- Ayudantes
 
+    private fun passByNick(nick: String): Pass? = passesByNick[Names.key(nick)]
+
+    /** «sí»/«no» de los comandos que encienden o apagan algo; null si no es ninguno. */
+    private fun yesNo(arg: String): Boolean? = when (arg.lowercase()) {
+        "si", "sí", "yes", "on", "1" -> true
+        "no", "off", "0" -> false
+        else -> null
+    }
+
     private fun canCreate(pass: Pass) = allowRooms || pass.serverOwner
 
     /** Una sala privada solo la ven su dueño, sus moderadores y quien ya entró con invitación. */
@@ -1068,6 +1065,7 @@ class ChatHub(
         private const val MAX_FILE_NAME = 200
         private const val MAX_LABEL = 40
         private val KINDS = setOf("foto", "video", "audio", "documento", "otro")
+        private const val NO_SUCH_NICK = "No hay nadie con ese nickname."
         private const val SLOW_DOWN = "Vas muy rápido: espera un momento."
         private const val CONTROL_BURST = 30
         private const val CONTROL_REFILL = 2.0

@@ -240,7 +240,7 @@ fun HomeScreen(
                 )
 
                 server != null -> {
-                    HomeSection(stringResource(R.string.home_on_network))
+                    SectionTitle(stringResource(R.string.home_on_network))
                     PeerCard(server, actions)
                 }
             }
@@ -294,7 +294,7 @@ fun JoinScreen(
             JoinCard(joiningWifi, problem, actions)
         }
         if (nearby != null) {
-            HomeSection(stringResource(R.string.nearby_title))
+            SectionTitle(stringResource(R.string.nearby_title))
             nearby()
         }
     }
@@ -302,14 +302,6 @@ fun JoinScreen(
 
 /** Botones del inicio: aún más grandes que los demás. */
 private val HomeButton = 72.dp
-
-@Composable
-private fun HomeSection(text: String) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        SectionMark()
-        Text(text, style = MaterialTheme.typography.titleMedium)
-    }
-}
 
 /** Un servidor Sendo encontrado en la red (C5-18): se entra con el mismo pase. */
 @Composable

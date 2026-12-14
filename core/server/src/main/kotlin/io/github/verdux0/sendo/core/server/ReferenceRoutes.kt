@@ -33,14 +33,14 @@ internal fun Routing.referenceRoutes(context: TransferContext) {
     post("/ref/{token}") {
         call.findShare(context) ?: return@post
         val library = call.roomLibrary(context) ?: return@post
-        if (!library.uploadsAllowed.value) return@post call.refuse(UploadRejection.DISABLED)
+        if (!library.uploadsAllowed.value) return@post call.reject(UploadRejection.DISABLED)
         val id = call.request.queryParameters["o"]?.takeIf { References.ID.matches(it) }
         val nick = Uploads.sanitizeNick(call.request.queryParameters["nick"])
         val body = withContext(Dispatchers.IO) {
-            call.receiveChannel().toInputStream().use { readText(it, REGISTER_BODY_MAX) }
+            call.receiveChannel().toInputStream().use { readCappedText(it, REGISTER_BODY_MAX) }
         }
         val files = body?.let(::parseFiles)
-        if (id == null || nick == null || files == null) return@post call.refuse(UploadRejection.BAD_REQUEST)
+        if (id == null || nick == null || files == null) return@post call.reject(UploadRejection.BAD_REQUEST)
         val sharer = refs.sharer(id, nick)
         sharer.seen()
         sharer.direct = call.directAddress()
@@ -88,7 +88,7 @@ internal fun Routing.referenceRoutes(context: TransferContext) {
         val sharer = call.sharer(refs) ?: return@post
         val fileId = call.request.queryParameters["f"]?.takeIf { References.ID.matches(it) }
         val jpeg = withContext(Dispatchers.IO) {
-            call.receiveChannel().toInputStream().use { readBytes(it, THUMB_MAX) }
+            call.receiveChannel().toInputStream().use { readCapped(it, THUMB_MAX) }
         }
         if (fileId == null || jpeg == null) return@post call.respond(HttpStatusCode.BadRequest)
         sharer.setThumbnail(fileId, jpeg)
@@ -138,7 +138,7 @@ private fun answers(address: DirectAddress): Boolean = runCatching {
     conn.readTimeout = PING_MILLIS
     conn.useCaches = false
     try {
-        conn.responseCode == HttpURLConnection.HTTP_OK && conn.inputStream.use { readText(it, 64) } == DIRECT_PING
+        conn.responseCode == HttpURLConnection.HTTP_OK && conn.inputStream.use { readCappedText(it, 64) } == DIRECT_PING
     } finally {
         conn.disconnect()
     }
@@ -150,24 +150,6 @@ private suspend fun ApplicationCall.sharer(refs: References): Sharer? {
     if (sharer == null) respond(HttpStatusCode.NotFound)
     return sharer
 }
-
-private suspend fun ApplicationCall.refuse(rejection: UploadRejection) {
-    respondText(rejection.message, ContentType.Text.Plain, HttpStatusCode.fromValue(rejection.status))
-}
-
-private fun readBytes(input: java.io.InputStream, max: Int): ByteArray? {
-    val out = java.io.ByteArrayOutputStream()
-    val buf = ByteArray(8_192)
-    while (true) {
-        val n = input.read(buf)
-        if (n < 0) break
-        out.write(buf, 0, n)
-        if (out.size() > max) return null
-    }
-    return out.toByteArray()
-}
-
-private fun readText(input: java.io.InputStream, max: Int): String? = readBytes(input, max)?.toString(Charsets.UTF_8)
 
 /** Lo que contesta `/r/ping` el servidor pequeño de quien comparte. */
 const val DIRECT_PING = "sendo"

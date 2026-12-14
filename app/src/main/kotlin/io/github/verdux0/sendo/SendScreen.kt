@@ -469,7 +469,7 @@ private fun NetworkFields(settings: NetworkSettings, onChange: (NetworkSettings)
 }
 
 @Composable
-private fun passwordProblemText(problem: CredentialProblem): String = when (problem) {
+internal fun passwordProblemText(problem: CredentialProblem): String = when (problem) {
     CredentialProblem.PASS_TOO_SHORT -> stringResource(R.string.network_password_short, HotspotCredentialRules.MIN_PASS)
     CredentialProblem.PASS_TOO_LONG -> stringResource(R.string.network_password_long, HotspotCredentialRules.MAX_PASS)
     CredentialProblem.PASS_WEAK -> stringResource(R.string.network_password_weak)
@@ -949,7 +949,7 @@ private fun networkErrorText(cause: Throwable?): String = when (cause) {
 
 /** Título de sección con el rombo verde. */
 @Composable
-private fun SectionTitle(text: String) {
+internal fun SectionTitle(text: String) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         SectionMark()
         Text(text, style = MaterialTheme.typography.titleMedium)

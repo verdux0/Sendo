@@ -3,7 +3,6 @@ package io.github.verdux0.sendo.core.server
 import java.io.IOException
 import java.io.InputStream
 import java.security.SecureRandom
-import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
@@ -35,11 +34,7 @@ class References(
 
     fun find(id: String?): Sharer? = id?.let { sharers[it] }
 
-    internal fun ticket(): String {
-        val bytes = ByteArray(TICKET_BYTES)
-        random.nextBytes(bytes)
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
-    }
+    internal fun ticket(): String = randomId(random, TICKET_BYTES)
 
     companion object {
         private const val TICKET_BYTES = 18

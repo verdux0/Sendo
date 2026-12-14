@@ -263,7 +263,7 @@ fun Application.transferModule(context: TransferContext) {
         post("/relevo/{token}") {
             call.findShare(context) ?: return@post
             val body = withContext(Dispatchers.IO) {
-                call.receiveChannel().toInputStream().use { readCapped(it, RELAY_BODY_MAX) }
+                call.receiveChannel().toInputStream().use { readCappedText(it, RELAY_BODY_MAX) }
             }
             val answer = body?.let { context.extras.relay(it, call.request.local.remoteAddress) }
             if (answer == null) {
@@ -286,19 +286,6 @@ private const val ZIP_NAME = "sendo.zip"
 /** Cabecera con la clave del pase del chat en las subidas desde la galería (v2). */
 internal const val PASS_HEADER = "X-Sendo-Pase"
 private const val RELAY_BODY_MAX = 2_048
-
-/** Texto de [input] si no pasa de [max] bytes; null si es más largo. */
-private fun readCapped(input: java.io.InputStream, max: Int): String? {
-    val out = java.io.ByteArrayOutputStream()
-    val buf = ByteArray(512)
-    while (true) {
-        val n = input.read(buf)
-        if (n < 0) break
-        out.write(buf, 0, n)
-        if (out.size() > max) return null
-    }
-    return out.toString(Charsets.UTF_8.name())
-}
 
 /** La biblioteca de `?sala=`, o 404 si esa sala no existe. */
 internal suspend fun ApplicationCall.roomLibrary(context: TransferContext): SharedLibrary? {
@@ -342,14 +329,6 @@ private suspend fun ApplicationCall.receiveUpload(context: TransferContext, libr
     val item = library.add(UploadedFile(target, target.name, mime), owner)
     context.uploaded(item)
     respondText(ReceptorPage.itemJson(item), ContentType.Application.Json, HttpStatusCode.Created)
-}
-
-private suspend fun ApplicationCall.reject(rejection: UploadRejection) {
-    respondText(
-        rejection.message,
-        ContentType.Text.Plain.withCharset(Charsets.UTF_8),
-        HttpStatusCode.fromValue(rejection.status),
-    )
 }
 
 internal suspend fun ApplicationCall.findShare(context: TransferContext): Share? =

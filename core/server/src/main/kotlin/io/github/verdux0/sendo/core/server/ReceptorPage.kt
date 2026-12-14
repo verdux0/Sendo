@@ -5,13 +5,7 @@ import java.util.Locale
 
 /** Galería de la sesión (B4-03) y utilidades de texto para las respuestas. */
 object ReceptorPage {
-    private val template: String by lazy {
-        ReceptorPage::class.java.getResourceAsStream("/web/biblioteca.html")
-            ?.bufferedReader(Charsets.UTF_8)
-            ?.use { it.readText() }
-            ?.let(WebI18n::inline)
-            ?: error("Falta el recurso web/biblioteca.html")
-    }
+    private val template: String by lazy { WebI18n.inline(webResource("biblioteca.html")) }
 
     /** La página no lleva datos de archivos: los pide a `/api/files/{token}` y los pinta con textContent. */
     fun render(share: Share): String = template.replace("{{TOKEN}}", share.token)

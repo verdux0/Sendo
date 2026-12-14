@@ -285,14 +285,6 @@ private fun SubTitle(text: Int) {
     }
 }
 
-@Composable
-private fun passwordProblemText(problem: CredentialProblem): String = when (problem) {
-    CredentialProblem.PASS_TOO_SHORT -> stringResource(R.string.network_password_short, HotspotCredentialRules.MIN_PASS)
-    CredentialProblem.PASS_TOO_LONG -> stringResource(R.string.network_password_long, HotspotCredentialRules.MAX_PASS)
-    CredentialProblem.PASS_WEAK -> stringResource(R.string.network_password_weak)
-    else -> stringResource(R.string.network_password_ascii)
-}
-
 private fun copy(context: Context, text: String, secret: Boolean) {
     val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return
     val clip = ClipData.newPlainText("Sendo", text)

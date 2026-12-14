@@ -2,7 +2,6 @@ package io.github.verdux0.sendo.core.server
 
 import java.io.File
 import java.security.SecureRandom
-import java.util.Base64
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -108,11 +107,7 @@ class SharedLibrary(
         uploadPolicy?.dir?.listFiles()?.forEach { it.delete() }
     }
 
-    private fun newId(): String {
-        val bytes = ByteArray(ID_BYTES)
-        random.nextBytes(bytes)
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
-    }
+    private fun newId(): String = randomId(random, ID_BYTES)
 
     companion object {
         private const val ID_BYTES = 9

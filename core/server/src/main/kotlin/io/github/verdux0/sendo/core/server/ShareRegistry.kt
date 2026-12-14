@@ -1,7 +1,6 @@
 package io.github.verdux0.sendo.core.server
 
 import java.security.SecureRandom
-import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
 
 /** El enlace de una sesión: un token que caduca. */
@@ -41,11 +40,7 @@ class ShareRegistry(
 
     fun clear() = shares.clear()
 
-    private fun newToken(): String {
-        val bytes = ByteArray(TOKEN_BYTES)
-        random.nextBytes(bytes)
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
-    }
+    private fun newToken(): String = randomId(random, TOKEN_BYTES)
 
     companion object {
         /** 16 bytes = 128 bits. */
