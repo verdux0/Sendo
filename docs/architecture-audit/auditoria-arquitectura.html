@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sendo — Auditoría de arquitectura</title>
+<style>
+  :root { --bg:#0b0d0c; --panel:#121614; --line:#26302b; --text:#e6ece8; --muted:#97a69d; --green:#4fe08a; --amber:#ffd36b; --red:#ff7a90; --blue:#8fa8ff; --mono: ui-monospace, "Cascadia Code", Consolas, monospace; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font: 15px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  nav { position:fixed; inset:0 auto 0 0; width:260px; overflow:auto; padding:20px 16px; border-right:1px solid var(--line); background:#0e1110; }
+  nav h1 { font-size:16px; margin:0 0 4px; color:var(--green); font-family:var(--mono); letter-spacing:.2em; }
+  nav p { color:var(--muted); font-size:12px; margin:0 0 16px; }
+  nav a { display:block; color:var(--muted); text-decoration:none; padding:4px 8px; border-radius:6px; font-size:13.5px; }
+  nav a:hover { background:var(--panel); color:var(--text); }
+  main { margin-left:260px; padding:32px 48px 80px; max-width:1180px; }
+  h2 { margin:56px 0 12px; padding-top:8px; border-top:1px solid var(--line); font-size:22px; }
+  h3 { margin:28px 0 8px; font-size:17px; color:var(--green); }
+  p, li { color:#d4dbd6; }
+  code { font-family:var(--mono); font-size:12.5px; background:#1a201d; padding:1px 5px; border-radius:4px; color:#cfe9da; }
+  table { width:100%; border-collapse:collapse; margin:12px 0 20px; font-size:13.5px; }
+  th, td { text-align:left; vertical-align:top; padding:7px 9px; border-bottom:1px solid var(--line); }
+  th { color:var(--muted); font-weight:600; background:var(--panel); position:sticky; top:0; }
+  .tag { display:inline-block; font-size:11.5px; font-family:var(--mono); padding:1px 7px; border-radius:999px; border:1px solid var(--line); white-space:nowrap; }
+  .a { color:var(--red); border-color:#5a2a33; } .m { color:var(--amber); border-color:#5a4a20; } .b { color:var(--blue); border-color:#2e3866; } .ok { color:var(--green); border-color:#1d4a30; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:16px 20px; margin:14px 0; }
+  .verdict { border-left:4px solid var(--amber); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; }
+  .stat { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px; }
+  .stat b { display:block; font-size:26px; color:var(--green); font-family:var(--mono); }
+  .stat span { color:var(--muted); font-size:13px; }
+  pre.mermaid, pre.src { background:#0f1312; border:1px solid var(--line); border-radius:12px; padding:16px; overflow:auto; font-size:12.5px; }
+  .mermaid svg { max-width:100%; height:auto; }
+  ol.flow li { margin:3px 0; }
+  .muted { color:var(--muted); }
+  @media (max-width: 900px) { nav { display:none; } main { margin:0; padding:20px; } }
+</style>
+</head>
+<body>
+<nav>
+  <h1>SENDO</h1>
+  <p>Auditoría de arquitectura · rama <code>audit/arquitectura</code> · 2026-12-14</p>
+  <a href="#resumen">1. Resumen y veredicto</a>
+  <a href="#metodo">2. Método y cobertura</a>
+  <a href="#actual">3. Arquitectura actual</a>
+  <a href="#inventario">4. Inventario de responsabilidades</a>
+  <a href="#flujos">5. Flujos de ejecución</a>
+  <a href="#descubrimiento">6. Descubrimiento de servidores</a>
+  <a href="#ciclo">7. Ciclo de vida del servidor</a>
+  <a href="#conexiones">8. Conexiones</a>
+  <a href="#duplicidades">9. Duplicidades</a>
+  <a href="#estados">10. Estados duplicados</a>
+  <a href="#problemas">11. Problemas encontrados</a>
+  <a href="#propuesta">12. Arquitectura propuesta</a>
+  <a href="#plan">13. Plan de cambios</a>
+  <a href="#hecho">14. Ya hecho y pruebas</a>
+  <a href="#final">15. Arquitectura final</a>
+</nav>
+<main>
+
+<h2 id="resumen" style="border:0;margin-top:0">1. Resumen y veredicto</h2>
+<div class="grid">
+  <div class="stat"><b>93</b><span>archivos de código revisados (7 módulos + web)</span></div>
+  <div class="stat"><b>6</b><span>caminos distintos para buscar servidores</span></div>
+  <div class="stat"><b>3</b><span>lectores distintos de la respuesta <code>/sendo</code></span></div>
+  <div class="stat"><b>4</b><span>rangos de puertos distintos</span></div>
+  <div class="stat"><b>8</b><span>expresiones regulares para reconocer un enlace</span></div>
+  <div class="stat"><b>7</b><span>estados que copian a otro</span></div>
+  <div class="stat"><b>4</b><span>caminos para detener el servidor</span></div>
+  <div class="stat"><b>219</b><span>pruebas en verde (210 + 9 nuevas)</span></div>
+</div>
+<div class="card verdict">
+  <p><b>Veredicto.</b> El reparto en módulos es sano: no hay ciclos y los de abajo no se conocen. La
+  complejidad acumulada está <b>dentro de dos sitios</b>: la app (<code>SendoApplication</code> y
+  <code>MainActivity</code>) y <code>SendSession.start()</code>.</p>
+  <p>La app hace de orquestador de red: usa <code>NsdDiscovery</code>, <code>SubnetProbe</code> y el BLE
+  directamente, porque <code>core:session</code> expone todos los módulos con <code>api(...)</code>. Por eso
+  la búsqueda de servidores está repartida en seis caminos con reglas distintas.</p>
+  <p>El estado de la sesión vive en <code>SessionState</code> y en nueve flujos sueltos más. La
+  navegación se deduce de él con cinco <code>LaunchedEffect</code>.</p>
+  <p>El chat (<code>core:chat</code>) y el servidor (<code>core:server</code>) están bien centralizados; tienen
+  problemas puntuales, no estructurales.</p>
+</div>
+<p><b>Lo más importante de esta segunda ronda:</b> la búsqueda de servidores. Hay seis caminos,
+con puertos, tiempos de espera y criterio de elección distintos. Por eso un servidor puede ser
+visible para la app e invisible para la regla de «un solo servidor por red», o al revés. La
+propuesta central es <b>un único buscador (<code>ServerFinder</code>) en <code>core:session</code></b>
+que usen todos.</p>
+
+<h2 id="metodo">2. Método y cobertura</h2>
+<p>Hubo dos rondas de agentes de solo lectura, con referencias archivo:línea. Las conclusiones
+que sostienen decisiones las he comprobado leyendo el código.</p>
+<ul>
+  <li><b>Ronda 1 (por módulos):</b> app; sesión + red + QR + datos; servidor; chat + páginas web.
+    Resultado en <code>AUDIT.md</code>.</li>
+  <li><b>Ronda 2 (transversal):</b> descubrimiento, conexión y relevo; estados y ciclo de vida;
+    resto de responsabilidades (archivos, identidad, mensajería, persistencia, permisos, errores,
+    servicios).</li>
+</ul>
+<p>El registro de cobertura de los 93 archivos está en <code>COVERAGE.md</code>. Los números de línea
+son los de la rama <code>audit/arquitectura</code> en <code>a0bc5db</code>.</p>
+
+<h2 id="actual">3. Arquitectura actual</h2>
+<h3>3.1 Diagrama general</h3>
+<pre class="mermaid">
+flowchart TB
+  subgraph APP[app]
+    MA[MainActivity<br/>AppRoute · SendRoute]
+    SA[SendoApplication<br/>orquestador]
+    TS[TransferService]
+    SS2[SharingService]
+    RS[ReferenceSharing]
+    SH[(SharedHistory<br/>referencias.json)]
+    WJ[WifiJoiner]
+    CWS[ChatWebScreen<br/>WebView]
+  end
+  subgraph SES[core:session]
+    SESS[SendSession]
+    CR[ChatRooms]
+    REL[Relay*: Desk · Follower · Probe]
+    RC[ReferenceClient]
+    ND[NetworkDirectory]
+    BL[BridgeLinks]
+  end
+  subgraph NET[core:network]
+    NSD[NsdDiscovery<br/>mDNS/NSD]
+    SP[SubnetProbe]
+    NT[NearbyTransport BLE]
+    BLE[BleBridgeTransport]
+    HS[LocalOnlyHotspot · SameWifi]
+    NW[NetWatch]
+  end
+  subgraph SRV[core:server]
+    KTS[KtorTransferServer]
+    TR[TransferRoutes · ChatRoutes · ReferenceRoutes]
+    LIB[SharedLibrary · Uploads]
+    WEB[[sendo.html · biblioteca.html · i18n.js]]
+    DFS[DirectFileServer]
+  end
+  CHAT[core:chat<br/>ChatHub]
+  DATA[(core:data<br/>DataStore ajustes)]
+  QR[core:qr]
+  MA --> SA
+  SA --> SESS
+  SA -. directo .-> NSD
+  SA -. directo .-> SP
+  SA -. directo .-> NT
+  SA --> REL
+  MA --> RS --> RC
+  SA --> TS
+  RS --> SS2
+  SESS --> HS & NW & NSD & KTS & CR & ND & BL & REL
+  CR --> CHAT
+  CR --> LIB
+  KTS --> TR --> LIB
+  TR --> WEB
+  BL --> BLE
+  RC --> DFS
+  SA --> DATA
+  MA --> QR
+  CWS --> WEB
+</pre>
+<p class="muted">Las flechas punteadas son la app saltándose <code>core:session</code>. Es posible porque
+<code>core/session/build.gradle.kts:20-24</code> expone los cinco módulos con <code>api</code>.</p>
+
+<h3>3.2 Dependencias entre módulos</h3>
+<pre class="mermaid">
+flowchart LR
+  app --> session
+  session --> network & server & chat & qr & data
+  app -. "21 tipos de network" .-> network
+  app -. "7 de server" .-> server
+  app -. "2 de chat" .-> chat
+  app -. "3 de qr" .-> qr
+  app -. "6 de data" .-> data
+</pre>
+<table>
+<tr><th>Módulo</th><th>Lo usan</th><th>Tipos que la app importa directamente</th></tr>
+<tr><td>core:network</td><td>app, session</td><td><code>NsdDiscovery, ServerDiscovery, SubnetProbe, BleNearbyTransport, NearbyTransport, InterfaceResolver, DiscoveryRules, LocalOnlyHotspotSource, SameWifiSource</code>, …</td></tr>
+<tr><td>core:server</td><td>app, session</td><td><code>KtorTransferServer, ContentUriFile, ServedFile, LibraryItem, Owner, Thumbnails, ReceptorPage</code></td></tr>
+<tr><td>core:chat</td><td>app, session</td><td><code>ChatHub, Names</code></td></tr>
+<tr><td>core:qr</td><td>app, session</td><td><code>JoinTarget, QrMatrix, QrReader</code></td></tr>
+<tr><td>core:data</td><td>app, session</td><td><code>Profile, ProfileStore, NetworkSettings, NetworkSettingsStore</code></td></tr>
+</table>
+<p><b>Ciclos:</b> ninguno; comprobado con grep de imports en <code>src/main</code>. Ningún módulo de abajo
+importa a otro.</p>
+<p><b>Problema:</b> la regla «app → session → resto» se cumple en Gradle pero no en el código. La app
+monta su propio descubrimiento y la sesión el suyo.</p>
+
+<h2 id="inventario">4. Inventario de responsabilidades</h2>
+<table>
+<tr><th>Responsabilidad</th><th>Dueño hoy</th><th>Dónde se hace</th><th>Implementaciones</th><th>Valoración</th></tr>
+<tr><td>Buscar servidores en la red</td><td><i>nadie</i></td><td><code>SendoApplication.existingServer :474</code>, <code>lookForLocalServer :513</code>, <code>watchForServers :543</code>, <code>SendSession</code> directorio <code>:378</code>, <code>RelayProbe.serverAt Relay.kt:187</code>, <code>sendo.html relayProbe :485</code></td><td>6</td><td><span class="tag a">repartida</span></td></tr>
+<tr><td>Saber si un servidor responde</td><td><i>nadie</i></td><td><code>reachable MainActivity.kt:75</code> (GET <code>/s/</code>), <code>SubnetProbe.parse</code>, <code>RelayProbe</code>, JS</td><td>4</td><td><span class="tag a">repartida</span></td></tr>
+<tr><td>Reconocer un enlace Sendo</td><td><i>nadie</i></td><td><code>DiscoveryRules :58</code>, <code>SubnetProbe :97</code>, <code>JoinTarget :55</code>, <code>ReferenceSharing :163</code>, <code>Relay :360</code>, <code>NetworkDirectory :37</code>, <code>sendo.html :1433, :1449</code></td><td>8</td><td><span class="tag a">reglas distintas</span></td></tr>
+<tr><td>Crear servidor (arranque)</td><td><code>SendSession.start</code></td><td><code>startSharing App:425</code>, <code>takeOver App:446</code></td><td>2 entradas</td><td><span class="tag m">copias</span></td></tr>
+<tr><td>Detener servidor</td><td><code>SendSession.stop</code></td><td>UI <code>MA:774</code>, notificación <code>TS:51</code>, <code>TS.onDestroy :163</code>, YIELDED <code>MA:322</code>; además «aceptar error» usa <code>stop()</code></td><td>4 + 1</td><td><span class="tag m">alcances distintos</span></td></tr>
+<tr><td>Visita a otro servidor</td><td><i>Compose</i> (<code>chatUrl</code> en <code>rememberSaveable</code>)</td><td><code>openRooms MA:217</code>, <code>closeRooms MA:222</code>, <code>takeOver MA:445</code>, <code>visit MA:248</code></td><td>3 salidas</td><td><span class="tag a">limpieza incompleta</span></td></tr>
+<tr><td>Relevo</td><td><code>Relay.kt</code> + <code>SendSession</code></td><td>Desk, Follower, Probe; <code>handoffLink App:460</code>; página <code>sendo.html:485-533</code></td><td>—</td><td><span class="tag ok">bien separado</span>, salvo «buscar al heredero»</td></tr>
+<tr><td>Servir archivos</td><td><code>core:server</code></td><td><code>ServedFileContent</code> compartido por <code>/d</code> y <code>DirectFileServer</code></td><td>1 (+ transportes)</td><td><span class="tag ok">bien</span></td></tr>
+<tr><td>Subir archivos</td><td><code>core:server</code> / app</td><td>web <code>TransferRoutes :297</code>; dueño <code>SendSession.addFiles :560</code>; visitante por referencia <code>ReferenceSharing.share :58</code></td><td>3</td><td><span class="tag ok">variantes legítimas</span></td></tr>
+<tr><td>Autoría de archivos</td><td><i>nadie</i></td><td><code>TransferRoutes :327</code> (pase), <code>ReferenceRoutes :51</code> (por nick), <code>ReceptorPage :38</code>, <code>ChatRooms :71</code></td><td>4</td><td><span class="tag m">por nick en /ref</span></td></tr>
+<tr><td>Permitir subidas</td><td><i>nadie</i></td><td><code>SharedLibrary :71</code>, <code>ChatHub :86/246/889</code>, <code>SendSession :588</code>, <code>ChatRooms :107</code></td><td>6 sitios</td><td><span class="tag m">doble escritura</span></td></tr>
+<tr><td>Permisos de URI</td><td><i>nadie</i></td><td>tomar: <code>App.keepAccess :375</code>, <code>ReferenceSharing :65</code>; soltar: <code>App.release :393</code>, <code>releaseAll :391</code>, barrido <code>:339</code>, <code>SharedHistory.release :107</code></td><td>2 dueños</td><td><span class="tag m">se pisan</span></td></tr>
+<tr><td>Identidad (pases)</td><td><code>ChatHub</code></td><td><code>newPass, hostKey, memberKey, rename</code></td><td>1</td><td><span class="tag ok">bien</span></td></tr>
+<tr><td>Reglas de nick</td><td><code>Names.cleanNick</code></td><td>también <code>Uploads.sanitizeNick</code> (24, cualquier carácter), <code>Relay :123</code> (40)</td><td>3</td><td><span class="tag m">reglas distintas</span></td></tr>
+<tr><td>Mensajería</td><td><code>ChatHub</code></td><td><code>say, speak, /msg, bridgeReceive, announceEnd</code></td><td>1</td><td><span class="tag ok">bien</span></td></tr>
+<tr><td>Persistencia</td><td>varios</td><td>DataStore «ajustes»; SharedPreferences «referencias» (id de dueño); <code>referencias.json</code>; carpetas de subidas; <code>localStorage</code> de las páginas</td><td>4 almacenes</td><td><span class="tag b">mejorable</span></td></tr>
+<tr><td>Errores al usuario</td><td>varios</td><td><code>SessionError</code>; toasts directos en 7 sitios; texto del servidor traducido por coincidencia de frase en <code>i18n.js</code></td><td>3 canales</td><td><span class="tag b">mejorable</span></td></tr>
+<tr><td>Servicios en primer plano</td><td>app</td><td><code>TransferService</code>, <code>SharingService</code>: notificación, bloqueos Wi-Fi y <code>PendingIntent</code> copiados</td><td>2</td><td><span class="tag b">copia</span></td></tr>
+</table>
+
+<h2 id="flujos">5. Flujos de ejecución</h2>
+<h3>Abrir la aplicación</h3>
+<ol class="flow">
+  <li><code>SendoApplication.onCreate :314</code>: canal de notificación, callback de Wi-Fi (nunca se quita: vive con la app), carga de ajustes de red y perfil (<code>applyProfile</code>).</li>
+  <li>Barrido de subidas huérfanas y permisos de URI sin uso (<code>:339-344</code>).</li>
+  <li>Colectores para toda la vida de la app: estado de la sesión → soltar permisos; red local → <code>onHosting</code>; archivos servidos → <code>hostFiles</code>.</li>
+  <li><code>MainActivity.onCreate</code> → <code>handleShare</code> (archivos compartidos desde otra app) → <code>AppRoute</code>.</li>
+  <li><code>AppRoute</code>, en reposo y sin chat abierto → <code>watchForServers</code> (mDNS continuo + búsqueda completa cada 20 s).</li>
+</ol>
+<h3>Buscar un servidor · encontrarlo · no encontrarlo</h3>
+<ol class="flow">
+  <li>Disparadores: abrir la app, cambiar de Wi-Fi (con espera de 1,2 s), cerrar una visita, «Crear» en la misma Wi-Fi y 9 llamadas más a <code>lookForLocalServer</code>.</li>
+  <li><code>existingServer :474</code> compite mDNS (el más antiguo que responda a <code>reachable</code>) contra <code>SubnetProbe.first</code> (el primero que conteste en 8080-8081, con pistas: pasarelas, DHCP, último servidor). Margen de mDNS de 1,5 s y tope de 6 s.</li>
+  <li><b>Encontrado:</b> guarda <code>lastServerHost</code>; <code>_local = Found</code> → tarjeta en Inicio o diálogo «ya hay un servidor».</li>
+  <li><b>No encontrado:</b> <code>_local = None</code>; al crear, sigue a <code>chooseChecked</code>.</li>
+  <li><b>Diferencia oculta:</b> el directorio de la sesión, la regla «cede el sitio al más antiguo» y la lista «Otros servidores» de la página solo usan mDNS (<code>SendSession :378</code>).</li>
+</ol>
+<h3>Convertirse en servidor</h3>
+<ol class="flow">
+  <li><code>SendRoute.choose MA:709</code> → (misma Wi-Fi: <code>existingServer</code>) → permisos → <code>proceed</code> → <code>App.startSharing :425</code>.</li>
+  <li><code>SendSession.start :213</code>: espera a la sesión anterior; <code>acquire</code> prueba cada fuente de red con 15 s; el servidor arranca en 8080-8099.</li>
+  <li>Se montan los anuncios (mDNS, <code>nombre.local</code>), la baliza BLE, el directorio y la cesión, la vigilancia de IP, el puente y la lista de relevo cada 5 s.</li>
+  <li><code>follow()</code> hasta inactividad, «Detener», caducidad o red perdida. En el <code>finally</code>: aviso a las páginas, cierre del chat, del servidor y de la red, y borrado de las subidas.</li>
+</ol>
+<h3>Entrar en una sala · enviar un mensaje</h3>
+<ol class="flow">
+  <li>La página abre <code>/ws/{token}</code> (el <code>Origin</code> debe ser el propio servidor) → <code>hello</code> → <code>welcome</code> + <code>rooms</code> → vuelve a entrar en sus salas.</li>
+  <li><code>join</code>: ritmo de control → bloqueado → privada (código o admitido) → aforo → <code>joined</code> con historial.</li>
+  <li><code>say</code>: ritmo → si empieza por <code>/</code>, comando; si no, <code>speak</code>: citas <code>{f:id}</code> y menciones <code>{@id}</code> resueltas en el servidor → historial (100) → a la sala → puente (texto plano) si la sala está enlazada y no es privada.</li>
+</ol>
+<h3>Subir un archivo</h3>
+<ol class="flow">
+  <li>Navegador: <code>POST /u</code> → token → sala → <code>uploadsAllowed</code> → límites → copia limitada → <code>ServerEvent.Uploaded</code>. Autor: cabecera <code>X-Sendo-Pase</code>.</li>
+  <li>App visitante: puente JS <code>SendoApp.share</code> → <code>ReferenceSharing.share</code> → <code>ReferenceClient</code> registra en <code>/ref</code> (sin copiar). Autor: <b>por nick</b>.</li>
+  <li>Dueño: «Subir archivos» → <code>SendSession.addFiles</code> (sin copiar, <code>content://</code>).</li>
+</ol>
+<h3>Perder y recuperar la conexión</h3>
+<ol class="flow">
+  <li><b>La página:</b> reintenta el WebSocket de 1 s hasta 8 s, sin fin. En el segundo fallo busca al heredero en <code>relayHosts</code> × 8080-8082 durante 40 s y se muda con <code>location.replace</code>.</li>
+  <li><b>El servidor cambia de IP:</b> <code>NetWatch</code> cada 3 s, con 2 confirmaciones → <code>moveTo</code> rearranca con el mismo token y reanuncia.</li>
+  <li><b>Wi-Fi perdida:</b> <code>NETWORK_LOST</code> → <code>Finished</code>.</li>
+  <li><b>Visitante en la app:</b> un error de carga de la WebView cierra el chat, sin reintento.</li>
+</ol>
+<h3>Cerrar la aplicación</h3>
+<ol class="flow">
+  <li>La sesión vive en <code>appScope</code> + <code>TransferService</code>: cerrar la actividad no la para. «Detener» en la notificación → <code>stop()</code>.</li>
+  <li>Si el sistema destruye el servicio → <code>TS.onDestroy</code> → <code>stop()</code>. <code>SharingService.onDestroy</code> <b>no</b> para las referencias (asimetría).</li>
+  <li>Seguir el relevo como visitante vive en un <code>LaunchedEffect</code>: sin la actividad, no hay relevo.</li>
+</ol>
+
+<h2 id="descubrimiento">6. Descubrimiento de servidores</h2>
+<pre class="mermaid">
+flowchart TB
+  subgraph Disparadores
+    T1[Abrir app / Inicio]
+    T2[Cambio de Wi-Fi]
+    T3[Crear en misma Wi-Fi]
+    T4[Unirse por QR Wi-Fi]
+    T5[Tras ceder el sitio]
+    T6[Seguir relevo]
+    T7[Sesión servidora]
+    T8[Página: servidor caído]
+    T9[Cercanos BLE]
+  end
+  T1 --> W[watchForServers App:543]
+  T2 --> L[lookForLocalServer App:513]
+  W --> L
+  L --> E[existingServer App:474]
+  T3 --> E
+  T4 --> J[joinWifi App:606] --> E
+  E --> M1[NsdDiscovery.browse]
+  E --> R1[reachable MA:75<br/>GET /s/ → marca visita]
+  E --> S1[SubnetProbe.first<br/>8080-8081 · 400 ms]
+  T5 --> H[handoffLink App:460] --> RP[RelayProbe.serverAt<br/>8080-8082 · 800 ms]
+  T6 --> F[RelayFollower Relay.kt:286] --> RP
+  T7 --> D[SendSession :378 directorio] --> M1
+  D --> ND[NetworkDirectory.of<br/>sin comprobar respuesta]
+  ND --> Y[ceder sitio R7-07]
+  ND --> HELP[ocultar #ayuda / Otros servidores]
+  T8 --> JS[relayProbe sendo.html:485<br/>8080-8082 · 1,2 s]
+  T9 --> BLEs[nearbyServers App:155 → NearbyTransport]
+  S1 --> P1[(parser 1: regex)]
+  RP --> P2[(parser 2: contiene texto)]
+  JS --> P3[(parser 3: JSON.parse)]
+  P1 & P2 & P3 --> B["GET /sendo · TransferRoutes:87"]
+</pre>
+<table>
+<tr><th>Implementación</th><th>Puertos</th><th>Espera</th><th>Elige</th><th>¿Centralizable?</th></tr>
+<tr><td><code>existingServer</code> (mDNS ‖ subred)</td><td>mDNS: cualquiera; subred: 8080-8081</td><td>1,5 s + 6 s</td><td>mDNS: el más antiguo; subred: <b>el primero que conteste</b></td><td><span class="tag a">sí</span></td></tr>
+<tr><td>Directorio de la sesión</td><td>solo mDNS</td><td>—</td><td>el más antiguo</td><td><span class="tag a">sí</span></td></tr>
+<tr><td><code>RelayProbe.serverAt</code></td><td>8080-8082</td><td>800 ms</td><td>el que lleve el token</td><td><span class="tag a">sí</span></td></tr>
+<tr><td><code>reachable</code></td><td>el del enlace</td><td>1,5 s</td><td>—</td><td><span class="tag a">sí</span> (y sin efecto lateral)</td></tr>
+<tr><td>Página <code>relayProbe</code></td><td>8080-8082</td><td>1,2 s</td><td>el que lleve el token</td><td><span class="tag m">no el código</span> (navegador), sí el contrato</td></tr>
+<tr><td>Cercanos BLE</td><td>—</td><td>8 s</td><td>lista</td><td><span class="tag ok">no</span>: otra plataforma, sin red común</td></tr>
+<tr><td>Servidor</td><td>se pone en 8080-<b>8099</b></td><td></td><td></td><td>fuente del rango</td></tr>
+</table>
+
+<h2 id="ciclo">7. Ciclo de vida del servidor</h2>
+<pre class="mermaid">
+stateDiagram-v2
+  [*] --> Idle
+  Idle --> StartingNetwork: start() · startSharing / takeOver
+  StartingNetwork --> Failed: sin red · servidor no arranca
+  StartingNetwork --> Sharing: red + servidor
+  Sharing --> Sharing: moveTo (nueva IP, mismo token)
+  Sharing --> Sharing: restartNet (cambiar red propia)
+  Sharing --> Finished: IDLE · EXPIRED · NETWORK_LOST · YIELDED
+  Sharing --> Idle: stop() [con cesión si hay sucesores ≤ 4 s]
+  Finished --> Idle: stop() usado como «aceptar»
+  Failed --> Idle: stop() usado como «aceptar»
+  note right of Sharing
+    Además: hostChatUrl, inheritedFrom, localAddress,
+    yieldedTo, handoff, bridgeState viven fuera del estado
+  end note
+</pre>
+<p><b>Entradas de parada:</b> botón de la interfaz (alcance de Compose: si la pantalla se va durante la
+espera de cesión de hasta 4 s, <code>stop()</code> se cancela antes de cancelar la sesión), notificación,
+<code>TransferService.onDestroy</code> y YIELDED. Las tres últimas usan <code>appScope</code>.</p>
+
+<h2 id="conexiones">8. Conexiones</h2>
+<pre class="mermaid">
+flowchart LR
+  subgraph Navegador
+    P[sendo.html] -- WebSocket /ws --> HUB
+    P -- reintento 1→8 s --> P
+    P -- 2º fallo: buscar heredero --> P2[mudarse con location.replace]
+    G[biblioteca.html] -- "/api/files cada 3 s" --> SRV
+  end
+  subgraph Visitante con app
+    WJ[WifiJoiner 30 s + bindProcessToNetwork] --> WV[WebView]
+    RC[ReferenceClient long-poll 40 s · reintento 2 s] --> SRV
+    RF[RelayFollower POST /relevo cada 2 s] --> SRV
+  end
+  subgraph Servidor
+    SRV[Ktor] --> HUB[ChatHub]
+    NWt[NetWatch 3 s ×2] --> MV[moveTo]
+  end
+  subgraph Entre servidores
+    BL[BridgeLinks BLE cifrado] -- sin reconexión automática --> HUB
+  end
+</pre>
+
+<h2 id="duplicidades">9. Duplicidades</h2>
+<table>
+<tr><th>Duplicidad</th><th>Dónde</th><th>Tipo</th><th>Decisión</th></tr>
+<tr><td>Tres lectores de <code>/sendo</code></td><td><code>SubnetProbe.kt:96</code>, <code>Relay.kt:187</code>, <code>sendo.html:506</code></td><td>accidental</td><td>uno en Kotlin; la página sigue el mismo contrato</td></tr>
+<tr><td><code>RelayProbe.serverAt</code> ≈ <code>SubnetProbe</code> en un host</td><td><code>Relay.kt:184-190</code>, <code>SubnetProbe.kt:77</code></td><td>accidental</td><td>unificar</td></tr>
+<tr><td>Cuarta comprobación «¿responde?»</td><td><code>reachable MainActivity.kt:75</code></td><td>accidental</td><td>sustituir por la sonda de <code>/sendo</code></td></tr>
+<tr><td>Un solo servidor por red, comprobado dos veces</td><td>antes de crear <code>MA:709</code> (mDNS+subred); después <code>SendSession:384</code> (solo mDNS)</td><td>accidental en las reglas</td><td>misma fuente: el buscador</td></tr>
+<tr><td>8 expresiones de enlace</td><td>ver inventario</td><td>accidental</td><td>un <code>SendoLink</code>; <code>JoinTarget</code> (qr) con las mismas pruebas</td></tr>
+<tr><td>IPv4 privada ×4</td><td><code>InterfaceResolver:62</code>, <code>JoinTarget:60</code>, <code>Discovery:81</code>, <code>LocalOrigin:31</code></td><td>legítima por módulos</td><td>dejar; mismas pruebas</td></tr>
+<tr><td><code>startSharing</code> / <code>takeOver</code></td><td><code>App:425 / :446</code></td><td>accidental</td><td>una entrada <code>startSession</code></td></tr>
+<tr><td>Abrir URI → archivo → permiso ×4</td><td><code>MA.readFiles:148</code>, <code>RS.share:63</code>, <code>App.reshareHost:227</code>, <code>RS.reshare:104</code></td><td>accidental</td><td>un <code>FileAccess</code></td></tr>
+<tr><td>Soltar permisos de URI ×2</td><td><code>App.release:393</code>, <code>SharedHistory.release:107</code></td><td>accidental y peligrosa</td><td>un solo dueño</td></tr>
+<tr><td>Autor del dueño ×2</td><td><code>ReceptorPage:38</code>, <code>ChatRooms:71</code></td><td>accidental</td><td>una vista de archivo</td></tr>
+<tr><td>Archivo → formato de red ×2</td><td><code>ReceptorPage.filesJson:29</code>, <code>ChatRooms.fileRef:70</code></td><td>accidental</td><td>una vista de archivo</td></tr>
+<tr><td>Reglas de nick ×3</td><td><code>Names.cleanNick</code>, <code>Uploads.sanitizeNick</code>, <code>Relay:123</code></td><td>accidental</td><td>una regla</td></tr>
+<tr><td>Interruptor de subidas escrito dos veces</td><td><code>SendSession.kt:590</code> y <code>:591</code></td><td>accidental</td><td>un escritor</td></tr>
+<tr><td>Notificación + bloqueo Wi-Fi de servicios</td><td><code>TransferService:81-128</code>, <code>SharingService:56-103</code></td><td>accidental</td><td>ayudante común</td></tr>
+<tr><td>Nombres «nombre (n).ext»</td><td><code>Uploads:69</code>, <code>ZipWriter:27</code></td><td>accidental</td><td>unificar (baja prioridad)</td></tr>
+<tr><td>Ayudantes JS (hora, tamaño, visor, almacenamiento)</td><td><code>sendo.html</code> / <code>biblioteca.html</code></td><td>accidental</td><td>propuesta: <code>comun.js</code></td></tr>
+<tr><td>Transportes <code>/d</code>, <code>/r</code>, relé</td><td><code>core:server</code></td><td>legítima</td><td>ya comparten <code>ServedFileContent</code></td></tr>
+<tr><td>BLE cercanos vs puente</td><td><code>NearbyTransport</code>, <code>BleBridgeTransport</code></td><td>legítima (distinto fin); el código BLE común es accidental</td><td>propuesta menor</td></tr>
+<tr><td>Subida web vs por referencia</td><td>—</td><td>legítima (una copia, otra no, a propósito)</td><td>dejar</td></tr>
+</table>
+
+<h2 id="estados">10. Estados duplicados</h2>
+<table>
+<tr><th>Estado</th><th>Copia de</th><th>Dónde</th><th>Propuesta</th></tr>
+<tr><td><code>_hostChatUrl</code></td><td><code>Sharing.linkQr</code> + llave del pase</td><td><code>SendSession:124</code></td><td>dentro de <code>Sharing</code></td></tr>
+<tr><td><code>chatReady</code></td><td><code>hostChatUrl != null</code> (= <code>Sharing</code>)</td><td><code>MA:539-562</code></td><td>borrar</td></tr>
+<tr><td><code>_inheritedFrom</code></td><td><code>currentChat.inheritedFrom</code></td><td><code>SendSession:127</code></td><td>dentro de <code>Sharing</code></td></tr>
+<tr><td><code>localNetwork</code></td><td><code>Sharing.net.mode == SAME_WIFI</code></td><td><code>SendSession:153</code>; recalculado en <code>MA:823</code>, <code>App:356</code></td><td>derivar</td></tr>
+<tr><td><code>link</code> (AtomicReference)</td><td><code>live.linkUrl</code> / <code>Sharing.linkQr</code></td><td><code>SendSession:262</code></td><td>borrar</td></tr>
+<tr><td><code>_yieldedTo</code></td><td><code>Finished(YIELDED)</code></td><td><code>SendSession:184</code>; la UI mira los dos (<code>MA:319</code>)</td><td><code>Finished(Yielded(to))</code></td></tr>
+<tr><td><code>station</code></td><td><code>Profile.station</code></td><td><code>SendSession:157</code>, <code>TS:63</code> lee el perfil</td><td>un flujo de perfil</td></tr>
+<tr><td><code>hostFiles</code>, <code>persisted</code></td><td><code>session.items</code> ∩ permisos del sistema</td><td><code>App:143,210</code></td><td>calcular al parar</td></tr>
+<tr><td><code>wasSharing</code>, <code>ownLinks</code></td><td>historia de <code>session.state</code></td><td><code>MA:329,370</code></td><td>estado terminal con la cesión</td></tr>
+<tr><td><code>chatUrl</code> (visita)</td><td>— (única, pero en Compose)</td><td><code>MA:180</code></td><td><code>App.visit: StateFlow&lt;Visit?&gt;</code></td></tr>
+<tr><td><code>routerSsid</code>, <code>routerPassword</code></td><td>— (nadie los lee)</td><td><code>ProfileStore:23-24</code></td><td>borrar o conectar a <code>knownWifi</code></td></tr>
+</table>
+
+<h2 id="problemas">11. Problemas encontrados</h2>
+<h3>Segunda ronda (nuevos)</h3>
+<table>
+<tr><th></th><th>Problema</th><th>Evidencia</th></tr>
+<tr><td><span class="tag a">A</span></td><td>Seguir el relevo con un enlace sin puerto genera <code>http://ip:-1</code>; <code>JoinTarget</code> acepta enlaces sin puerto. <b>[verificado]</b></td><td><code>Relay.kt:362-365</code></td></tr>
+<tr><td><span class="tag a">A</span></td><td>Rangos de puertos: el servidor 8080-8099, la subred 8080-8081, el relevo y la página 8080-8082. Un servidor en 8083+ solo se ve por mDNS.</td><td><code>KtorTransferServer:63</code>, <code>SubnetProbe:77</code>, <code>Relay:184</code>, <code>sendo.html:478</code></td></tr>
+<tr><td><span class="tag m">M</span></td><td>La búsqueda por subred elige «el primero que conteste», no el más antiguo: contradice la regla del directorio y de la cesión.</td><td><code>SubnetProbe:49</code> vs <code>NetworkDirectory:28</code></td></tr>
+<tr><td><span class="tag m">M</span></td><td>Con un router que bloquea mDNS, la app ve el servidor (por subred) pero la regla «ceder el sitio» nunca salta: pueden quedar dos servidores.</td><td><code>SendSession:378-389</code></td></tr>
+<tr><td><span class="tag m">M</span></td><td>«Detener» desde la pantalla corre en el alcance de Compose: si la pantalla se va durante la espera de cesión, la sesión sigue.</td><td><code>MA:772-775</code>, <code>SendSession:621</code></td></tr>
+<tr><td><span class="tag m">M</span></td><td>Tomar el relevo no cierra la visita: siguen las referencias, <code>SharingService</code> y la unión a la Wi-Fi.</td><td><code>MA:445</code> vs <code>closeRooms MA:222</code></td></tr>
+<tr><td><span class="tag m">M</span></td><td>Autoría por nick en <code>/ref</code>: si el chat renombró a la persona, sus archivos se atribuyen a otra.</td><td><code>ReferenceRoutes:51</code>, <code>ChatHub:927</code></td></tr>
+<tr><td><span class="tag m">M</span></td><td>Dos dueños de los permisos de URI: quitar un archivo puede soltar el permiso que una referencia aún usa (sin verificar).</td><td><code>App:385-396</code>, <code>SharedHistory:107</code></td></tr>
+<tr><td><span class="tag b">B</span></td><td><code>reachable</code> pide la página <code>/s/</code>: en el servidor sondeado cuenta como «alguien la ha abierto». <b>[verificado]</b></td><td><code>MA:75</code>, <code>TransferRoutes:107</code>, <code>SessionReducer:11</code></td></tr>
+<tr><td><span class="tag b">B</span></td><td>Cambiar el tamaño de letra o el color vuelve a aplicar todo el perfil y reanuncia mDNS.</td><td><code>App.applyProfile</code>, <code>SendSession:136-139</code></td></tr>
+<tr><td><span class="tag b">B</span></td><td>Queda un <code>runCatching</code> alrededor de una llamada <code>suspend</code>.</td><td><code>ReferenceClient.kt:116</code></td></tr>
+<tr><td><span class="tag b">B</span></td><td>La sala principal se llama <code>""</code> en unos sitios y <code>"general"</code> en otros.</td><td><code>TransferRoutes:40</code>, <code>ChatRooms:49</code>, <code>SendSession:562</code></td></tr>
+</table>
+<h3>Primera ronda</h3>
+<p>Arreglados (sección 14): S1, S2, C1, C2, N1, N2, N5, P1-P4. Pendientes y documentados en
+<code>AUDIT.md</code>:</p>
+<ul>
+  <li><b>S3</b> (grave): archivos de salas privadas.</li>
+  <li><b>Servidor:</b> S4-S10.</li>
+  <li><b>Chat:</b> C3-C6.</li>
+  <li><b>Sesión:</b> N3, N4, N6 (= puertos), N7.</li>
+  <li><b>App:</b> P5-P7.</li>
+</ul>
+
+<h2 id="propuesta">12. Arquitectura propuesta</h2>
+<p>La propuesta no añade capas. Sustituye caminos sueltos por cinco piezas con dueño claro, y cada
+una reemplaza código que ya existe repartido.</p>
+<table>
+<tr><th>Pieza</th><th>Módulo</th><th>Ofrece</th><th>Sustituye</th><th>No hace</th></tr>
+<tr><td><b><code>SendoBeacon</code></b> + <b><code>SendoLink</code></b></td><td>core:network</td><td><code>parse(host, port, body): FoundServer?</code> (JSON estricto); <code>probe(host, ports, token?)</code>; <code>PORTS</code>; <code>SendoLink.parse(url)</code>: ip, puerto, token, tipo</td><td>3 lectores de <code>/sendo</code>, <code>reachable</code>, 8 expresiones de enlace</td><td>decidir qué servidor usar</td></tr>
+<tr><td><b><code>ServerFinder</code></b></td><td>core:session</td><td><code>watch(exclude): Flow&lt;List&lt;FoundServer&gt;&gt;</code> (mDNS ∪ subred, sin repetidos por token, comprobados, del más antiguo al más nuevo); <code>first(timeout, exclude)</code>; <code>locate(token, ips, deadline)</code></td><td><code>existingServer</code>, <code>watchForServers</code>, directorio de <code>SendSession</code>, <code>RelayProbe</code>, <code>handoffLink</code></td><td>unirse a la Wi-Fi (Android, sigue en la app), BLE cercanos</td></tr>
+<tr><td><b><code>SessionState</code> como única verdad</b></td><td>core:session</td><td><code>Sharing(…, hostChatUrl, inheritedFrom, localAddress)</code>; <code>Finished(reason)</code> con <code>Yielded(to)</code>; <code>dismiss()</code> para aceptar un final</td><td>7 flujos y variables sueltos, <code>chatReady</code>, <code>wasSharing</code></td><td>navegación (eso es de la app)</td></tr>
+<tr><td><b>Entradas únicas de la app</b></td><td>app</td><td><code>startSession(files, mode, takeover?)</code>, <code>stopSession()</code> (siempre en <code>appScope</code>), <code>visit: StateFlow&lt;Visit?&gt;</code> con <code>enterVisit</code>/<code>leaveVisit</code></td><td><code>startSharing</code>/<code>takeOver</code>, 4 caminos de parada, <code>openRooms</code>/<code>closeRooms</code>/salidas sueltas</td><td>lógica de red</td></tr>
+<tr><td><b><code>FileAccess</code></b></td><td>app</td><td><code>open(uris, persist)</code>, <code>release(uri, holder)</code> con recuento</td><td>4 aperturas de URI, 2 dueños de permisos, <code>hostFiles</code>, <code>persisted</code></td><td>servir archivos</td></tr>
+</table>
+<p><b>Ajustes menores:</b></p>
+<ul>
+  <li>Autoría por pase también en <code>/ref</code>.</li>
+  <li>Una vista de archivo para la galería y para las citas.</li>
+  <li>Un solo escritor del interruptor de subidas.</li>
+  <li>Una regla de nick.</li>
+  <li>Ayudante común de notificación para los dos servicios.</li>
+  <li>Errores del servidor con código, no por frase.</li>
+</ul>
+<pre class="mermaid">
+flowchart TB
+  subgraph app
+    UI[Pantallas] --> APP[SendoApplication<br/>startSession · stopSession · visit · FileAccess]
+  end
+  subgraph session[core:session]
+    SESS[SendSession<br/>SessionState = única verdad]
+    FIND[ServerFinder<br/>watch · first · locate]
+  end
+  subgraph network[core:network]
+    BEA[SendoBeacon · SendoLink]
+    NSD[NsdDiscovery]
+  end
+  APP --> SESS
+  APP --> FIND
+  SESS --> FIND
+  FIND --> NSD
+  FIND --> BEA
+  WEB[sendo.html] -. "mismo contrato: puertos y token inyectados" .-> BEA
+</pre>
+
+<h2 id="plan">13. Plan de cambios</h2>
+<p>Ordenado por la prioridad pedida: primero las duplicidades que causan comportamientos distintos,
+luego estados y ciclo de vida, y al final lo menor. Cada paso es un commit con pruebas.</p>
+<table>
+<tr><th>#</th><th>Cambio</th><th>Archivos</th><th>Se elimina</th><th>Riesgo</th><th>Pruebas</th></tr>
+<tr><td>R1</td><td><b><code>SendoBeacon</code> + <code>SendoLink</code></b>: un lector de <code>/sendo</code>, un rango de puertos, una regla de enlace. Arregla <code>:-1</code>, puertos y el efecto lateral de <code>reachable</code>.</td><td><code>SubnetProbe</code>, <code>Discovery</code>, <code>Relay</code>, <code>NetworkDirectory</code>, <code>ReferenceSharing</code>, <code>ChatWebScreen</code>, <code>MainActivity</code>, <code>KtorTransferServer</code>; <code>sendo.html</code> con puertos inyectados</td><td>2 lectores, <code>reachable</code>, 6 expresiones</td><td><span class="tag m">medio</span></td><td>unitarias de lector y enlace (casos de los 8 sitios actuales), <code>SubnetProbeTest</code>, <code>RelayTest</code></td></tr>
+<tr><td>R2</td><td><b><code>ServerFinder</code></b> en <code>core:session</code>; la app y la sesión lo usan. Regla única: el más antiguo que responda.</td><td>nuevo <code>ServerFinder.kt</code>; <code>SendoApplication</code> (<code>existingServer</code>, <code>lookForLocalServer</code>, <code>watchForServers</code>, <code>joinWifi</code>, <code>handoffLink</code>), <code>SendSession</code> (directorio), <code>Relay</code> (<code>RelayProbe</code>)</td><td>~150 líneas de orquestación en la app</td><td><span class="tag m">medio</span></td><td>pruebas del buscador con mDNS y sonda falsos (orden, sin repetidos, excluirse, ventana de tiempo); sesión: ceder por subred</td></tr>
+<tr><td>R3</td><td><b>Estado único de la sesión</b>: los flujos sueltos dentro de <code>Sharing</code>/<code>Finished</code>; <code>dismiss()</code>.</td><td><code>SessionState</code>, <code>SendSession</code>, <code>MainActivity</code>, <code>SendScreen</code></td><td><code>_hostChatUrl, _inheritedFrom, _localAddress, _yieldedTo, link, localNetwork, chatReady, wasSharing</code></td><td><span class="tag m">medio</span></td><td>pruebas de sesión existentes adaptadas + nuevas para <code>Yielded</code> y <code>dismiss</code>; app: compilar + prueba en móvil</td></tr>
+<tr><td>R4</td><td><b>Entradas únicas en la app</b>: <code>startSession</code>, <code>stopSession</code> en <code>appScope</code>, <code>visit</code> con <code>leaveVisit</code> (también al tomar el relevo); <code>SharingService.onDestroy</code> para las referencias.</td><td><code>SendoApplication</code>, <code>MainActivity</code>, <code>TransferService</code>, <code>SharingService</code></td><td><code>startSharing</code>/<code>takeOver</code> duplicados, 3 salidas de visita</td><td><span class="tag a">alto</span> (app sin pruebas)</td><td>compilar + lint; prueba manual en móvil con lista</td></tr>
+<tr><td>R5</td><td><b>Perfil hacia la sesión</b> como un único flujo, aplicando solo lo que cambia; <code>station</code> de una sola fuente; quitar <code>routerSsid/Password</code>.</td><td><code>SendoApplication</code>, <code>SendSession</code>, <code>TransferService</code>, <code>ProfileStore</code></td><td>copias de <code>station</code>, reanuncio al cambiar la letra</td><td><span class="tag b">bajo</span></td><td>prueba de sesión</td></tr>
+<tr><td>R6</td><td><b><code>FileAccess</code></b>: un dueño de los permisos de URI.</td><td><code>MainActivity</code>, <code>ReferenceSharing</code>, <code>SendoApplication</code>, <code>SharedHistory</code></td><td>4 aperturas, 2 liberaciones, <code>hostFiles</code>, <code>persisted</code></td><td><span class="tag a">alto</span> (permisos reales)</td><td>compilar + prueba en móvil</td></tr>
+<tr><td>R7</td><td><b>Autoría y vista de archivo</b>: pase en <code>/ref</code>; una vista para galería y citas; un escritor de subidas; regla de nick.</td><td><code>ReferenceRoutes</code>, <code>ReferenceClient</code>, <code>ReceptorPage</code>, <code>ChatRooms</code>, <code>SendSession</code>, <code>Uploads</code></td><td>autoría por nick, 2 vistas</td><td><span class="tag m">medio</span></td><td>pruebas de rutas y de sala</td></tr>
+<tr><td>R8</td><td><b>Menores</b>: ayudante de servicios; errores con código; <code>attempt</code> en <code>ReferenceClient:116</code>; sala principal con un solo nombre.</td><td>servicios, <code>Uploads</code>, <code>i18n.js</code></td><td>copias</td><td><span class="tag b">bajo</span></td><td>pruebas existentes</td></tr>
+<tr><td>R9</td><td><i>Opcional:</i> dividir <code>ChatHub</code> (pases, copia, puente, comandos).</td><td><code>core:chat</code></td><td>—</td><td><span class="tag b">bajo</span> (43 pruebas)</td><td>las 43 de chat</td></tr>
+</table>
+<p class="muted">Fuera de este plan, con decisión propia: S3 (archivos de salas privadas) y los chats
+privados 1 a 1.</p>
+
+<h2 id="hecho">14. Ya hecho (primera ronda) y pruebas</h2>
+<table>
+<tr><th>Commit</th><th>Cambio</th><th>Archivos</th></tr>
+<tr><td><code>f7ee9e8</code></td><td>Sin HTML ejecutable en el servidor (S1); enlace legible solo desde la red local y WebSocket con <code>Origin</code> (S2)</td><td><code>ServedFileContent, TransferRoutes, ChatRoutes, LocalOrigin</code></td></tr>
+<tr><td><code>9d013a2</code></td><td>Expulsar quita la entrada a sala privada (C1); ritmo en entradas y pases (C2); un <code>TokenBucket</code></td><td><code>ChatHub</code></td></tr>
+<tr><td><code>35b82fa</code></td><td>La sesión nueva espera a la vieja (N1); <code>stop()</code> sin carrera (N2); <code>attempt</code> (N5)</td><td><code>SendSession, ReferenceClient, Attempt</code></td></tr>
+<tr><td><code>6f7e6a6</code></td><td>Perfil desde el arranque (P1); aviso Wi-Fi (P2); servicio protegido (P3); historial atómico (P4)</td><td><code>SendoApplication, MainActivity, ReferenceSharing, SharedHistory</code></td></tr>
+<tr><td><code>6ab5f50</code></td><td>Código muerto comprobado</td><td>12 archivos</td></tr>
+<tr><td><code>4de3439</code></td><td>Ayudantes repetidos en un solo sitio</td><td><code>ChatHub, Common.kt</code> y 8 más</td></tr>
+</table>
+<p><b>Pruebas:</b> <code>./gradlew lint testDebugUnitTest assembleDebug</code> y ktlint en verde: 219 pruebas,
+0 fallos, 1 saltada (<code>WebDemo</code>). Lint sin errores y con los mismos avisos que al empezar.
+<code>node --check</code> de las páginas. <b>No verificado:</b> la app no tiene pruebas y nada se ha
+probado en un móvil.</p>
+
+<h2 id="final">15. Arquitectura final</h2>
+<div class="card verdict">
+  <p><b>Pendiente.</b> La arquitectura final será la de la sección 12 cuando se aprueben y se hagan los
+  pasos R1-R9. Este apartado se actualizará con lo que de verdad quede, con su diagrama y sus
+  pruebas.</p>
+</div>
+
+</main>
+<script type="module">
+  // Diagramas: Mermaid desde su CDN. Sin conexión se ve el texto de cada diagrama, que también se lee.
+  import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+  mermaid.initialize({ startOnLoad: true, theme: 'dark', securityLevel: 'strict', flowchart: { htmlLabels: true } });
+</script>
+</body>
+</html>

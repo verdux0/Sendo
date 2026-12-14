@@ -37,3 +37,17 @@ cambia cómo piden archivos las páginas), N6 (rango de puertos), dividir `ChatH
 
 Cada etapa anota objetivo, archivos, cambios, pruebas, resultado y pendientes en
 `REFACTOR_LOG.md` (cambios) y `TEST_RESULTS.md` (pruebas).
+
+## Ronda 2 — auditoría integral (centralización)
+
+Encargo: auditoría por responsabilidades, flujos, diagramas, propuesta y plan; la refactorización
+**solo tras aprobación**. Documento completo: `auditoria-arquitectura.html` (abrir en navegador).
+Cobertura: `COVERAGE.md`.
+
+| Fase | Estado |
+|------|--------|
+| A Inspección · B Mapeo (3 agentes transversales) | hecha |
+| C Diagramas (6, Mermaid, comprobados en navegador) | hecha |
+| D Diagnóstico · E Propuesta y plan R1-R9 | hecha |
+| F Refactorización R1-R9 | **esperando aprobación** |
+| G Verificación · H HTML con arquitectura final | pendiente |
