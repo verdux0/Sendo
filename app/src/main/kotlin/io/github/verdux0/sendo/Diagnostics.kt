@@ -59,7 +59,7 @@ fun ColumnScope.DiagnosticsContent(
     }
     if (diagnosis != null && !running && diagnosis.signal != null) {
         val antenna = when (val a = diagnosis.antenna) {
-            AntennaCheck.Idle, AntennaCheck.Checking -> null
+            AntennaCheck.Idle -> null
             AntennaCheck.NoPermission -> stringResource(R.string.antenna_denied)
             AntennaCheck.Best -> stringResource(R.string.antenna_best)
             is AntennaCheck.Better -> stringResource(R.string.antenna_found, a.found.rssi, a.found.current)

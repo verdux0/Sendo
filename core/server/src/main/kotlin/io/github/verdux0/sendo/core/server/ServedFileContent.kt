@@ -26,8 +26,6 @@ class TransferProgress(
     var completed: Boolean = false
         private set
 
-    val sent: Long get() = furthest.get()
-
     internal fun reached(position: Long) {
         val now = furthest.updateAndGet { maxOf(it, position) }
         val last = lastReported.get()

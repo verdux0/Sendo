@@ -9,24 +9,15 @@ import androidx.compose.ui.res.stringResource
 
 /**
  * Aviso flotante Sí / No (v2): unirse a una red, compartir el servidor, volver a compartir
- * archivos, confirmar un cambio de nombre o contraseña… Tocar fuera o «atrás» cuenta como No,
- * salvo que [dismissIsNo] sea false (entonces no hace nada).
+ * archivos, confirmar un cambio de nombre o contraseña… Tocar fuera o «atrás» cuenta como No.
  */
 @Composable
-fun ConfirmDialog(
-    title: String,
-    text: String?,
-    onYes: () -> Unit,
-    onNo: () -> Unit,
-    yes: String = stringResource(R.string.yes),
-    no: String = stringResource(R.string.no),
-    dismissIsNo: Boolean = true,
-) {
+fun ConfirmDialog(title: String, text: String?, onYes: () -> Unit, onNo: () -> Unit) {
     AlertDialog(
-        onDismissRequest = { if (dismissIsNo) onNo() },
+        onDismissRequest = onNo,
         title = { Text(title) },
         text = text?.let { { Text(it) } },
-        confirmButton = { Button(onClick = onYes) { Text(yes) } },
-        dismissButton = { TextButton(onClick = onNo) { Text(no) } },
+        confirmButton = { Button(onClick = onYes) { Text(stringResource(R.string.yes)) } },
+        dismissButton = { TextButton(onClick = onNo) { Text(stringResource(R.string.no)) } },
     )
 }

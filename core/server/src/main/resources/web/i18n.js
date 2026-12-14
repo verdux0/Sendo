@@ -20,10 +20,10 @@
     'Lista': 'List', 'Cuadros': 'Grid', 'Vista': 'View', 'Ajustes': 'Settings', 'ajustes': 'settings',
     'Nickname': 'Nickname', 'Color del nombre': 'Name color', 'Tamaño de letra': 'Text size',
     // Chat: registro, índice y sala
-    'Tu nickname': 'Your nickname', 'Solo un apodo. Nada más.': 'Just a nickname. Nothing else.',
+    'Tu nickname': 'Your nickname',
     'Entrar': 'Enter', 'Salas': 'Rooms', 'Otros servidores': 'Other servers',
     'Chat + archivos. La sala es tuya.': 'Chat + files. The room is yours.',
-    'Aforo (personas)': 'Capacity (people)', 'Pueden subir archivos': 'Others can upload files',
+    'Aforo (personas)': 'Capacity (people)',
     'fotos-de-la-fiesta': 'party-photos',
     '‹ Salir': '‹ Leave', 'Salir de la sala': 'Leave the room', 'Chat': 'Chat', 'Archivos': 'Files',
     'Archivos de la sala': 'Room files', 'Archivos de #': 'Files of #', 'Crear sala': 'Create room', 'Mensaje': 'Message', 'El anfitrión se ha ido. Pasando al siguiente móvil…': 'The host left. Moving to the next phone…', 'El servidor se ha cerrado: ya no queda nadie con Sendo para seguir.': 'The server has closed: nobody with Sendo is left to carry on.', 'No encuentro al siguiente servidor. Si tienes su QR, escanéalo.': 'Cannot find the next server. If you have its QR, scan it.', 'QR para que otro se una': 'QR so others can join', 'Enviar': 'Send',
@@ -80,7 +80,6 @@
       '/rooms: list the rooms\n/join #room: join a room\n/part: leave the room\n/create #name [capacity]: create a room of yours (chat + files)\n/nick name: change your nickname\n/me action: say what you are doing\n/msg nick text: private message\n/who: who is in the room\nIf the room is yours: /topic text, /limit n, /kick nick, /ban nick, /unban nick, /mod nick, /unmod nick, /uploads yes|no, /private yes|no, /invite, /bridge yes|no, /close\nIn #ayuda: /slow, /share, /irc',
     // Páginas de ayuda
     '‹ Volver al chat': '‹ Back to chat', 'Ayuda · Sendo': 'Help · Sendo',
-    '¿Quieres que otro se una?': 'Want someone else to join?',
     'Enséñale esta pantalla. Primero se conecta a la Wi-Fi y luego abre Sendo con el segundo QR, desde la cámara del móvil. No hace falta instalar nada.': 'Show them this screen. First they join the Wi-Fi, then they open Sendo with the second QR, from the phone camera. Nothing to install.',
     '1. Conéctate a la Wi-Fi': '1. Join the Wi-Fi', '1. Conéctate a la misma Wi-Fi': '1. Join the same Wi-Fi',
     'Pide el nombre y la contraseña de la red a quien la ha montado.': 'Ask whoever set up the network for its name and password.',

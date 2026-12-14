@@ -72,7 +72,7 @@ internal fun HomeFrame(content: @Composable ColumnScope.() -> Unit) {
  * y no se pide nada más: ni nombre real, ni teléfono, ni correo.
  */
 @Composable
-fun NickScreen(initial: String, initialColor: String, onSave: (String, String) -> Unit, onCancel: (() -> Unit)?) {
+fun NickScreen(initial: String, initialColor: String, onSave: (String, String) -> Unit) {
     var text by rememberSaveable { mutableStateOf(initial) }
     var color by rememberSaveable { mutableStateOf(initialColor) }
     var tried by rememberSaveable { mutableStateOf(false) }
@@ -111,11 +111,6 @@ fun NickScreen(initial: String, initialColor: String, onSave: (String, String) -
             modifier = Modifier.fillMaxWidth().heightIn(min = BigButton),
         ) {
             Text(stringResource(R.string.nick_save))
-        }
-        if (onCancel != null) {
-            OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth().heightIn(min = BigButton)) {
-                Text(stringResource(R.string.cancel))
-            }
         }
     }
 }
@@ -162,8 +157,6 @@ class HomeActions(
 /** «Hay una antena mejor» (C5-17). */
 sealed interface AntennaCheck {
     data object Idle : AntennaCheck
-
-    data object Checking : AntennaCheck
 
     data object NoPermission : AntennaCheck
 

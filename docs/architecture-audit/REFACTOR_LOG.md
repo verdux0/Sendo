@@ -51,3 +51,16 @@
   Wi-Fi» mientras se busca en segundo plano.
 - Pendientes de app documentados y no tocados: P5 (relevo atado a la actividad), P6 (fugas de
   cámara QR), P7 (dividir `AppRoute`/`SendRoute`): sin pruebas de app, riesgo alto.
+
+## Etapa 3.5 — código muerto
+- Objetivo: quitar lo que nada usa, comprobado de nuevo con grep en `app/`, `core/` (Kotlin, HTML,
+  JS) justo antes de borrar.
+- Quitado: `Defaults.PORT`; `TransferProgress.sent`; `AntennaCheck.Checking`; parámetros `yes`,
+  `no`, `dismissIsNo` de `ConfirmDialog`; `ReferenceSharing.forget`; `onCancel` de `NickScreen`;
+  parámetros `chatReady` y `bridge` de `ServerSettings`; `helloSent` y CSS `.seg`, `.preview`,
+  `.visor .cargando` de `sendo.html`; dos claves sin uso y una repetida de `i18n.js`. (La rama
+  inalcanzable de `handle` ya se fue en 3.2.)
+- Se dejan: funciones que solo usan las pruebas (`ChatHub.roomIds/roomList/bridgeCount`,
+  `InterfaceResolver.pickForMode`, `SubnetProbe.find`): sirven para probar.
+- Pruebas: completa en verde, 219 (210 de partida + 9 nuevas), 0 fallos, 1 saltada; lint 0
+  errores (mismos avisos que la partida); ktlint limpio; `node --check` de las páginas.

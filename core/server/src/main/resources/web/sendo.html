@@ -64,13 +64,9 @@
   .rooms { display: grid; gap: 0.75rem; }
 
   .room { position: relative; }
-  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
-  .seg button { font: inherit; font-size: 0.95rem; background: transparent; color: var(--muted); border: 0; padding: 0.55rem 1rem; min-height: 2.75rem; cursor: pointer; }
-  .seg button[aria-pressed=true] { background: var(--green-dark); color: var(--green-light); }
   .colors { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.6rem 0; }
   .colors button { width: 2.75rem; height: 2.75rem; border-radius: 50%; border: 2px solid transparent; cursor: pointer; }
   .colors button[aria-pressed=true] { border-color: var(--text); box-shadow: 0 0 0 2px var(--bg) inset; }
-  .preview { font-family: var(--mono); margin: 0.3rem 0 0; }
   .qrbox { background: #fff; border-radius: 0.9rem; padding: 0.8rem; width: min(16rem, 80vw); margin: 0.75rem auto; }
   .qrbox svg { display: block; width: 100%; height: auto; }
   .peer .hash { font-size: 1.1rem; }
@@ -179,7 +175,6 @@
   .visor img { max-width: 100%; max-height: 100%; object-fit: contain; cursor: zoom-in; }
   .visor.real .lienzo { display: block; }
   .visor.real img { max-width: none; max-height: none; cursor: zoom-out; }
-  .visor .cargando { color: var(--muted); font-family: var(--mono); }
   /* v2: sugerencias al escribir ! (archivos) o @ (personas) */
   .sugerencias { max-height: 40vh; overflow-y: auto; border-top: 1px solid var(--line); background: rgba(15, 17, 15, 0.98); }
   .sugerencias[hidden] { display: none; }
@@ -415,7 +410,7 @@
   $('qrUnirse').href = helpHref('unirse');
 
   // ---------------------------------------------------------------- Conexión
-  var ws = null, retry = 1000, helloSent = false, leaving = false, fails = 0;
+  var ws = null, retry = 1000, leaving = false, fails = 0;
   // Tras tantos intentos seguidos se explica qué puede pasar (R7-02), sin dejar de reintentar.
   var FAILS_BEFORE_HELP = 6;
   // «Reintentando» con detalle (v2): qué se reintenta, desde hace cuánto y en qué intento va.
@@ -447,7 +442,6 @@
   function connect() {
     var proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
     ws = new WebSocket(proto + location.host + '/ws/' + TOKEN);
-    helloSent = false;
     ws.onopen = function () {
       retry = 1000;
       fails = 0;
@@ -538,7 +532,6 @@
     return false;
   }
   function hello(nick) {
-    helloSent = true;
     var msg = { t: 'hello' };
     var key = get(PASS_KEY);
     if (key) msg.key = key;

@@ -523,8 +523,6 @@ private fun ColumnScope.SharingContent(
 fun ColumnScope.ServerSettings(
     profile: Profile,
     uploadsAllowed: Boolean,
-    chatReady: Boolean,
-    bridge: BridgeUi,
     actions: SendActions,
     /** Red del local (router y repetidores): todos crean salas, sin interruptor (R7-08). */
     local: Boolean,

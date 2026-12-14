@@ -128,13 +128,6 @@ class ReferenceSharing(
         _active.value = null
     }
 
-    /** No volver a ofrecer lo compartido en [pageUrl] ni en su red. Fuera del hilo principal. */
-    fun forget(pageUrl: String) {
-        val (_, token) = serverOf(pageUrl) ?: return
-        val net = history.currentNetwork()
-        history.remove { e -> !e.host && (e.token == token || (net != null && e.net == net)) }
-    }
-
     private fun mine(token: String, net: String?) =
         history.load().filter { e -> !e.host && (e.token == token || (net != null && e.net == net)) }
 

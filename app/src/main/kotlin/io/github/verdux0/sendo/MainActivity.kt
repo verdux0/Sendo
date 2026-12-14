@@ -434,7 +434,6 @@ class MainActivity : ComponentActivity() {
                 initial = current.nick,
                 initialColor = current.color,
                 onSave = { nick, color -> app.setProfile(current.copy(nick = nick, color = color)) },
-                onCancel = null,
             )
 
             // Salas de otro servidor (visitante): barra de la app con volver y ⚙.
@@ -820,8 +819,6 @@ class MainActivity : ComponentActivity() {
                             ServerSettings(
                                 profile,
                                 uploadsAllowed,
-                                chatReady,
-                                bridgeUi,
                                 actions,
                                 local = sharing.net.mode == NetMode.SAME_WIFI,
                             ) {
