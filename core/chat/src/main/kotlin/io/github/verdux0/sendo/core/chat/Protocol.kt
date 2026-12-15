@@ -19,14 +19,15 @@ import kotlinx.serialization.json.putJsonArray
  * Del navegador al servidor:
  * - `hello {key?, nick?, color?}`: entrar con el pase guardado o registrar un nickname. Con el
  *   pase y otro nickname o color, los cambia.
- * - `say {room, text}`: un mensaje o un comando (`/join #sala`, `/kick neo`…).
+ * - `say {room, text, ref?}`: un mensaje o un comando (`/join #sala`, `/kick neo`…). Si el
+ *   servidor rechaza ese mensaje, el error lleva el mismo `ref` para que la página sepa cuál fue.
  * - `join {room, code?}` y `part {room}`: lo mismo que `/join` y `/part`, para los botones. El
  *   código es la invitación de una sala privada.
  */
 sealed interface ClientMessage {
     data class Hello(val key: String?, val nick: String?, val color: String? = null) : ClientMessage
 
-    data class Say(val room: String, val text: String) : ClientMessage
+    data class Say(val room: String, val text: String, val ref: String? = null) : ClientMessage
 
     data class Join(val room: String, val code: String? = null) : ClientMessage
 
@@ -36,13 +37,16 @@ sealed interface ClientMessage {
         /** Tamaño máximo de un mensaje del navegador; lo que pase de aquí se descarta sin leerlo. */
         const val MAX_FRAME_CHARS = 4_096
 
+        /** Referencia que pone la página a un mensaje: corta y sin nada que haya que escapar. */
+        private val REF = Regex("[A-Za-z0-9_-]{1,32}")
+
         fun parse(text: String): ClientMessage? {
             if (text.length > MAX_FRAME_CHARS) return null
             val obj = runCatching { Json.parseToJsonElement(text) as? JsonObject }.getOrNull() ?: return null
             fun str(name: String): String? = runCatching { obj[name]?.jsonPrimitive?.contentOrNull }.getOrNull()
             return when (str("t")) {
                 "hello" -> Hello(str("key"), str("nick"), str("color"))
-                "say" -> Say(str("room") ?: return null, str("text") ?: return null)
+                "say" -> Say(str("room") ?: return null, str("text") ?: return null, str("ref")?.takeIf(REF::matches))
                 "join" -> Join(str("room") ?: return null, str("code"))
                 "part" -> Part(str("room") ?: return null)
                 else -> null
@@ -249,7 +253,11 @@ object Out {
         put("reason", reason)
     }
 
-    fun error(text: String): String = obj("error") { put("text", text) }
+    /** [ref]: el del `say` rechazado, si lo traía. */
+    fun error(text: String, ref: String? = null): String = obj("error") {
+        put("text", text)
+        if (ref != null) put("ref", ref)
+    }
 
     /**
      * El servidor se apaga (R7-12). [state]: `closed` (no queda nadie con la app para seguir) o

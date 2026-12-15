@@ -2,10 +2,12 @@ package io.github.verdux0.sendo.core.chat
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -477,7 +479,7 @@ class ChatHubTest {
         a.say("sala", "/me baila")
         assertEquals("me", a.last("msg")?.str("kind"))
         a.say("sala", "linea\\nsegunda\\u202e")
-        assertEquals("linea segunda", a.last("msg")?.str("text"))
+        assertEquals("linea\nsegunda", a.last("msg")?.str("text"))
     }
 
     @Test
@@ -540,5 +542,53 @@ class ChatHubTest {
         ana.link.closed()
         assertTrue(hub.isPresent(id, "fiesta"))
         assertFalse(hub.isPresent("otro-id", "fiesta"))
+    }
+
+    /** Un `say` con [ref], escrito con el JSON de verdad para que los saltos de línea viajen escapados. */
+    private fun Client.sayWith(room: String, text: String, ref: String? = null) = link.receive(
+        buildJsonObject {
+            put("t", "say")
+            put("room", room)
+            put("text", text)
+            if (ref != null) put("ref", ref)
+        }.toString(),
+    )
+
+    @Test
+    fun rejectedMessageCarriesItsRef() {
+        val a = registered("ana")
+        a.say("ayuda", "/crear sala")
+        a.clear()
+        repeat(10) { a.sayWith("sala", "spam $it", ref = "m$it") }
+        val errors = a.of("error")
+        assertTrue(errors.isNotEmpty())
+        assertTrue(errors.all { it.str("text")!!.contains("rápido") && it.str("ref")!!.startsWith("m") })
+        assertEquals("m9", errors.last().str("ref"))
+        // Una referencia que no cumple se ignora; sin ella el error sale como siempre.
+        a.clear()
+        a.sayWith("sala", "otra", ref = "no vale")
+        assertNull(a.last("error")!!["ref"])
+        a.clear()
+        a.sayWith("sala", "x".repeat(1_000), ref = "largo")
+        assertEquals("largo", a.last("error")!!.str("ref"))
+    }
+
+    @Test
+    fun commandWithLineBreakIsOneLine() {
+        val a = registered("ana")
+        a.sayWith("ayuda", "/crear\nsegunda")
+        assertEquals(listOf("segunda"), created)
+    }
+
+    @Test
+    fun twoLineMessageKeepsItsLineBreak() {
+        val a = registered("ana")
+        a.say("ayuda", "/crear sala")
+        a.sayWith("sala", "hola\r\nque tal")
+        assertEquals(listOf("ana> hola\nque tal"), a.texts("sala"))
+        val b = registered("leo")
+        b.join("sala")
+        val history = b.last("joined")!!["history"]!!.jsonArray.map { it.jsonObject }
+        assertEquals(listOf("hola\nque tal"), history.map { it.str("text") })
     }
 }

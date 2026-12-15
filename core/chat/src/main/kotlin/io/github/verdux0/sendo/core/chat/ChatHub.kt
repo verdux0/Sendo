@@ -490,7 +490,7 @@ class ChatHub(
 
             is ClientMessage.Say -> conn.pass?.let { pass ->
                 listener.activity()
-                say(conn, pass, msg.room, msg.text)
+                say(conn, pass, msg.room, msg.text, msg.ref)
             } ?: conn.out(Out.needNick("missing"))
 
             is ClientMessage.Join -> withControl(conn) { pass -> join(conn, pass, msg.room, msg.code) }
@@ -535,13 +535,14 @@ class ChatHub(
         listener.activity()
     }
 
-    private fun say(conn: Conn, pass: Pass, roomRaw: String, raw: String) {
-        if (raw.length > limits.maxText * 2) return conn.out(Out.error("Mensaje demasiado largo."))
+    private fun say(conn: Conn, pass: Pass, roomRaw: String, raw: String, ref: String? = null) {
+        if (raw.length > limits.maxText * 2) return conn.out(Out.error("Mensaje demasiado largo.", ref))
         val text = Names.cleanMessage(raw, limits.maxText)
         if (text.isEmpty()) return
-        if (!conn.talk.take()) return conn.out(Out.error(SLOW_DOWN))
+        if (!conn.talk.take()) return conn.out(Out.error(SLOW_DOWN, ref))
         val roomId = Names.roomId(roomRaw) ?: roomRaw
-        if (text.startsWith("/")) return command(conn, pass, roomId, text)
+        // Los comandos van en una sola línea.
+        if (text.startsWith("/")) return command(conn, pass, roomId, text.replace('\n', ' '))
         val room = presentIn(conn, pass, roomId) ?: return
         if (room.help) {
             val reply = HelpBot.answer(text)

@@ -93,8 +93,73 @@ object Names {
     /** El nombre del servidor ya terminado, como etiqueta de `nombre.local`; null si queda vacío. */
     fun hostLabel(raw: String?): String? = typedHost(raw.orEmpty()).trim('-').takeIf { it.isNotEmpty() }
 
-    /** Mensaje de chat: sin caracteres de control (salvo que se convierten en espacio) ni invisibles. */
-    fun cleanMessage(raw: String, max: Int): String = cleanLine(raw, max)
+    /**
+     * Mensaje de chat: hasta [MESSAGE_LINES] líneas; los demás caracteres de control e invisibles
+     * pasan a espacio. La unión invisible (ZWJ) solo queda entre emojis y las etiquetas solo dentro
+     * de una bandera de subdivisión, para que no sirvan para esconder texto.
+     */
+    fun cleanMessage(raw: String, max: Int): String {
+        val text = raw.replace("\r\n", "\n").replace('\r', '\n')
+        val clean = StringBuilder(text.length)
+        var prev = -1
+        var inFlag = false
+        var i = 0
+        while (i < text.length) {
+            val cp = text.codePointAt(i)
+            i += Character.charCount(cp)
+            val next = if (i < text.length) text.codePointAt(i) else -1
+            val keep = when {
+                cp == '\n'.code -> true
+                cp == ZWJ -> joinsEmoji(prev) && isSymbol(next)
+                cp in TAGS -> inFlag
+                else -> !Character.isISOControl(cp) && Character.getType(cp) != Character.FORMAT.toInt()
+            }
+            if (keep) clean.appendCodePoint(cp) else clean.append(' ')
+            inFlag = cp == BLACK_FLAG || (inFlag && cp in TAGS)
+            prev = cp
+        }
+        val lines = mutableListOf<String>()
+        for (line in clean.split('\n').map { it.trimEnd() }) {
+            if (line.isEmpty() && (lines.isEmpty() || lines.last().isEmpty())) continue
+            lines += line
+        }
+        if (lines.lastOrNull()?.isEmpty() == true) lines.removeAt(lines.lastIndex)
+        if (lines.size > MESSAGE_LINES) {
+            val rest = lines.drop(MESSAGE_LINES - 1).filter { it.isNotBlank() }.joinToString(" ") { it.trim() }
+            lines.subList(MESSAGE_LINES - 1, lines.size).clear()
+            lines += rest
+        }
+        return cut(lines.joinToString("\n").trim(), max).trim()
+    }
+
+    /** Recorta a [max] caracteres sin partir un emoji por la mitad de un par ni dejar uniones sueltas. */
+    private fun cut(text: String, max: Int): String {
+        if (text.length <= max) return text
+        var end = max
+        if (end > 0 && Character.isHighSurrogate(text[end - 1])) end--
+        val out = StringBuilder(text.substring(0, end))
+        while (out.isNotEmpty()) {
+            val last = out.codePointBefore(out.length)
+            if (last != ZWJ && last != VS16 && (last !in TAGS || last == CANCEL_TAG)) break
+            out.setLength(out.length - Character.charCount(last))
+        }
+        return out.toString()
+    }
+
+    /** Lo que puede ir antes de una unión invisible: un emoji, su selector de variante o un tono de piel. */
+    private fun joinsEmoji(cp: Int) = isSymbol(cp) || cp == VS16 || cp in SKIN_TONES
+
+    private fun isSymbol(cp: Int) = cp >= 0 && Character.getType(cp) == Character.OTHER_SYMBOL.toInt()
+
+    /** Líneas que puede tener un mensaje; lo que sobra se une a la última. */
+    const val MESSAGE_LINES = 8
+
+    private const val ZWJ = 0x200D
+    private const val VS16 = 0xFE0F
+    private const val BLACK_FLAG = 0x1F3F4
+    private const val CANCEL_TAG = 0xE007F
+    private val TAGS = 0xE0020..0xE007F
+    private val SKIN_TONES = 0x1F3FB..0x1F3FF
 
     private const val NICK_SIGNS = "_-."
 }
