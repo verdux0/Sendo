@@ -275,6 +275,7 @@
   /* ASCII en fichas que se reparten el ancho: caben muchos a la vista. */
   .emo-wrap { display: flex; flex-wrap: wrap; gap: 0.25rem; padding-bottom: 0.3rem; }
   .emo-wrap::after { content: ''; flex: 100 1 auto; } /* la última fila no se estira */
+  .emo-wrap.mixto > button:not(.combo) { flex: none; width: 2.75rem; height: 2.5rem; background: none; border: 0; font-size: 1.45rem; line-height: 1; cursor: pointer; border-radius: 0.5rem; padding: 0; }
   .combo { flex: 1 1 auto; max-width: 100%; text-align: center; background: rgba(29, 58, 40, 0.25); border: 0; color: var(--text); font: inherit; font-size: 0.95rem; padding: 0.4rem 0.55rem; min-height: 2.5rem; cursor: pointer; border-radius: 0.5rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .subiendo { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0.6rem; font-size: 0.85rem; color: var(--muted); border-top: 1px solid var(--line); }
   .subiendo span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1680,15 +1681,52 @@
   // ---------------------------------------------------------------- Emojis y combos (v2)
   // La colección va pegada en la página (emojis.js): sin internet. Los combos son texto: cruzan el
   // puente igual que cualquier mensaje.
-  var RECENT_KEY = 'sendo:recientes';
+  // Historial: los emojis y ASCII que has enviado, el último primero y cada uno una sola vez. Una
+  // lista para las dos pestañas, guardada en este navegador.
+  var HISTORY_KEY = 'sendo:historial', HISTORY_MAX = 40;
   var emo = { tab: 'emojis', query: '' };
-  function recents() {
-    try { var r = JSON.parse(get(RECENT_KEY) || '[]'); return Array.isArray(r) ? r.slice(0, 32) : []; } catch (e) { return []; }
+  function history_() {
+    try { var r = JSON.parse(get(HISTORY_KEY) || '[]'); return Array.isArray(r) ? r.slice(0, HISTORY_MAX) : []; } catch (e) { return []; }
   }
-  function remember(text) {
-    var r = recents().filter(function (x) { return x !== text; });
-    r.unshift(text);
-    set(RECENT_KEY, JSON.stringify(r.slice(0, 32)));
+  var EMOJI = null;
+  try {
+    // Un emoji con sus variantes, tonos de piel y uniones (👨‍👩‍👧, ❤️‍🔥, 👋🏽).
+    EMOJI = new RegExp('\\p{Extended_Pictographic}(?:\\uFE0F|[\\u{1F3FB}-\\u{1F3FF}])*(?:\\u200D\\p{Extended_Pictographic}(?:\\uFE0F|[\\u{1F3FB}-\\u{1F3FF}])*)*', 'gu');
+  } catch (e) { /* navegador antiguo: el historial solo guarda ASCII */ }
+  var asciiSet = null;
+  /** Lo que hay en un mensaje enviado, en orden: primero los ASCII conocidos y luego los emojis sueltos. */
+  function sentPieces(text) {
+    var data = window.SENDO_EMOJIS;
+    if (!asciiSet && data) {
+      asciiSet = [];
+      data.combos.forEach(function (g) { g.items.forEach(function (c) { if (c.t.length > 2) asciiSet.push(c.t); }); });
+      asciiSet.sort(function (a, b) { return b.length - a.length; }); // los largos primero
+    }
+    var found = [];
+    (asciiSet || []).forEach(function (a) {
+      var at = text.indexOf(a);
+      if (at < 0) return;
+      found.push({ at: at, t: a });
+      text = text.split(a).join(' '); // sus emojis no cuentan aparte
+    });
+    if (EMOJI) {
+      EMOJI.lastIndex = 0;
+      var m;
+      while ((m = EMOJI.exec(text)) !== null) found.push({ at: m.index, t: m[0] });
+    }
+    found.sort(function (a, b) { return a.at - b.at; });
+    return found.map(function (f) { return f.t; });
+  }
+  function recordSent(text) {
+    var pieces = sentPieces(text);
+    if (!pieces.length) return;
+    var list = history_();
+    for (var i = pieces.length - 1; i >= 0; i--) {
+      var p = pieces[i];
+      list = list.filter(function (x) { return x !== p; });
+      list.unshift(p);
+    }
+    set(HISTORY_KEY, JSON.stringify(list.slice(0, HISTORY_MAX)));
   }
   function catLabel(c) { return I18N.en && c.en ? c.en : c.es; }
 
@@ -1707,7 +1745,7 @@
     return true;
   }
   function pickEmoji(text, combo) {
-    if (insertAtCursor(text, combo)) remember(text);
+    insertAtCursor(text, combo);
   }
 
   function emojiButton(e) {
@@ -1744,12 +1782,8 @@
       return;
     }
     var sections = [];
-    var rec = recents().filter(function (r) {
-      // En Emojis, los recientes que son un solo emoji; en Combos, los demás.
-      var single = r.length <= 8 && !/[A-Za-z0-9()\s]/.test(r);
-      return emo.tab === 'emojis' ? single : !single;
-    });
-    if (rec.length) sections.push({ title: T('Recientes'), items: rec });
+    var rec = history_();
+    if (rec.length) sections.push({ title: T('Enviados'), items: rec, mixed: true });
     var groups = emo.tab === 'emojis' ? data.emojis : data.combos;
     groups.forEach(function (g) {
       sections.push({
@@ -1760,8 +1794,13 @@
     sections.forEach(function (sec) {
       var title = el('div', 'emo-tit', sec.title);
       list.appendChild(title);
-      var box = el('div', emo.tab === 'emojis' ? 'emo-grid' : 'emo-wrap');
-      sec.items.forEach(function (it) { box.appendChild(emo.tab === 'emojis' ? emojiButton(it) : comboButton(it)); });
+      // El historial mezcla emojis y ASCII: cada uno con su forma, en la misma fila.
+      var grid = !sec.mixed && emo.tab === 'emojis';
+      var box = el('div', grid ? 'emo-grid' : 'emo-wrap' + (sec.mixed ? ' mixto' : ''));
+      sec.items.forEach(function (it) {
+        var single = sec.mixed ? !!(EMOJI && it.replace(EMOJI, '') === '') : emo.tab === 'emojis';
+        box.appendChild(single ? emojiButton(it) : comboButton(it));
+      });
       list.appendChild(box);
       var chip = el('button', '', sec.title);
       chip.type = 'button';
@@ -1924,6 +1963,7 @@
     var ref = 'm' + (++refSeq);
     if (!say(state.current, text, ref)) return;
     state.pending[ref] = { room: state.current, text: raw };
+    recordSent(raw);
     delete state.pending['m' + (refSeq - 20)];
     state.prefix = null;
     setText('');
