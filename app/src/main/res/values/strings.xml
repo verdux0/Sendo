@@ -54,7 +54,7 @@
     <string name="add_files">Añadir archivos</string>
     <string name="stop">Detener</string>
     <string name="allow_uploads">Subidas de visitantes</string>
-    <string name="allow_uploads_hint">Se borran al detener. Pulsa Guardar en lo que quieras.</string>
+    <string name="allow_uploads_hint">Para todas las salas sin ajuste propio (/subidas). Se borran al detener; pulsa Guardar en lo que quieras.</string>
     <plurals name="library_title">
         <item quantity="one">%1$d archivo compartido</item>
         <item quantity="many">%1$d archivos compartidos</item>

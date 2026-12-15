@@ -50,7 +50,7 @@
     <string name="add_files">Add files</string>
     <string name="stop">Stop</string>
     <string name="allow_uploads">Visitor uploads</string>
-    <string name="allow_uploads_hint">Deleted when you stop. Tap Save on what you want to keep.</string>
+    <string name="allow_uploads_hint">For every room without its own setting (/uploads). Deleted when you stop; tap Save on what you want to keep.</string>
     <plurals name="library_title">
         <item quantity="one">%1$d shared file</item>
         <item quantity="other">%1$d shared files</item>

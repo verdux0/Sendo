@@ -83,7 +83,11 @@ class ChatHub(
         var capacity: Int,
         val help: Boolean,
     ) {
-        var uploads = false
+        /**
+         * Ajuste de subidas propio de la sala, o null si usa el general del servidor (5b: el de la
+         * sala manda sobre el general, para abrir y para cerrar).
+         */
+        var ownUploads: Boolean? = null
         val mods = mutableSetOf<String>()
         val banned = mutableSetOf<String>()
         val history = ArrayDeque<Said>()
@@ -147,6 +151,9 @@ class ChatHub(
     private var serverName = Names.cleanLine(serverName, Names.SERVER_MAX).ifEmpty { DEFAULT_SERVER_NAME }
     private var allowRooms = true
     private var helpHidden = false
+
+    /** Ajuste general de subidas del servidor (lo pone su dueño en la app): el de las salas sin uno propio. */
+    private var uploadsDefault = false
 
     init {
         rooms[HelpBot.ROOM] = Room(HelpBot.ROOM, "Ayuda de Sendo", null, limits.maxCapacity * 10, help = true)
@@ -239,16 +246,24 @@ class ChatHub(
         broadcastRooms()
     }
 
-    /** Si la sala admite subidas de sus miembros (lo decide su dueño con `/subidas`). */
-    fun uploadsAllowed(roomId: String?): Boolean = synchronized(lock) { rooms[roomId]?.uploads == true }
+    /** Si la sala admite subidas: su ajuste propio (`/subidas`) o, si no tiene, el general. */
+    fun uploadsAllowed(roomId: String?): Boolean = synchronized(lock) { rooms[roomId]?.let(::uploadsOf) == true }
 
-    /** Para el dueño del servidor: activar las subidas de una sala suya desde la app. */
-    fun setHostRoomUploads(roomId: String, allowed: Boolean): Unit = synchronized(lock) {
-        val room = rooms[roomId] ?: return
-        val owner = passesByKey.values.firstOrNull { it.serverOwner } ?: return
-        if (room.ownerPassId != owner.id) return
-        setUploads(room, allowed)
+    /**
+     * Ajuste general de subidas del servidor (5b): vale para todas las salas sin ajuste propio.
+     * Cada sala que cambia lo avisa a su biblioteca y a quien esté dentro.
+     */
+    fun setUploadsDefault(allowed: Boolean): Unit = synchronized(lock) {
+        if (uploadsDefault == allowed) return
+        uploadsDefault = allowed
+        rooms.values.filter { !it.help && it.ownUploads == null }.forEach { room ->
+            listener.uploadsChanged(room.id, allowed)
+            broadcast(room, Out.notice(room.id, uploadsNotice(room)))
+        }
+        broadcastRooms()
     }
+
+    fun uploadsDefault(): Boolean = synchronized(lock) { uploadsDefault }
 
     fun roomIds(): List<String> = synchronized(lock) { rooms.keys.toList() }
 
@@ -288,6 +303,7 @@ class ChatHub(
             put("v", 1)
             put("server", serverName)
             put("allowRooms", allowRooms)
+            put("uploadsDefault", uploadsDefault)
             putJsonArray("passes") {
                 passesByKey.values.forEach { p ->
                     addJsonObject {
@@ -307,7 +323,7 @@ class ChatHub(
                         put("topic", r.topic)
                         r.ownerPassId?.let { put("owner", it) }
                         put("cap", r.capacity)
-                        put("uploads", r.uploads)
+                        r.ownUploads?.let { put("uploads", it) }
                         put("private", r.private)
                         r.invite?.let { put("invite", it) }
                         put("bridged", r.bridged)
@@ -348,6 +364,9 @@ class ChatHub(
             runCatching { get(name)?.jsonArray?.mapNotNull { it.jsonPrimitive.contentOrNull } }.getOrNull().orEmpty()
         root.s("server")?.let { serverName = Names.cleanLine(it, Names.SERVER_MAX).ifEmpty { DEFAULT_SERVER_NAME } }
         allowRooms = root.s("allowRooms") != "false"
+        // Las copias de antes de la 5b no traen el general: cada sala guardaba el suyo.
+        val legacy = root["uploadsDefault"] == null
+        uploadsDefault = root.s("uploadsDefault") == "true"
         val passes = runCatching { root["passes"]?.jsonArray }.getOrNull().orEmpty()
         passes.take(limits.maxPasses).forEach { el ->
             val o = runCatching { el.jsonObject }.getOrNull() ?: return@forEach
@@ -394,10 +413,12 @@ class ChatHub(
             }
             rooms[id] = room
             listener.roomCreated(id)
-            if (o.b("uploads")) {
-                room.uploads = true
-                listener.uploadsChanged(id, true)
+            room.ownUploads = when (o.s("uploads")) {
+                "true" -> true
+                "false" -> false
+                else -> if (legacy) false else null
             }
+            if (uploadsOf(room)) listener.uploadsChanged(id, true)
         }
         broadcastRooms()
         true
@@ -656,8 +677,11 @@ class ChatHub(
             }
 
             "subidas", "uploads" -> {
-                val on = yesNo(arg) ?: return conn.out(Out.error("Escribe /subidas si o /subidas no."))
-                setUploads(room, on)
+                val own = when {
+                    arg.lowercase() in DEFAULT_WORDS -> null
+                    else -> yesNo(arg) ?: return conn.out(Out.error(UPLOADS_USAGE))
+                }
+                setUploads(room, own)
             }
 
             "cerrar", "close" -> closeRoom(room)
@@ -716,11 +740,11 @@ class ChatHub(
             return conn.out(Out.error("Ya tienes ${limits.maxRoomsPerPass} salas."))
         }
         val cap = (capacity ?: limits.defaultCapacity).coerceIn(MIN_CAPACITY, limits.maxCapacity)
-        // 1.5: las salas nuevas admiten subidas; el dueño las cierra con /subidas no.
-        val room = Room(id, "", pass.id, cap, help = false).also { it.uploads = true }
+        // 5b: las salas nuevas siguen el ajuste general; su dueño lo cambia con /subidas.
+        val room = Room(id, "", pass.id, cap, help = false)
         rooms[id] = room
         listener.roomCreated(id)
-        listener.uploadsChanged(id, true)
+        if (uploadsDefault) listener.uploadsChanged(id, true)
         broadcastRooms()
         join(conn, pass, id)
     }
@@ -901,17 +925,29 @@ class ChatHub(
         broadcastRooms()
     }
 
-    private fun setUploads(room: Room, allowed: Boolean) {
-        room.uploads = allowed
-        listener.uploadsChanged(room.id, allowed)
-        broadcast(
-            room,
-            Out.notice(
-                room.id,
-                if (allowed) "Ya se pueden subir archivos a esta sala." else "Las subidas de esta sala están cerradas.",
-            ),
-        )
+    /** [own]: el ajuste propio de la sala, o null para volver al general del servidor. */
+    private fun setUploads(room: Room, own: Boolean?) {
+        val before = uploadsOf(room)
+        room.ownUploads = own
+        if (uploadsOf(room) != before) listener.uploadsChanged(room.id, uploadsOf(room))
+        broadcast(room, Out.notice(room.id, uploadsNotice(room)))
         broadcastRooms()
+    }
+
+    private fun uploadsOf(room: Room): Boolean = !room.help && (room.ownUploads ?: uploadsDefault)
+
+    private fun uploadsNotice(room: Room): String {
+        val state =
+            if (uploadsOf(
+                    room,
+                )
+            ) {
+                "Ya se pueden subir archivos a esta sala"
+            } else {
+                "Las subidas de esta sala están cerradas"
+            }
+        return state +
+            if (room.ownUploads == null) " (ajuste general del servidor)." else " (ajuste propio de la sala)."
     }
 
     // ---------------------------------------------------------------- Pases
@@ -993,7 +1029,8 @@ class ChatHub(
         count = if (room.help) 0 else passesIn(room).size,
         capacity = room.capacity,
         help = room.help,
-        uploads = room.uploads,
+        uploads = uploadsOf(room),
+        uploadsOwn = room.ownUploads != null,
         private = room.private,
         bridged = room.bridged,
     )
@@ -1051,6 +1088,10 @@ class ChatHub(
 
         /** 16 bytes = 128 bits: el pase no se puede adivinar. */
         private const val ID_BYTES = 16
+
+        /** `/subidas general`: la sala vuelve a usar el ajuste general del servidor. */
+        private val DEFAULT_WORDS = setOf("general", "defecto", "default", "auto")
+        private const val UPLOADS_USAGE = "Escribe /subidas si, /subidas no o /subidas general."
 
         /** Lo que admite un puente: más que una persona, porque junta a toda otra red. */
         private const val BRIDGE_BURST = 60

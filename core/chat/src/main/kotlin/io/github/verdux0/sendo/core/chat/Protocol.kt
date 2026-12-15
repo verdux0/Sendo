@@ -71,6 +71,8 @@ data class RoomInfo(
     val private: Boolean = false,
     /** Comparte mensajes con las salas del mismo nombre de otras redes, por el puente (C5-09). */
     val bridged: Boolean = false,
+    /** [uploads] sale del ajuste propio de la sala y no del general del servidor (5b). */
+    val uploadsOwn: Boolean = false,
 )
 
 /**
@@ -275,6 +277,7 @@ object Out {
         put("cap", r.capacity)
         put("help", r.help)
         put("uploads", r.uploads)
+        put("uploadsOwn", r.uploadsOwn)
         put("private", r.private)
         put("bridged", r.bridged)
     }

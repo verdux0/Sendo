@@ -29,7 +29,7 @@ object HelpBot {
         "/msg nick texto: mensaje privado",
         "/who: quién está en la sala",
         "Si la sala es tuya: /topic texto, /limit n, /kick nick, /ban nick, /unban nick, /mod nick, " +
-            "/unmod nick, /subidas si|no, /privada si|no, /invitar, /puente si|no, /cerrar",
+            "/unmod nick, /subidas si|no|general, /privada si|no, /invitar, /puente si|no, /cerrar",
         "En #ayuda: /lento, /unirse, /salas",
     ).joinToString("\n")
 

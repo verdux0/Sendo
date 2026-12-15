@@ -695,7 +695,9 @@
       var track = el('span', 'track');
       if (state.joined[r.id]) track.appendChild(el('span', 'tag on', T('dentro')));
       if (!r.help) track.appendChild(el('span', 'tag', r.count + '/' + r.cap));
-      if (r.uploads) track.appendChild(el('span', 'tag', T('subidas')));
+      // 5b: «· sala» si el ajuste es propio de la sala y no el general del servidor.
+      if (r.uploadsOwn) track.appendChild(el('span', 'tag', T(r.uploads ? 'subidas · sala' : 'sin subidas · sala')));
+      else if (r.uploads) track.appendChild(el('span', 'tag', T('subidas')));
       if (r.private) track.appendChild(el('span', 'tag', T('privada')));
       if (r.bridged) track.appendChild(el('span', 'tag', T('puente')));
       tags.appendChild(track);
@@ -788,7 +790,7 @@
     tools.textContent = '';
     var cmds = [];
     if (help) cmds = ['/comandos', '/lento', '/unirse', '/salas'];
-    else if (r.role === 'owner') cmds = ['/invitar', '/privada si', '/privada no', '/puente si', '/puente no', '/topic ', '/limit ', '/subidas si', '/subidas no', '/mod ', '/kick ', '/ban ', '/unban ', '/cerrar'];
+    else if (r.role === 'owner') cmds = ['/invitar', '/privada si', '/privada no', '/puente si', '/puente no', '/topic ', '/limit ', '/subidas si', '/subidas no', '/subidas general', '/mod ', '/kick ', '/ban ', '/unban ', '/cerrar'];
     else if (r.role === 'mod') cmds = ['/invitar', '/kick ', '/ban ', '/unban '];
     else cmds = ['/me ', '/msg ', '/who'];
     cmds.forEach(function (c) {

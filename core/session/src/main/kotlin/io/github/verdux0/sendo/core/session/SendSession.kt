@@ -581,7 +581,7 @@ class SendSession(
     fun setUploadsAllowed(allowed: Boolean) {
         if (currentChat.value?.restored == true) return
         currentLibrary.value?.setUploadsAllowed(allowed)
-        currentChat.value?.mainUploads(allowed)
+        currentChat.value?.uploadsDefault(allowed)
         ownerActivity.tryEmit(Unit)
     }
 

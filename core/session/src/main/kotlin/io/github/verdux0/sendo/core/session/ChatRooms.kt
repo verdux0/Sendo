@@ -103,8 +103,8 @@ internal class ChatRooms(
 
     fun library(roomId: String): SharedLibrary? = libraries[roomId]
 
-    /** El interruptor de subidas de la app manda en la sala principal. */
-    fun mainUploads(allowed: Boolean) = hub.setHostRoomUploads(MAIN_ROOM, allowed)
+    /** El interruptor de subidas de la app es el ajuste general: el de las salas sin uno propio (5b). */
+    fun uploadsDefault(allowed: Boolean) = hub.setUploadsDefault(allowed)
 
     override fun open(send: (String) -> Boolean, close: () -> Unit): ChatConnection {
         val link = hub.open(send, close)

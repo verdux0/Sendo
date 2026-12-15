@@ -391,12 +391,48 @@ class ChatHubTest {
     fun uploadsToggleIsReported() {
         val owner = registered("ana")
         owner.say("ayuda", "/crear fotos")
-        // Las salas nuevas nacen con subidas (1.5): el formulario ya no pregunta.
-        assertEquals(true, uploads["fotos"])
+        // 5b: las salas nuevas siguen el ajuste general del servidor (cerrado al empezar).
+        assertFalse(hub.uploadsAllowed("fotos"))
+        owner.say("fotos", "/subidas si")
         assertTrue(hub.uploadsAllowed("fotos"))
+        assertEquals(true, uploads["fotos"])
         owner.say("fotos", "/subidas no")
         assertFalse(hub.uploadsAllowed("fotos"))
         assertEquals(false, uploads["fotos"])
+    }
+
+    @Test
+    fun theRoomSettingBeatsTheServerDefaultBothWays() {
+        val owner = registered("ana")
+        owner.say("ayuda", "/crear abierta")
+        owner.say("ayuda", "/crear cerrada")
+        owner.say("ayuda", "/crear normal")
+        owner.say("abierta", "/subidas si")
+        owner.say("cerrada", "/subidas no")
+        hub.setUploadsDefault(true)
+        assertTrue(hub.uploadsAllowed("normal"))
+        assertEquals(true, uploads["normal"])
+        assertFalse("el propio cierra aunque el general abra", hub.uploadsAllowed("cerrada"))
+        hub.setUploadsDefault(false)
+        assertFalse(hub.uploadsAllowed("normal"))
+        assertTrue("el propio abre aunque el general cierre", hub.uploadsAllowed("abierta"))
+        assertFalse("#ayuda nunca admite subidas", hub.uploadsAllowed("ayuda"))
+        // La lista dice si el ajuste es propio o el general; /subidas general lo devuelve.
+        fun listed(id: String) = owner.last("rooms")!!["list"]!!.jsonArray
+            .map { it.jsonObject }.first { it.str("id") == id }
+        assertEquals("true", listed("abierta").str("uploadsOwn"))
+        assertEquals("false", listed("normal").str("uploadsOwn"))
+        owner.say("abierta", "/subidas general")
+        assertFalse(hub.uploadsAllowed("abierta"))
+        assertEquals("false", listed("abierta").str("uploadsOwn"))
+        assertTrue(owner.of("notice").any { "ajuste general del servidor" in it.str("text").orEmpty() })
+        // El relevo se lleva el general y los propios.
+        hub.setUploadsDefault(true)
+        val fresh = ChatHub().also { assertTrue(it.restore(hub.snapshot())) }
+        assertTrue(fresh.uploadsDefault())
+        assertTrue(fresh.uploadsAllowed("abierta"))
+        assertFalse(fresh.uploadsAllowed("cerrada"))
+        assertTrue(fresh.uploadsAllowed("normal"))
     }
 
     @Test

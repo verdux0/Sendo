@@ -32,7 +32,7 @@
     'Subes como': 'Uploading as',
     'Sin conexión: espera un momento.': 'No connection: wait a moment.',
     'Ese nickname no vale: de 2 a 20 letras o números, sin espacios.': 'That nickname is not valid: 2 to 20 letters or numbers, no spaces.',
-    'dentro': 'in', 'subidas': 'uploads', 'privada': 'private', 'puente': 'bridge',
+    'dentro': 'in', 'subidas': 'uploads', 'subidas · sala': 'uploads · room', 'sin subidas · sala': 'no uploads · room', 'privada': 'private', 'puente': 'bridge',
     'Ayuda y velocidad': 'Help and speed', 'Te responde el bot': 'The bot answers you',
     'Sin mensajes todavía. ': 'No messages yet. ', 'Otro servidor de esta red': 'Another server on this network',
     'En otro servidor de la red': 'On another server of the network',
@@ -49,7 +49,7 @@
     'Eso se hace dentro de una sala tuya.': 'That is done inside a room of yours.',
     'No hay nadie con ese nickname.': 'Nobody has that nickname.',
     'No puedes echar a esa persona.': 'You cannot remove that person.',
-    'Escribe /subidas si o /subidas no.': 'Type /uploads yes or /uploads no.',
+    'Escribe /subidas si, /subidas no o /subidas general.': 'Type /uploads yes, /uploads no or /uploads default.',
     'Escribe /privada si o /privada no.': 'Type /private yes or /private no.',
     'Escribe /puente si o /puente no.': 'Type /bridge yes or /bridge no.',
     'La sala es privada: solo con invitación.': 'The room is private: invitation only.',
@@ -62,8 +62,10 @@
     'No caben más salas en este servidor.': 'No room for more rooms on this server.',
     'Escribe el nombre de la sala, por ejemplo /join #fiesta.': 'Type the room name, for example /join #party.',
     'Escribe /msg nick texto.': 'Type /msg nick text.',
-    'Ya se pueden subir archivos a esta sala.': 'Files can now be uploaded to this room.',
-    'Las subidas de esta sala están cerradas.': 'Uploads to this room are closed.',
+    'Ya se pueden subir archivos a esta sala (ajuste general del servidor).': 'Files can now be uploaded to this room (server-wide setting).',
+    'Ya se pueden subir archivos a esta sala (ajuste propio de la sala).': 'Files can now be uploaded to this room (this room\'s own setting).',
+    'Las subidas de esta sala están cerradas (ajuste general del servidor).': 'Uploads to this room are closed (server-wide setting).',
+    'Las subidas de esta sala están cerradas (ajuste propio de la sala).': 'Uploads to this room are closed (this room\'s own setting).',
     'Solo el dueño de la sala puede hacer eso.': 'Only the room owner can do that.',
     'Solo el dueño de la sala y sus moderadores pueden hacer eso.': 'Only the room owner and their moderators can do that.',
     // Bot de #ayuda
@@ -76,8 +78,8 @@
     'Abre la prueba de velocidad:': 'Open the speed test:', 'Así se une alguien a la red:': 'This is how someone joins the network:',
     'Así funcionan las salas:': 'This is how rooms work:',
     'No te he entendido. Escribe /comandos para ver lo que puedo hacer.': 'I did not get that. Type /commands to see what I can do.',
-    '/salas: ver las salas\n/join #sala: entrar en una sala\n/part: salir de la sala\n/crear #nombre [aforo]: crear una sala tuya (chat + archivos)\n/nick nombre: cambiar tu nickname\n/me acción: contar lo que haces\n/msg nick texto: mensaje privado\n/who: quién está en la sala\nSi la sala es tuya: /topic texto, /limit n, /kick nick, /ban nick, /unban nick, /mod nick, /unmod nick, /subidas si|no, /privada si|no, /invitar, /puente si|no, /cerrar\nEn #ayuda: /lento, /unirse, /salas':
-      '/rooms: list the rooms\n/join #room: join a room\n/part: leave the room\n/create #name [capacity]: create a room of yours (chat + files)\n/nick name: change your nickname\n/me action: say what you are doing\n/msg nick text: private message\n/who: who is in the room\nIf the room is yours: /topic text, /limit n, /kick nick, /ban nick, /unban nick, /mod nick, /unmod nick, /uploads yes|no, /private yes|no, /invite, /bridge yes|no, /close\nIn #ayuda: /slow, /share, /irc',
+    '/salas: ver las salas\n/join #sala: entrar en una sala\n/part: salir de la sala\n/crear #nombre [aforo]: crear una sala tuya (chat + archivos)\n/nick nombre: cambiar tu nickname\n/me acción: contar lo que haces\n/msg nick texto: mensaje privado\n/who: quién está en la sala\nSi la sala es tuya: /topic texto, /limit n, /kick nick, /ban nick, /unban nick, /mod nick, /unmod nick, /subidas si|no|general, /privada si|no, /invitar, /puente si|no, /cerrar\nEn #ayuda: /lento, /unirse, /salas':
+      '/rooms: list the rooms\n/join #room: join a room\n/part: leave the room\n/create #name [capacity]: create a room of yours (chat + files)\n/nick name: change your nickname\n/me action: say what you are doing\n/msg nick text: private message\n/who: who is in the room\nIf the room is yours: /topic text, /limit n, /kick nick, /ban nick, /unban nick, /mod nick, /unmod nick, /uploads yes|no|default, /private yes|no, /invite, /bridge yes|no, /close\nIn #ayuda: /slow, /share, /irc',
     // Páginas de ayuda
     '‹ Volver al chat': '‹ Back to chat', 'Ayuda · Sendo': 'Help · Sendo',
     'Enséñale esta pantalla. Primero se conecta a la Wi-Fi y luego abre Sendo con el segundo QR, desde la cámara del móvil. No hace falta instalar nada.': 'Show them this screen. First they join the Wi-Fi, then they open Sendo with the second QR, from the phone camera. Nothing to install.',
@@ -165,7 +167,7 @@
   var CMD = {
     '/comandos': '/commands', '/lento': '/slow', '/unirse': '/share', '/salas': '/rooms', '/invitar': '/invite',
     '/privada si': '/private yes', '/privada no': '/private no', '/puente si': '/bridge yes', '/puente no': '/bridge no',
-    '/subidas si': '/uploads yes', '/subidas no': '/uploads no', '/cerrar': '/close', '/crear ': '/create '
+    '/subidas si': '/uploads yes', '/subidas no': '/uploads no', '/subidas general': '/uploads default', '/cerrar': '/close', '/crear ': '/create '
   };
 
   function t(s) {
