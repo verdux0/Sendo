@@ -103,6 +103,11 @@ fun NickScreen(initial: String, initialColor: String, onSave: (String, String) -
             keyboardActions = KeyboardActions(onDone = { submit() }),
             modifier = Modifier.fillMaxWidth(),
         )
+        Text(
+            stringResource(R.string.nick_private),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Text(stringResource(R.string.nick_color), style = MaterialTheme.typography.titleSmall)
         ColorPicker(selected = color.ifEmpty { clean?.let(Names::defaultColor).orEmpty() }, onPick = { color = it })
         Button(

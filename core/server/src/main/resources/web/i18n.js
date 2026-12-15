@@ -21,6 +21,7 @@
     'Nickname': 'Nickname', 'Color del nombre': 'Name color', 'Tamaño de letra': 'Text size',
     // Chat: registro, índice y sala
     'Tu nickname': 'Your nickname',
+    'No uses ningún nombre reconocible (ᵕ—ᴗ—)': "Don't use a recognizable name (ᵕ—ᴗ—)",
     'Entrar': 'Enter', 'Salas': 'Rooms', 'Otros servidores': 'Other servers',
     'Chat + archivos. La sala es tuya.': 'Chat + files. The room is yours.',
     'Aforo (personas)': 'Capacity (people)',

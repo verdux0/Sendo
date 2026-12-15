@@ -89,6 +89,7 @@
     <string name="nick_label">Nickname</string>
     <string name="nick_rules">%1$d to %2$d letters or numbers (_ - . allowed)</string>
     <string name="nick_save">Enter</string>
+    <string name="nick_private">Don\'t use a recognizable name (ᵕ—ᴗ—)</string>
     <string name="home_join">Join</string>
     <string name="home_create">Create</string>
     <string name="home_on_network">On this network</string>

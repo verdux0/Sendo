@@ -112,6 +112,7 @@ fun SettingsScreen(
                     label = { Text(stringResource(R.string.nick_label)) },
                     singleLine = true,
                     isError = clean == null,
+                    supportingText = { Text(stringResource(R.string.nick_private)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
                     modifier = Modifier.fillMaxWidth(),
                 )

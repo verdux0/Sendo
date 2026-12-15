@@ -96,6 +96,7 @@
     <string name="nick_label">Nickname</string>
     <string name="nick_rules">%1$d a %2$d letras o números (_ - . valen)</string>
     <string name="nick_save">Entrar</string>
+    <string name="nick_private">No uses ningún nombre reconocible (ᵕ—ᴗ—)</string>
     <string name="home_join">Unirse</string>
     <string name="home_create">Crear</string>
     <string name="home_on_network">En esta red</string>
