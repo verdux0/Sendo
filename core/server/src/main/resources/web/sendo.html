@@ -16,6 +16,7 @@
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; }
+  body { height: var(--alto, 100%); }
   /* Tamaño de letra elegido en Ajustes: todo va en rem y crece junto. */
   html { font-size: 100%; }
   html[data-texto="0"] { font-size: 88%; }
@@ -152,9 +153,8 @@
   .line.bot a { color: var(--accent); }
   .line.err { color: var(--danger); }
   .tools { display: flex; gap: 0.35rem; overflow-x: auto; padding: 0.35rem 0.75rem; scrollbar-width: none; }
-  .tools button { font: inherit; font-family: var(--mono); font-size: 0.9rem; white-space: nowrap; background: var(--card); color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0.5rem 0.9rem; min-height: 2.6rem; cursor: pointer; }
+  .tools button { font: inherit; font-family: var(--mono); font-size: 0.9rem; white-space: nowrap; background: var(--card); color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0.5rem 0.9rem; min-height: 2.75rem; cursor: pointer; }
   form.say { display: flex; gap: 0.5rem; padding: 0.5rem 0.75rem max(0.6rem, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
-  form.say input { font-family: var(--mono); }
   .prompt { font-family: var(--mono); color: var(--accent); align-self: center; }
   iframe.files { flex: 1; border: 0; width: 100%; background: var(--bg); }
   .members { padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--line); font-family: var(--mono); font-size: 0.85rem; display: flex; flex-wrap: wrap; gap: 0.35rem; }
@@ -194,6 +194,21 @@
   .sug .txt b { font-family: var(--mono); font-weight: 400; color: var(--accent); }
   .sug .txt small { display: block; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   form.say .clip { flex: none; min-width: 2.75rem; }
+  /* Compositor: el campo crece hasta cinco líneas y luego se desplaza por dentro. */
+  form.say { align-items: flex-end; }
+  form.say .clip, form.say .barra, form.say .prompt { align-self: flex-end; }
+  form.say .prompt { min-height: 3.25rem; display: flex; align-items: center; }
+  #texto {
+    flex: 1; min-width: 0; font: inherit; font-family: var(--mono); color: var(--text); background: #0a0c0a;
+    border: 1px solid #2f3631; border-radius: 0.75rem; padding: 0.75rem 0.8rem; line-height: 1.45;
+    min-height: 3.25rem; max-height: calc(5 * 1.45em + 1.6rem); resize: none; overflow-y: auto; display: block;
+  }
+  #texto:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(79, 224, 138, 0.12); }
+  form.say .barra { flex: none; min-width: 2.75rem; font-family: var(--mono); }
+  form.say .barra[aria-expanded=true] { border-color: var(--accent); color: var(--accent); }
+  #enviar:disabled { opacity: 0.45; cursor: default; }
+  /* Las líneas 2.ª y siguientes de un mensaje van sangradas y con borde: no pueden pasar por otro mensaje. */
+  .line .cont { display: block; min-height: 1.5em; margin-left: 1.2rem; padding-left: 0.6rem; border-left: 2px solid var(--line); }
   .mencion { color: var(--accent); background: rgba(79, 224, 138, 0.12); border-radius: 0.3rem; padding: 0 0.2rem; }
   .mencion.yo { color: var(--accent-text); background: var(--accent); }
   .menu-persona { position: fixed; z-index: 30; min-width: 13rem; background: var(--card); border: 1px solid var(--line); border-radius: 0.75rem; padding: 0.35rem; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); }
@@ -288,9 +303,10 @@
   <div class="sugerencias" id="sugerencias" role="listbox" aria-label="Sugerencias" hidden></div>
   <form class="say" id="formDecir">
     <button class="btn ghost small clip" id="citar" type="button" title="Citar un archivo de la sala" aria-label="Citar un archivo de la sala">📎</button>
+    <button class="btn ghost small barra" id="verComandos" type="button" title="Comandos" aria-label="Comandos" aria-expanded="false" aria-controls="herramientas">/</button>
     <span class="prompt">&gt;</span>
-    <input type="text" id="texto" maxlength="340" autocomplete="off" placeholder="Mensaje" aria-label="Mensaje">
-    <button class="btn small" type="submit">Enviar</button>
+    <textarea id="texto" rows="1" maxlength="340" autocomplete="off" placeholder="Mensaje" aria-label="Mensaje"></textarea>
+    <button class="btn small" id="enviar" type="submit" disabled>Enviar</button>
   </form>
 </section>
 
@@ -393,7 +409,9 @@
 
   var state = {
     me: null, server: '', canCreate: false, rooms: [], joined: {}, current: null, tab: 'chat',
-    wantedRooms: []
+    wantedRooms: [],
+    // v2: compositor. Borrador de cada sala, fila de comandos abierta y mensajes aún sin confirmar.
+    drafts: {}, toolsOpen: false, pending: {}
   };
   try { state.wantedRooms = JSON.parse(get(JOINED_KEY) || '[]'); } catch (e) {}
 
@@ -551,7 +569,11 @@
     if (color) msg.color = color;
     send(msg);
   }
-  function say(room, text) { return send({ t: 'say', room: room, text: text }); }
+  function say(room, text, ref) {
+    var msg = { t: 'say', room: room, text: text };
+    if (ref) msg.ref = ref;
+    return send(msg);
+  }
 
   // ---------------------------------------------------------------- Mensajes del servidor
   function handle(m) {
@@ -634,6 +656,7 @@
       case 'left': onLeft(m); break;
       case 'invite': showInvite(m); break;
       case 'error':
+        if (m.ref) restoreRejected(m.ref);
         if (state.current) addLine(state.current, { kind: 'err', text: '! ' + T(m.text) });
         else toast(m.text, true);
         break;
@@ -752,7 +775,13 @@
   function openRoom(id) {
     var r = state.joined[id];
     if (!r) return;
-    if (state.current !== id) state.filesOf = null;
+    if (state.current !== id) {
+      state.filesOf = null;
+      state.toolsOpen = false;
+      // Cada sala guarda su borrador: lo escrito en una no se cuela en otra.
+      saveDraft();
+      setText(state.drafts[id] || '');
+    }
     closePersonMenu();
     state.current = id;
     try { sessionStorage.setItem(CURRENT_KEY, id); } catch (e) {}
@@ -762,7 +791,7 @@
     setTab(r.info.help ? 'chat' : state.tab);
     if (!r.info.help) loadFileCount(id);
     renderLog();
-    $('texto').focus();
+    focusText();
   }
 
   function renderHeader() {
@@ -812,11 +841,25 @@
       b.addEventListener('click', function () {
         if (shown.slice(-1) === ' ') insert(shown);
         else { say(state.current, shown); }
+        if (!help) showTools(false);
       });
       tools.appendChild(b);
     });
-    tools.hidden = cmds.length === 0 || (state.tab === 'files' && !help);
+    // En #ayuda los comandos son la forma de usarla: siempre a la vista. En las demás, tras el botón «/».
+    $('verComandos').hidden = help || cmds.length === 0;
+    if (help) state.toolsOpen = true;
+    showTools(state.toolsOpen);
     $('texto').placeholder = help ? I18N.cmd('/comandos') : T('Mensaje');
+  }
+
+  /** La fila de comandos, abierta o cerrada (v2: libra alto para el chat cuando no hace falta). */
+  function showTools(open) {
+    var r = state.joined[state.current];
+    var help = !!(r && r.info.help);
+    state.toolsOpen = help || !!open;
+    var tools = $('herramientas');
+    tools.hidden = !tools.childNodes.length || !state.toolsOpen || (state.tab === 'files' && !help);
+    $('verComandos').setAttribute('aria-expanded', String(!tools.hidden));
   }
 
   function setTab(tab, animate) {
@@ -825,7 +868,8 @@
     var files = tab === 'files';
     $('tabChat').setAttribute('aria-pressed', String(!files));
     $('tabArchivos').setAttribute('aria-pressed', String(files));
-    $('log').hidden = files; $('formDecir').hidden = files; $('herramientas').hidden = files || !$('herramientas').childNodes.length;
+    $('log').hidden = files; $('formDecir').hidden = files;
+    showTools(state.toolsOpen);
     var frame = $('archivos');
     frame.hidden = !files;
     if (files) {
@@ -868,11 +912,31 @@
       .catch(function () {});
   }
 
-  // Al abrir el teclado la pantalla encoge (1.5.1): el último mensaje sigue a la vista.
-  window.addEventListener('resize', function () {
+  // Al abrir el teclado (o crecer el campo) el chat encoge. Solo se baja al final si ya se estaba
+  // al final: quien lee mensajes antiguos no pierde el sitio.
+  (function () {
     var log = $('log');
-    if (!$('sala').hidden && !log.hidden) log.scrollTop = log.scrollHeight;
-  });
+    var stick = true;
+    log.addEventListener('scroll', function () {
+      stick = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
+    }, { passive: true });
+    function keep() { if (stick && !$('sala').hidden && !log.hidden) log.scrollTop = log.scrollHeight; }
+    if (window.ResizeObserver) new ResizeObserver(keep).observe(log);
+    else window.addEventListener('resize', keep);
+  })();
+
+  // iPhone: Safari no encoge la página con el teclado (no entiende interactive-widget) y lo pone
+  // encima del campo. Se ajusta el alto al hueco visible. En Android ya coinciden y no cambia nada.
+  if (window.visualViewport) {
+    var fitViewport = function () {
+      var vv = window.visualViewport;
+      var root = document.documentElement;
+      if (vv.scale > 1.01 || Math.abs(window.innerHeight - vv.height) < 2) root.style.removeProperty('--alto');
+      else { root.style.setProperty('--alto', vv.height + 'px'); window.scrollTo(0, 0); }
+    };
+    window.visualViewport.addEventListener('resize', fitViewport);
+    window.visualViewport.addEventListener('scroll', fitViewport);
+  }
 
   // Deslizar: el dedo a la izquierda lleva a Archivos y a la derecha, al chat.
   window.sendoSwipe = function (dir) {
@@ -885,7 +949,7 @@
     var area = $('sala');
     area.addEventListener('touchstart', function (e) {
       var t = e.target;
-      if (e.touches.length !== 1 || (t.closest && t.closest('.tools, .bar, .tabs, .tags, input'))) { x0 = null; return; }
+      if (e.touches.length !== 1 || (t.closest && t.closest('.tools, .bar, .tabs, .tags, input, textarea'))) { x0 = null; return; }
       x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; t0 = Date.now();
     }, { passive: true });
     area.addEventListener('touchend', function (e) {
@@ -977,8 +1041,14 @@
     return null;
   }
 
+  /** Un mensaje de varias líneas: la primera va tras el nombre y las demás, sangradas debajo. */
   function rich(div, line) {
-    var text = line.text || '';
+    (line.text || '').split('\n').forEach(function (part, i) {
+      richPart(i ? div.appendChild(el('span', 'cont')) : div, part, line);
+    });
+  }
+
+  function richPart(div, text, line) {
     var last = 0;
     var m;
     CITA.lastIndex = 0;
@@ -1058,7 +1128,7 @@
     $('visor').hidden = true;
     $('visorImg').removeAttribute('src');
     if (!fromHistory) { try { history.back(); } catch (e) {} }
-    $('texto').focus();
+    focusText();
   }
   $('visorCerrar').addEventListener('click', function () { closeViewer(false); });
   $('visorImg').addEventListener('click', function () { $('visor').classList.toggle('real'); });
@@ -1168,6 +1238,7 @@
       var word = this.kind === '!' ? '!' + it.label : '@' + it.nick;
       t.value = t.value.slice(0, this.start) + word + ' ' + t.value.slice(this.end);
       var caret = this.start + word.length + 1;
+      composed();
       t.setSelectionRange(caret, caret);
       this.close();
       t.focus();
@@ -1236,6 +1307,21 @@
   $('texto').addEventListener('click', updateSuggestions);
   $('texto').addEventListener('blur', function () { setTimeout(function () { suggest.close(); pinsCompact(); }, 150); });
   $('texto').addEventListener('focus', pinsCompact);
+  // Intro: con teclado de ordenador envía (Mayús + Intro, nueva línea). En el móvil hace una línea
+  // nueva y se envía con el botón. Con sugerencias abiertas, Intro elige la marcada.
+  $('texto').addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
+    if (suggest.open && suggest.items.length) { e.preventDefault(); suggest.pick(); return; }
+    if (TOUCH || e.shiftKey) return;
+    e.preventDefault();
+    sendTyped();
+  });
+  $('texto').addEventListener('input', function () {
+    composed();
+    // Escribir «/» al principio abre la fila de comandos, para ver cuáles hay.
+    if (/^\/\S*$/.test(this.value)) showTools(true);
+  });
+  $('verComandos').addEventListener('click', function () { showTools(!state.toolsOpen); });
   $('texto').addEventListener('keydown', function (e) {
     if (!suggest.open) return;
     if (e.key === 'ArrowDown') { e.preventDefault(); suggest.move(1); }
@@ -1249,6 +1335,7 @@
     var pre = t.value.slice(0, pos);
     var add = (pre && !/\s$/.test(pre) ? ' ' : '') + '!';
     t.value = pre + add + t.value.slice(pos);
+    composed();
     t.focus();
     t.setSelectionRange(pos + add.length, pos + add.length);
     loadFiles(state.current, true, updateSuggestions);
@@ -1357,6 +1444,7 @@
     var t = $('texto');
     var v = t.value;
     t.value = v + (v && !/\s$/.test(v) ? ' ' : '') + word + ' ';
+    composed();
     t.focus();
     t.setSelectionRange(t.value.length, t.value.length);
   }
@@ -1368,10 +1456,61 @@
     addWord('!' + label);
   };
 
-  function insert(text) {
+  /**
+   * Pone un comando (/me, /msg ana…) delante de lo escrito, sin borrarlo. Si ya había otro comando
+   * puesto con este mismo botón, lo cambia: tocar /me y luego /msg no deja «/msg ana /me hola».
+   */
+  function insert(prefix) {
     var t = $('texto');
-    t.value = text;
+    var rest = t.value;
+    if (state.prefix && rest.indexOf(state.prefix) === 0) rest = rest.slice(state.prefix.length);
+    state.prefix = prefix;
+    setText(prefix + rest.replace(/^\s+/, ''));
     t.focus();
+    t.setSelectionRange(t.value.length, t.value.length);
+  }
+
+  /** Cambia el texto del campo y lo deja todo al día: alto, botón Enviar y borrador. */
+  function setText(v) {
+    $('texto').value = v;
+    composed();
+  }
+  /** Tras cualquier cambio del campo: crece con el texto (hasta cinco líneas, lo marca el CSS). */
+  function composed() {
+    var t = $('texto');
+    t.style.height = '';
+    if (t.scrollHeight > t.clientHeight) t.style.height = (t.scrollHeight + t.offsetHeight - t.clientHeight) + 'px';
+    $('enviar').disabled = !t.value.trim();
+    if (state.current) state.drafts[state.current] = t.value;
+  }
+  function saveDraft() {
+    if (state.current) state.drafts[state.current] = $('texto').value;
+  }
+  /** Con ratón se deja el cursor en el campo; en el móvil no, porque abriría el teclado sin pedirlo. */
+  var TOUCH = window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches;
+  function focusText() { if (!TOUCH) $('texto').focus(); }
+
+  /** El servidor rechazó un mensaje (vas muy rápido, muy largo): el texto vuelve a su sala. */
+  function restoreRejected(ref) {
+    var p = state.pending[ref];
+    if (!p) return;
+    delete state.pending[ref];
+    if (state.drafts[p.room]) return; // ya se está escribiendo otra cosa: no se pisa
+    if (p.room === state.current) setText(p.text);
+    else state.drafts[p.room] = p.text;
+  }
+  var refSeq = 0;
+  function sendTyped() {
+    var t = $('texto');
+    var raw = t.value.replace(/^\s+|\s+$/g, '');
+    var text = encodeCites(raw);
+    if (!text || !state.current) return;
+    var ref = 'm' + (++refSeq);
+    if (!say(state.current, text, ref)) return;
+    state.pending[ref] = { room: state.current, text: raw };
+    delete state.pending['m' + (refSeq - 20)];
+    state.prefix = null;
+    setText('');
   }
 
   // ---------------------------------------------------------------- Eventos
@@ -1386,13 +1525,11 @@
   $('formDecir').addEventListener('submit', function (e) {
     e.preventDefault();
     if (suggest.open && suggest.pick()) return;
-    var t = $('texto');
-    var text = encodeCites(t.value.trim());
-    if (!text || !state.current) return;
-    if (say(state.current, text)) t.value = '';
+    sendTyped();
   });
   // «‹ Salir» deja la sala: así quien se va deja de contar (el historial sigue en la sala).
   $('volver').addEventListener('click', function () {
+    saveDraft();
     if (state.current) send({ t: 'part', room: state.current });
     state.current = null;
     try { sessionStorage.removeItem(CURRENT_KEY); } catch (e) {}
