@@ -232,31 +232,26 @@
   .ico-btn.enviar:not(:disabled):active svg { transform: rotate(60deg) scale(0.9); fill: var(--accent); }
   /* Paneles bajo el chat (adjuntar, emojis): ocupan el sitio del teclado, no tapan mensajes. */
   .cajon { border-top: 1px solid var(--line); padding: 0.25rem; display: flex; flex-wrap: wrap; gap: 0.1rem; }
-  /* Adjuntar, como la bandeja de WhatsApp: una hoja con iconos redondos y el nombre debajo, en los
-     verdes de Sendo (cada uno con su tono para reconocerlo de un vistazo). */
-  #panelAdjuntar {
-    display: grid; grid-template-columns: repeat(auto-fill, minmax(4.6rem, 1fr)); gap: 0.9rem 0.25rem;
-    margin: 0.35rem 0.4rem; padding: 1.1rem 0.6rem 0.9rem; background: var(--card); border: 1px solid var(--line); border-radius: 1.2rem;
+  /* Adjuntar (v2): cápsula vertical del verde de Sendo que sale del clip, con su mismo ancho y un
+     pequeño hueco, como una cinta métrica que se despliega. Solo iconos, sin fondos propios. */
+  form.say { position: relative; }
+  .capsula {
+    position: absolute; left: 0.25rem; bottom: calc(100% + 0.4rem); z-index: 5; width: 2.9rem;
+    display: flex; flex-direction: column; align-items: center; padding: 0.45rem 0;
+    background: var(--accent); border-radius: 9999px; box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.45);
+    transform-origin: 50% 100%; animation: desplegar 0.16s ease-out;
   }
-  #panelAdjuntar button {
-    display: flex; flex-direction: column; align-items: center; gap: 0.4rem; background: none; border: 0; padding: 0;
-    color: var(--muted); font: inherit; font-size: 0.8rem; cursor: pointer;
+  .capsula button {
+    width: 2.9rem; height: 2.85rem; display: flex; align-items: center; justify-content: center;
+    background: none; border: 0; padding: 0; color: var(--accent-text); cursor: pointer;
   }
-  #panelAdjuntar button[hidden] { display: none; }
-  #panelAdjuntar .ico {
-    width: 3.4rem; height: 3.4rem; border-radius: 50%; display: flex; align-items: center; justify-content: center;
-    color: var(--bg); transition: transform 0.12s;
-  }
-  #panelAdjuntar .ico svg { width: 1.6rem; height: 1.6rem; }
-  #panelAdjuntar .c1 { background: #4fe08a; }
-  #panelAdjuntar .c2 { background: #3bbf75; }
-  #panelAdjuntar .c3 { background: #8ef0b5; }
-  #panelAdjuntar .c4 { background: #2a9d5e; }
-  #panelAdjuntar .c5 { background: none; color: var(--accent); border: 1.5px solid var(--accent); }
-  #panelAdjuntar button:active .ico { transform: scale(0.92); }
-  #panelAdjuntar button:focus-visible { outline: none; }
-  #panelAdjuntar button:focus-visible .ico { box-shadow: 0 0 0 3px rgba(79, 224, 138, 0.35); }
-  #panelAdjuntar .hint { grid-column: 1 / -1; margin: 0; text-align: center; }
+  .capsula button[hidden] { display: none; }
+  .capsula svg { width: 1.45rem; height: 1.45rem; transition: transform 0.12s; }
+  .capsula button:active svg { transform: scale(0.85); }
+  .capsula button:focus-visible { outline: none; }
+  .capsula button:focus-visible svg { transform: scale(1.15); }
+  @keyframes desplegar { from { transform: scaleY(0.2); opacity: 0; } to { transform: none; opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .capsula { animation: none; } }
   .cajon.emojis { display: flex; flex-direction: column; flex-wrap: nowrap; height: min(42vh, 19rem); padding: 0; gap: 0; }
   .emo-tabs { display: flex; align-items: center; gap: 0.1rem; padding: 0.2rem 0.25rem; }
   .emo-tabs button { background: none; border: 0; color: var(--muted); font: inherit; font-size: 0.9rem; padding: 0.5rem 0.7rem; min-height: 2.75rem; cursor: pointer; }
@@ -389,14 +384,6 @@
   <div class="sugerencias" id="sugerencias" role="listbox" aria-label="Sugerencias" hidden></div>
   <!-- v2: compositor. Un solo panel abierto a la vez: adjuntar o emojis. -->
   <div class="subiendo" id="subiendo" hidden><span id="subiendoTexto"></span><progress id="subiendoBarra" max="100" value="0"></progress></div>
-  <div class="cajon" id="panelAdjuntar" role="menu" aria-label="Adjuntar" hidden>
-    <button type="button" role="menuitem" data-subir="any"><span class="ico c1"><svg viewBox="0 0 24 24"><use href="#i-doc"/></svg></span>Archivo</button>
-    <button type="button" role="menuitem" data-subir="camera"><span class="ico c2"><svg viewBox="0 0 24 24"><use href="#i-camara"/></svg></span>Cámara</button>
-    <button type="button" role="menuitem" data-subir="image"><span class="ico c3"><svg viewBox="0 0 24 24"><use href="#i-foto"/></svg></span>Fotos</button>
-    <button type="button" role="menuitem" data-subir="audio"><span class="ico c4"><svg viewBox="0 0 24 24"><use href="#i-audio"/></svg></span>Audio</button>
-    <button type="button" role="menuitem" id="citar"><span class="ico c5"><svg viewBox="0 0 24 24"><use href="#i-citar"/></svg></span>Citar</button>
-    <p class="hint" id="sinSubidas" hidden>En esta sala no se pueden subir archivos.</p>
-  </div>
   <div class="cajon emojis" id="panelEmojis" hidden>
     <div class="emo-tabs" role="tablist">
       <button type="button" role="tab" id="tabEmojis" aria-selected="true">Emojis</button>
@@ -411,6 +398,14 @@
   <input type="file" id="subirAudio" accept="audio/*" multiple hidden>
   <input type="file" id="subirAny" multiple hidden>
   <form class="say" id="formDecir">
+    <!-- Adjuntar (v2): una cápsula vertical que sale del clip, solo con iconos. -->
+    <div class="capsula" id="panelAdjuntar" role="menu" aria-label="Adjuntar" hidden>
+      <button type="button" role="menuitem" id="citar" title="Citar un archivo" aria-label="Citar un archivo"><svg viewBox="0 0 24 24"><use href="#i-citar"/></svg></button>
+      <button type="button" role="menuitem" data-subir="audio" title="Audio" aria-label="Audio"><svg viewBox="0 0 24 24"><use href="#i-audio"/></svg></button>
+      <button type="button" role="menuitem" data-subir="image" title="Fotos" aria-label="Fotos"><svg viewBox="0 0 24 24"><use href="#i-foto"/></svg></button>
+      <button type="button" role="menuitem" data-subir="camera" title="Cámara" aria-label="Cámara"><svg viewBox="0 0 24 24"><use href="#i-camara"/></svg></button>
+      <button type="button" role="menuitem" data-subir="any" title="Archivo" aria-label="Archivo"><svg viewBox="0 0 24 24"><use href="#i-doc"/></svg></button>
+    </div>
     <button class="ico-btn" id="adjuntar" type="button" title="Adjuntar" aria-label="Adjuntar" aria-expanded="false" aria-controls="panelAdjuntar"><svg viewBox="0 0 24 24"><use href="#i-clip"/></svg></button>
     <textarea id="texto" rows="1" maxlength="340" autocomplete="off" placeholder="Mensaje" aria-label="Mensaje"></textarea>
     <button class="ico-btn" id="verEmojis" type="button" title="Emojis" aria-label="Emojis" aria-expanded="false" aria-controls="panelEmojis"><svg viewBox="0 0 24 24"><use href="#i-cara"/></svg></button>
@@ -1060,7 +1055,7 @@
     var area = $('sala');
     area.addEventListener('touchstart', function (e) {
       var t = e.target;
-      if (e.touches.length !== 1 || (t.closest && t.closest('.tools, .bar, .tabs, .tags, .cajon, input, textarea'))) { x0 = null; return; }
+      if (e.touches.length !== 1 || (t.closest && t.closest('.tools, .bar, .tabs, .tags, .cajon, .capsula, input, textarea'))) { x0 = null; return; }
       x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; t0 = Date.now();
     }, { passive: true });
     area.addEventListener('touchend', function (e) {
@@ -1526,13 +1521,22 @@
     $('verEmojis').setAttribute('aria-expanded', String(name === 'emojis'));
     if (name) {
       suggest.close();
-      if (TOUCH) $('texto').blur();
+      // El panel de emojis ocupa el sitio del teclado; la cápsula de adjuntar flota y no le estorba.
+      if (TOUCH && name === 'emojis') $('texto').blur();
       if (!was) { try { history.pushState({ panel: 1 }, ''); } catch (e) {} }
     } else if (was && !fromHistory) {
       try { history.back(); } catch (e) {}
     }
   }
   function inApp() { return !!(window.SendoApp && window.SendoApp.share); }
+  // La cápsula flota sobre el chat: tocar fuera o Escape la recoge.
+  document.addEventListener('pointerdown', function (e) {
+    if (state.panel !== 'adjuntar' || !e.target.closest) return;
+    if (!e.target.closest('#panelAdjuntar, #adjuntar')) openPanel(null);
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && state.panel === 'adjuntar') { openPanel(null); $('adjuntar').focus(); }
+  });
 
   $('adjuntar').addEventListener('click', function () {
     if (state.panel === 'adjuntar') { openPanel(null); return; }
@@ -1540,7 +1544,7 @@
     var u = state.uploads[state.current];
     var can = inApp() || !u || u.allowed;
     Array.prototype.forEach.call(document.querySelectorAll('[data-subir]'), function (b) { b.hidden = !can; });
-    $('sinSubidas').hidden = can;
+    if (!can) toast(T('En esta sala no se pueden subir archivos.'));
     openPanel('adjuntar');
   });
   Array.prototype.forEach.call(document.querySelectorAll('[data-subir]'), function (b) {
