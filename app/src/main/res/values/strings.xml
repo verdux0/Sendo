@@ -162,6 +162,7 @@
     <string name="settings_save">Guardar</string>
     <string name="settings_user">Usuario</string>
     <string name="settings_server">Servidor</string>
+    <string name="size_0">Pequeño</string>
     <string name="size_1">Normal</string>
     <string name="size_2">Grande</string>
     <string name="size_3">Muy grande</string>

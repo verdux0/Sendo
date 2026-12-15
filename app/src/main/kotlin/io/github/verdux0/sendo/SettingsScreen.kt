@@ -178,20 +178,20 @@ private fun ColorChooser(selected: String, onPick: (String) -> Unit) {
     }
 }
 
-/** Selector compacto del tamaño de letra: el elegido; al tocarlo, los cuatro. */
+/** Selector compacto del tamaño de letra: el elegido; al tocarlo, todos. */
 @Composable
 private fun SizeChooser(selected: Int, onPick: (Int) -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
-    val names = listOf(R.string.size_1, R.string.size_2, R.string.size_3, R.string.size_4)
+    val names = listOf(R.string.size_0, R.string.size_1, R.string.size_2, R.string.size_3, R.string.size_4)
     ChooserRow(stringResource(R.string.settings_text), open, onToggle = { open = !open }) {
         Text(
-            stringResource(names[(selected - 1).coerceIn(0, names.lastIndex)]),
+            stringResource(names[(selected - TEXT_SIZES.first).coerceIn(0, names.lastIndex)]),
             style = MaterialTheme.typography.titleMedium,
         )
     }
     if (open) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            (1..TEXT_SIZES).forEach { option ->
+            TEXT_SIZES.forEach { option ->
                 val chosen = option == selected
                 OutlinedButton(
                     onClick = {

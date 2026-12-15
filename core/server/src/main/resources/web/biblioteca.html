@@ -19,6 +19,7 @@
   body {
     margin: 0; background: var(--bg); color: var(--text); position: relative; min-height: 100vh;
   }
+  html[data-texto="0"] { font-size: 88%; }
   html[data-texto="2"] { font-size: 115%; }
   html[data-texto="3"] { font-size: 130%; }
   html[data-texto="4"] { font-size: 150%; }
@@ -211,7 +212,7 @@
 <script>
   // Tamaño de letra de Ajustes (lo guarda la página del chat en el mismo navegador).
   window.sendoText = function (t) {
-    if (/^[1-4]$/.test(t || '')) document.documentElement.setAttribute('data-texto', t);
+    if (/^[0-4]$/.test(t || '')) document.documentElement.setAttribute('data-texto', t);
   };
   try { window.sendoText(localStorage.getItem('sendo:texto')); } catch (e) {}
 (function () {

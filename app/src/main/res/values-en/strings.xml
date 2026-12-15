@@ -153,6 +153,7 @@
     <string name="settings_save">Save</string>
     <string name="settings_user">User</string>
     <string name="settings_server">Server</string>
+    <string name="size_0">Small</string>
     <string name="size_1">Normal</string>
     <string name="size_2">Large</string>
     <string name="size_3">Very large</string>

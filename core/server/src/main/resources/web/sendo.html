@@ -18,6 +18,7 @@
   html, body { height: 100%; }
   /* Tamaño de letra elegido en Ajustes: todo va en rem y crece junto. */
   html { font-size: 100%; }
+  html[data-texto="0"] { font-size: 88%; }
   html[data-texto="2"] { font-size: 115%; }
   html[data-texto="3"] { font-size: 130%; }
   html[data-texto="4"] { font-size: 150%; }
@@ -54,7 +55,7 @@
   .btn.ghost { background: rgba(22, 26, 23, 0.7); color: var(--text); border: 1px solid var(--line); }
   .btn.small { min-height: 2.75rem; padding: 0.5rem 0.95rem; font-size: 0.95rem; }
   .gear { width: 2.75rem; padding: 0; font-size: 1.7rem; line-height: 1; flex: none; }
-  .sizes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem; }
+  .sizes { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.5rem; }
   .sizes button { font: inherit; min-height: 3.25rem; border-radius: 0.85rem; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; }
   .sizes button[aria-pressed=true] { background: var(--green-dark); border-color: var(--accent); color: var(--green-light); }
   .btn.wide { width: 100%; }
@@ -299,6 +300,7 @@
     <div class="colors" id="coloresPerfil" role="group" aria-label="Color del nombre"></div>
     <label class="f">Tamaño de letra</label>
     <div class="sizes" id="tamanos" role="group" aria-label="Tamaño de letra">
+      <button type="button" data-t="0" style="font-size:0.75rem">A</button>
       <button type="button" data-t="1" style="font-size:0.9rem">A</button>
       <button type="button" data-t="2" style="font-size:1.05rem">A</button>
       <button type="button" data-t="3" style="font-size:1.25rem">A</button>
@@ -364,7 +366,7 @@
     if (params.get('pase')) set(PASS_KEY, params.get('pase'));
     if (params.get('nick')) { set(NICK_KEY, params.get('nick')); autoNick = params.get('nick'); }
     if (safeColor(params.get('color'))) set(COLOR_KEY, params.get('color'));
-    if (/^[1-4]$/.test(params.get('texto') || '')) set(TEXT_KEY, params.get('texto'));
+    if (/^[0-4]$/.test(params.get('texto') || '')) set(TEXT_KEY, params.get('texto'));
     if (params.get('app') === '1') { try { sessionStorage.setItem('sendo:app', '1'); } catch (e) {} }
     // QR de una sala: entrar en ella (con invitación si es privada) al conectar.
     if (params.get('sala')) pendingRoom = { id: params.get('sala'), code: params.get('inv') || null };
@@ -373,7 +375,7 @@
 
   try { if (sessionStorage.getItem('sendo:app') === '1') document.documentElement.classList.add('in-app'); } catch (e) {}
   function applyText(t) {
-    if (!/^[1-4]$/.test(t || '')) t = '1';
+    if (!/^[0-4]$/.test(t || '')) t = '1';
     document.documentElement.setAttribute('data-texto', t);
     var bs = document.querySelectorAll('#tamanos button');
     for (var i = 0; i < bs.length; i++) bs[i].setAttribute('aria-pressed', String(bs[i].getAttribute('data-t') === t));

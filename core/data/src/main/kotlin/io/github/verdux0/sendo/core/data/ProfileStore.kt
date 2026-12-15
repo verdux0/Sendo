@@ -19,7 +19,7 @@ data class Profile(
     val nick: String = "",
     /** Color del nickname, de la paleta del chat; vacío = el que le toque. */
     val color: String = "",
-    /** Tamaño de letra de Ajustes, de 1 (normal) a 4 (muy grande); vale para la app y el chat. */
+    /** Tamaño de letra de Ajustes, de 0 (pequeño) a 4 (enorme), 1 es el normal; vale para la app y el chat. */
     val textSize: Int = 1,
     val serverName: String = "",
     val allowRooms: Boolean = true,
@@ -29,10 +29,14 @@ data class Profile(
     val allowVisitors: Boolean = false,
 )
 
-/** Escala de letra de cada tamaño de Ajustes; la misma que usa la web del chat. */
-const val TEXT_SIZES = 4
+/**
+ * Tamaños de letra de Ajustes. El pequeño es el 0 para que los ya guardados (1 a 4) no cambien.
+ * La escala de cada uno es la misma que usa la web del chat.
+ */
+val TEXT_SIZES = 0..4
 
-fun textScale(size: Int): Float = when (size.coerceIn(1, TEXT_SIZES)) {
+fun textScale(size: Int): Float = when (size.coerceIn(TEXT_SIZES)) {
+    0 -> 0.88f
     2 -> 1.15f
     3 -> 1.3f
     4 -> 1.5f
@@ -46,7 +50,7 @@ class ProfileStore(context: Context) {
         Profile(
             nick = it[NICK].orEmpty(),
             color = it[COLOR].orEmpty(),
-            textSize = (it[TEXT_SIZE] ?: 1).coerceIn(1, TEXT_SIZES),
+            textSize = (it[TEXT_SIZE] ?: 1).coerceIn(TEXT_SIZES),
             serverName = it[SERVER].orEmpty(),
             allowRooms = it[ALLOW_ROOMS] ?: true,
             station = it[STATION] ?: false,
@@ -58,7 +62,7 @@ class ProfileStore(context: Context) {
         store.edit {
             it[NICK] = value.nick
             it[COLOR] = value.color
-            it[TEXT_SIZE] = value.textSize.coerceIn(1, TEXT_SIZES)
+            it[TEXT_SIZE] = value.textSize.coerceIn(TEXT_SIZES)
             it[SERVER] = value.serverName
             it[ALLOW_ROOMS] = value.allowRooms
             it[STATION] = value.station
