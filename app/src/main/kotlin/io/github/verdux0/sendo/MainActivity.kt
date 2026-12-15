@@ -158,7 +158,7 @@ class MainActivity : ComponentActivity() {
         val refsActive by app.references.active.collectAsState()
         // v2: «Subir archivos» del visitante dentro de la app: por referencia, sin subirlos.
         var sharingTo by remember { mutableStateOf<SharingTarget?>(null) }
-        val shareRefs = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        val shareRefs = rememberLauncherForActivityResult(PickFiles()) { uris ->
             val target = sharingTo
             sharingTo = null
             if (target != null && uris.isNotEmpty()) app.references.share(target.page, target.room, uris, target.pass)
@@ -560,7 +560,7 @@ class MainActivity : ComponentActivity() {
         var saving by remember { mutableStateOf<LibraryItem?>(null) }
 
         var addingToRoom by rememberSaveable { mutableStateOf("") }
-        val addFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        val addFiles = rememberLauncherForActivityResult(PickFiles()) { uris ->
             val room = addingToRoom
             addingToRoom = ""
             if (uris.isNotEmpty()) scope.launch { session.addFiles(readFiles(uris), room) }
