@@ -224,19 +224,39 @@
   .ico-btn svg { width: 1.55rem; height: 1.55rem; }
   .ico-btn:hover, .ico-btn[aria-expanded=true] { color: var(--accent); }
   .ico-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  /* Enviar: el hexágono del logo. Relleno cuando hay algo que mandar; solo el contorno, si no. */
   .ico-btn.enviar { color: var(--accent); }
-  .ico-btn.enviar svg { width: 1.8rem; height: 1.8rem; }
+  .ico-btn.enviar svg { width: 1.75rem; height: 1.75rem; fill: rgba(79, 224, 138, 0.25); transition: transform 0.15s, fill 0.15s; }
   .ico-btn.enviar:disabled { color: var(--dim); cursor: default; }
-  .ico-btn.enviar:not(:disabled):active svg { transform: rotate(-90deg); transition: transform 0.15s; }
+  .ico-btn.enviar:disabled svg { fill: none; }
+  .ico-btn.enviar:not(:disabled):active svg { transform: rotate(60deg) scale(0.9); fill: var(--accent); }
   /* Paneles bajo el chat (adjuntar, emojis): ocupan el sitio del teclado, no tapan mensajes. */
   .cajon { border-top: 1px solid var(--line); padding: 0.25rem; display: flex; flex-wrap: wrap; gap: 0.1rem; }
-  #panelAdjuntar button {
-    flex: 1 1 30%; min-height: 3.6rem; display: flex; flex-direction: column; align-items: center; justify-content: center;
-    gap: 0.15rem; background: none; border: 0; color: var(--text); font: inherit; font-size: 0.85rem; cursor: pointer; border-radius: 0.6rem;
+  /* Adjuntar, como la bandeja de WhatsApp: una hoja con iconos redondos y el nombre debajo, en los
+     verdes de Sendo (cada uno con su tono para reconocerlo de un vistazo). */
+  #panelAdjuntar {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(4.6rem, 1fr)); gap: 0.9rem 0.25rem;
+    margin: 0.35rem 0.4rem; padding: 1.1rem 0.6rem 0.9rem; background: var(--card); border: 1px solid var(--line); border-radius: 1.2rem;
   }
-  #panelAdjuntar button:hover, #panelAdjuntar button:focus-visible { background: rgba(29, 58, 40, 0.45); outline: none; }
-  #panelAdjuntar .ico { font-size: 1.4rem; line-height: 1; font-family: var(--mono); color: var(--accent); }
-  #panelAdjuntar .hint { flex-basis: 100%; margin: 0.2rem 0.5rem; }
+  #panelAdjuntar button {
+    display: flex; flex-direction: column; align-items: center; gap: 0.4rem; background: none; border: 0; padding: 0;
+    color: var(--muted); font: inherit; font-size: 0.8rem; cursor: pointer;
+  }
+  #panelAdjuntar button[hidden] { display: none; }
+  #panelAdjuntar .ico {
+    width: 3.4rem; height: 3.4rem; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    color: var(--bg); transition: transform 0.12s;
+  }
+  #panelAdjuntar .ico svg { width: 1.6rem; height: 1.6rem; }
+  #panelAdjuntar .c1 { background: #4fe08a; }
+  #panelAdjuntar .c2 { background: #3bbf75; }
+  #panelAdjuntar .c3 { background: #8ef0b5; }
+  #panelAdjuntar .c4 { background: #2a9d5e; }
+  #panelAdjuntar .c5 { background: none; color: var(--accent); border: 1.5px solid var(--accent); }
+  #panelAdjuntar button:active .ico { transform: scale(0.92); }
+  #panelAdjuntar button:focus-visible { outline: none; }
+  #panelAdjuntar button:focus-visible .ico { box-shadow: 0 0 0 3px rgba(79, 224, 138, 0.35); }
+  #panelAdjuntar .hint { grid-column: 1 / -1; margin: 0; text-align: center; }
   .cajon.emojis { display: flex; flex-direction: column; flex-wrap: nowrap; height: min(42vh, 19rem); padding: 0; gap: 0; }
   .emo-tabs { display: flex; align-items: center; gap: 0.1rem; padding: 0.2rem 0.25rem; }
   .emo-tabs button { background: none; border: 0; color: var(--muted); font: inherit; font-size: 0.9rem; padding: 0.5rem 0.7rem; min-height: 2.75rem; cursor: pointer; }
@@ -245,14 +265,22 @@
   .emo-tabs input:focus { outline: none; border-bottom-color: var(--accent); box-shadow: none; }
   .emo-cats { display: flex; gap: 0.1rem; overflow-x: auto; scrollbar-width: none; padding: 0 0.25rem; flex: none; }
   .emo-cats::-webkit-scrollbar { display: none; }
-  .emo-cats button { background: none; border: 0; color: var(--muted); font: inherit; font-size: 0.8rem; white-space: nowrap; padding: 0.35rem 0.6rem; min-height: 2.5rem; cursor: pointer; }
-  .emo-cats button[aria-pressed=true] { color: var(--accent); }
+  .emo-cats { gap: 0.3rem; padding: 0.15rem 0.35rem 0.35rem; }
+  .emo-cats button { background: none; border: 1px solid var(--line); border-radius: 999px; color: var(--text); font: inherit; font-size: 0.8rem; font-weight: 600; white-space: nowrap; padding: 0.3rem 0.75rem; min-height: 2.25rem; cursor: pointer; }
+  .emo-cats button[aria-pressed=true] { color: var(--accent-text); background: var(--accent); border-color: var(--accent); }
   .emo-lista { flex: 1; overflow-y: auto; padding: 0.2rem 0.25rem 0.4rem; overscroll-behavior: contain; }
   .emo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(2.75rem, 1fr)); }
   .emo-grid button { background: none; border: 0; font-size: 1.55rem; line-height: 1; height: 2.9rem; cursor: pointer; border-radius: 0.5rem; padding: 0; }
   .emo-grid button:hover, .emo-grid button:focus-visible, .combo:hover, .combo:focus-visible { background: rgba(29, 58, 40, 0.45); outline: none; }
-  .emo-tit { font-size: 0.75rem; color: var(--muted); padding: 0.5rem 0.3rem 0.2rem; }
-  .combo { display: block; width: 100%; text-align: left; background: none; border: 0; color: var(--text); font: inherit; font-size: 1.05rem; padding: 0.55rem 0.4rem; min-height: 2.75rem; cursor: pointer; border-radius: 0.5rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* Título de cada categoría: se queda arriba mientras se recorre la suya. */
+  .emo-tit {
+    position: sticky; top: -0.2rem; z-index: 1; background: var(--bg); color: var(--accent); font-size: 0.72rem; font-weight: 700;
+    letter-spacing: 0.08em; text-transform: uppercase; padding: 0.55rem 0.3rem 0.3rem; border-bottom: 1px solid #2d5c3f; margin-bottom: 0.3rem;
+  }
+  /* ASCII en fichas que se reparten el ancho: caben muchos a la vista. */
+  .emo-wrap { display: flex; flex-wrap: wrap; gap: 0.25rem; padding-bottom: 0.3rem; }
+  .emo-wrap::after { content: ''; flex: 100 1 auto; } /* la última fila no se estira */
+  .combo { flex: 1 1 auto; max-width: 100%; text-align: center; background: rgba(29, 58, 40, 0.25); border: 0; color: var(--text); font: inherit; font-size: 0.95rem; padding: 0.4rem 0.55rem; min-height: 2.5rem; cursor: pointer; border-radius: 0.5rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .subiendo { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0.6rem; font-size: 0.85rem; color: var(--muted); border-top: 1px solid var(--line); }
   .subiendo span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .subiendo progress { width: 6rem; accent-color: var(--accent); }
@@ -273,8 +301,13 @@
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="ico-lib" viewBox="0 0 24 24"><path d="M3.5 6.5 a1.5 1.5 0 0 1 1.5-1.5 h4.2 l2 2.2 h7.8 a1.5 1.5 0 0 1 1.5 1.5 v9.3 a1.5 1.5 0 0 1-1.5 1.5 h-14 a1.5 1.5 0 0 1-1.5-1.5Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M7.5 12.5 h9 M7.5 15.5 h6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
   <symbol id="logo" viewBox="0 0 30 30"><path d="M27.1,22.0 L15.0,29.0 L2.9,22.0 L2.9,8.0 L15.0,1.0 L27.1,8.0Z" fill="none" stroke="#4fe08a" stroke-width="1.2"/><path d="M15.6,15.0 L15.5,15.5 L15.1,15.8 L14.5,15.8 L14.0,15.4 L13.8,14.7 L14.0,13.9 L14.8,13.4 L15.9,13.4 L17.0,14.1 L17.4,15.5 L16.9,17.1 L15.3,18.3 L13.1,18.3 L11.0,16.8 L10.1,14.0 L11.2,10.7 L14.3,8.4 L18.8,8.4 L22.9,11.5 L24.8,17.1 L22.7,23.5 L16.4,28.1 L7.5,28.1" fill="none" stroke="#eef2ee" stroke-width="1.4" stroke-linecap="round"/></symbol>
-  <!-- Iconos del compositor (v2). La espiral de enviar es la del logo. -->
-  <symbol id="i-espiral" viewBox="6 7 20 22.5"><path d="M15.6,15.0 L15.5,15.5 L15.1,15.8 L14.5,15.8 L14.0,15.4 L13.8,14.7 L14.0,13.9 L14.8,13.4 L15.9,13.4 L17.0,14.1 L17.4,15.5 L16.9,17.1 L15.3,18.3 L13.1,18.3 L11.0,16.8 L10.1,14.0 L11.2,10.7 L14.3,8.4 L18.8,8.4 L22.9,11.5 L24.8,17.1 L22.7,23.5 L16.4,28.1 L7.5,28.1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <!-- Iconos del compositor (v2). El hexágono de enviar es el del logo. -->
+  <symbol id="i-hexagono" viewBox="0 0 30 30"><path d="M27.1,22.0 L15.0,29.0 L2.9,22.0 L2.9,8.0 L15.0,1.0 L27.1,8.0Z" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-foto" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="9.5" r="1.6"/><path d="m4 17 5-5 4 4 2.5-2.5L20 18"/></g></symbol>
+  <symbol id="i-camara" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 8.5A2 2 0 0 1 6 6.5h2l1.5-2h5l1.5 2h2a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><circle cx="12" cy="12.5" r="3.6"/></g></symbol>
+  <symbol id="i-audio" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 17.5V6l10-2v11.5"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="16.5" cy="15.5" r="2.5"/></g></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M14 3.5H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5z"/><path d="M14 3.5v5h5M8.5 13h7M8.5 16.5h5"/></g></symbol>
+  <symbol id="i-citar" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></g></symbol>
   <symbol id="i-clip" viewBox="0 0 24 24"><path d="M16.5 7 9 14.5a2.1 2.1 0 0 0 3 3L19.5 10a4.2 4.2 0 0 0-6-6L6 11.5a6.4 6.4 0 0 0 9 9l5-5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-cara" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M8.3 14.2a4.4 4.4 0 0 0 7.4 0"/></g><circle cx="9.2" cy="10" r="1.1" fill="currentColor"/><circle cx="14.8" cy="10" r="1.1" fill="currentColor"/></symbol>
 </svg>
@@ -357,17 +390,17 @@
   <!-- v2: compositor. Un solo panel abierto a la vez: adjuntar o emojis. -->
   <div class="subiendo" id="subiendo" hidden><span id="subiendoTexto"></span><progress id="subiendoBarra" max="100" value="0"></progress></div>
   <div class="cajon" id="panelAdjuntar" role="menu" aria-label="Adjuntar" hidden>
-    <button type="button" role="menuitem" data-subir="image"><span class="ico">🖼️</span>Fotos</button>
-    <button type="button" role="menuitem" data-subir="camera"><span class="ico">📷</span>Cámara</button>
-    <button type="button" role="menuitem" data-subir="audio"><span class="ico">🎵</span>Audio</button>
-    <button type="button" role="menuitem" data-subir="any"><span class="ico">📄</span>Archivo</button>
-    <button type="button" role="menuitem" id="citar"><span class="ico">!</span>Citar un archivo</button>
+    <button type="button" role="menuitem" data-subir="any"><span class="ico c1"><svg viewBox="0 0 24 24"><use href="#i-doc"/></svg></span>Archivo</button>
+    <button type="button" role="menuitem" data-subir="camera"><span class="ico c2"><svg viewBox="0 0 24 24"><use href="#i-camara"/></svg></span>Cámara</button>
+    <button type="button" role="menuitem" data-subir="image"><span class="ico c3"><svg viewBox="0 0 24 24"><use href="#i-foto"/></svg></span>Fotos</button>
+    <button type="button" role="menuitem" data-subir="audio"><span class="ico c4"><svg viewBox="0 0 24 24"><use href="#i-audio"/></svg></span>Audio</button>
+    <button type="button" role="menuitem" id="citar"><span class="ico c5"><svg viewBox="0 0 24 24"><use href="#i-citar"/></svg></span>Citar</button>
     <p class="hint" id="sinSubidas" hidden>En esta sala no se pueden subir archivos.</p>
   </div>
   <div class="cajon emojis" id="panelEmojis" hidden>
     <div class="emo-tabs" role="tablist">
       <button type="button" role="tab" id="tabEmojis" aria-selected="true">Emojis</button>
-      <button type="button" role="tab" id="tabCombos" aria-selected="false">Combos</button>
+      <button type="button" role="tab" id="tabCombos" aria-selected="false">ASCII</button>
       <input type="search" id="buscarEmoji" placeholder="Buscar" aria-label="Buscar" autocomplete="off">
     </div>
     <div class="emo-cats" id="emoCats"></div>
@@ -381,7 +414,7 @@
     <button class="ico-btn" id="adjuntar" type="button" title="Adjuntar" aria-label="Adjuntar" aria-expanded="false" aria-controls="panelAdjuntar"><svg viewBox="0 0 24 24"><use href="#i-clip"/></svg></button>
     <textarea id="texto" rows="1" maxlength="340" autocomplete="off" placeholder="Mensaje" aria-label="Mensaje"></textarea>
     <button class="ico-btn" id="verEmojis" type="button" title="Emojis" aria-label="Emojis" aria-expanded="false" aria-controls="panelEmojis"><svg viewBox="0 0 24 24"><use href="#i-cara"/></svg></button>
-    <button class="ico-btn enviar" id="enviar" type="submit" title="Enviar" aria-label="Enviar" disabled><svg viewBox="6 7 20 22.5"><use href="#i-espiral"/></svg></button>
+    <button class="ico-btn enviar" id="enviar" type="submit" title="Enviar" aria-label="Enviar" disabled><svg viewBox="0 0 30 30"><use href="#i-hexagono"/></svg></button>
   </form>
 </section>
 
@@ -1697,10 +1730,13 @@
       // El buscador mira los combos (los emojis sueltos ya los busca el teclado del móvil).
       var found = [];
       data.combos.forEach(function (g) {
-        g.items.forEach(function (c) { if (fold(c.k + ' ' + catLabel(g)).indexOf(q) >= 0) found.push(c.t); });
+        var group = (g.k || '') + ' ' + catLabel(g);
+        g.items.forEach(function (c) { if (fold((c.k || '') + ' ' + group).indexOf(q) >= 0) found.push(c.t); });
       });
-      if (!found.length) list.appendChild(el('div', 'emo-tit', T('Sin resultados.')));
-      found.forEach(function (t) { list.appendChild(comboButton(t)); });
+      if (!found.length) { list.appendChild(el('div', 'emo-tit', T('Sin resultados.'))); return; }
+      var wrap = el('div', 'emo-wrap');
+      found.forEach(function (t) { wrap.appendChild(comboButton(t)); });
+      list.appendChild(wrap);
       return;
     }
     var sections = [];
@@ -1720,12 +1756,15 @@
     sections.forEach(function (sec) {
       var title = el('div', 'emo-tit', sec.title);
       list.appendChild(title);
-      var box = el('div', emo.tab === 'emojis' ? 'emo-grid' : '');
+      var box = el('div', emo.tab === 'emojis' ? 'emo-grid' : 'emo-wrap');
       sec.items.forEach(function (it) { box.appendChild(emo.tab === 'emojis' ? emojiButton(it) : comboButton(it)); });
       list.appendChild(box);
       var chip = el('button', '', sec.title);
       chip.type = 'button';
-      chip.addEventListener('click', function () { list.scrollTop = title.offsetTop - list.offsetTop; });
+      chip.addEventListener('click', function () {
+        list.scrollTop = title.offsetTop - list.offsetTop;
+        Array.prototype.forEach.call(cats.children, function (c) { c.setAttribute('aria-pressed', String(c === chip)); });
+      });
       cats.appendChild(chip);
     });
     list.scrollTop = 0;

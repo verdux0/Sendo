@@ -22,7 +22,7 @@
     // Chat: registro, índice y sala
     'Tu nickname': 'Your nickname',
     // v2: compositor
-    'Adjuntar': 'Attach', 'Cámara': 'Camera', 'Archivo': 'File', 'Citar un archivo': 'Cite a file',
+    'Adjuntar': 'Attach', 'Citar': 'Cite', 'Cámara': 'Camera', 'Archivo': 'File', 'Citar un archivo': 'Cite a file',
     'En esta sala no se pueden subir archivos.': 'Uploads are off in this room.', 'Emojis': 'Emojis', 'Combos': 'Combos',
     'Buscar': 'Search', 'Recientes': 'Recent', 'Sin resultados.': 'No results.', 'No cabe en el mensaje.': 'It does not fit in the message.',
     'Espera a que acabe la subida anterior.': 'Wait for the previous upload to finish.', 'Mensaje · / comandos': 'Message · / commands',
