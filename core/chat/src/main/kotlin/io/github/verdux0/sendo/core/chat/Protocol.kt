@@ -73,6 +73,8 @@ data class RoomInfo(
     val bridged: Boolean = false,
     /** [uploads] sale del ajuste propio de la sala y no del general del servidor (5b). */
     val uploadsOwn: Boolean = false,
+    /** Nombre del servidor unido del que es la sala (5b); null si es de este. */
+    val origin: String? = null,
 )
 
 /**
@@ -278,12 +280,26 @@ object Out {
         put("help", r.help)
         put("uploads", r.uploads)
         put("uploadsOwn", r.uploadsOwn)
+        r.origin?.let { put("origin", it) }
         put("private", r.private)
         put("bridged", r.bridged)
     }
 
     /** Saludo entre servidores por el puente: dice cómo se llama este. */
     fun bridgeHello(server: String): String = obj("bhello") { put("server", server) }
+
+    /** Las salas de este servidor que cruzan el puente (5b): id, tema y nickname de quien la creó. */
+    fun bridgeRooms(list: List<Triple<String, String, String?>>): String = obj("brooms") {
+        putJsonArray("rooms") {
+            list.forEach { (id, topic, owner) ->
+                addJsonObject {
+                    put("id", id)
+                    put("topic", topic)
+                    owner?.let { put("owner", it) }
+                }
+            }
+        }
+    }
 
     /** Un mensaje de sala que cruza el puente. [id] evita que dé vueltas entre varios servidores. */
     fun bridgeMessage(id: String, room: String, server: String, said: Said): String = obj("bmsg") {

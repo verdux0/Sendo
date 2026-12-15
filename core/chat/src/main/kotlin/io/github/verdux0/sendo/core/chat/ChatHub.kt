@@ -3,6 +3,7 @@ package io.github.verdux0.sendo.core.chat
 import java.security.SecureRandom
 import java.util.Base64
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.addJsonObject
@@ -99,7 +100,16 @@ class ChatHub(
 
         /** Enlazada por el puente con las salas del mismo nombre de otras redes (C5-09). */
         var bridged = false
+
+        /**
+         * Sala de otro servidor unido (5b): llega por el puente y se va con él. Null si es de aquí.
+         * No tiene dueño en esta red ni subidas, y no entra en la copia del relevo.
+         */
+        var origin: Origin? = null
     }
+
+    /** De qué servidor unido es una sala y quién la creó allí (5b). */
+    private class Origin(val bridgeId: Long, val server: String, val creator: String?)
 
     /** Otro servidor unido por el puente. Solo intercambia mensajes de salas enlazadas. */
     private inner class Bridge(val id: Long, val send: (String) -> Boolean, val close: () -> Unit) : ChatLink {
@@ -107,11 +117,16 @@ class ChatHub(
         var open = true
         val bucket = TokenBucket(BRIDGE_BURST, BRIDGE_REFILL, clock)
 
+        /** La última lista de salas compartidas que se le mandó, para no repetirla. */
+        var announced: String? = null
+
         override fun receive(text: String) = synchronized(lock) { bridgeReceive(this, text) }
 
         override fun closed() = synchronized(lock) {
             open = false
             bridges.remove(id)
+            // 5b: al separarse, las salas del otro se van; lo que dijeron en las nuestras se queda.
+            rooms.values.filter { it.origin?.bridgeId == id }.forEach(::closeRoom)
             Unit
         }
     }
@@ -256,7 +271,7 @@ class ChatHub(
     fun setUploadsDefault(allowed: Boolean): Unit = synchronized(lock) {
         if (uploadsDefault == allowed) return
         uploadsDefault = allowed
-        rooms.values.filter { !it.help && it.ownUploads == null }.forEach { room ->
+        rooms.values.filter { !it.help && it.origin == null && it.ownUploads == null }.forEach { room ->
             listener.uploadsChanged(room.id, allowed)
             broadcast(room, Out.notice(room.id, uploadsNotice(room)))
         }
@@ -317,7 +332,7 @@ class ChatHub(
                 }
             }
             putJsonArray("rooms") {
-                rooms.values.filter { !it.help }.forEach { r ->
+                rooms.values.filter { !it.help && it.origin == null }.forEach { r ->
                     addJsonObject {
                         put("id", r.id)
                         put("topic", r.topic)
@@ -735,7 +750,9 @@ class ChatHub(
             Names.roomId(nameText)
                 ?: return conn.out(Out.error("Nombre de sala no válido: de 2 a 24 letras o números."))
         if (id in rooms) return conn.out(Out.error("Ya existe #$id."))
-        if (rooms.size - 1 >= limits.maxRooms) return conn.out(Out.error("No caben más salas en este servidor."))
+        if (rooms.values.count { !it.help && it.origin == null } >= limits.maxRooms) {
+            return conn.out(Out.error("No caben más salas en este servidor."))
+        }
         if (rooms.values.count { it.ownerPassId == pass.id } >= limits.maxRoomsPerPass) {
             return conn.out(Out.error("Ya tienes ${limits.maxRoomsPerPass} salas."))
         }
@@ -866,7 +883,18 @@ class ChatHub(
         val obj = runCatching { Json.parseToJsonElement(text) as? JsonObject }.getOrNull() ?: return
         fun str(name: String): String? = runCatching { obj[name]?.jsonPrimitive?.contentOrNull }.getOrNull()
         when (str("t")) {
-            "bhello" -> bridge.server = Names.cleanLine(str("server"), Names.SERVER_MAX).ifEmpty { DEFAULT_SERVER_NAME }
+            "bhello" -> {
+                bridge.server = Names.cleanLine(str("server"), Names.SERVER_MAX).ifEmpty { DEFAULT_SERVER_NAME }
+                bridge.announced = null
+                announceRooms(bridge)
+            }
+
+            "brooms" -> {
+                val via = bridge.server ?: return
+                if (!bridge.bucket.take()) return
+                val list = runCatching { obj["rooms"]?.jsonArray }.getOrNull() ?: return
+                mirrorRooms(bridge, via, list)
+            }
 
             "bmsg" -> {
                 val via = bridge.server ?: return
@@ -888,6 +916,68 @@ class ChatHub(
                 // Sigue hacia los demás servidores enlazados, con el mismo id y el origen intacto.
                 relay(text, except = bridge)
             }
+        }
+    }
+
+    /**
+     * Las salas compartidas de [via] (5b): las que no hay aquí se crean como suyas, las que ya no
+     * manda se cierran. Una sala de aquí con el mismo nombre no se toca (si las dos cruzan el
+     * puente, ya están enlazadas por el nombre).
+     */
+    private fun mirrorRooms(bridge: Bridge, via: String, list: JsonArray) {
+        val wanted = linkedMapOf<String, Pair<String, String?>>()
+        list.take(limits.maxRooms).forEach { el ->
+            val o = runCatching { el.jsonObject }.getOrNull() ?: return@forEach
+            fun s(name: String) = runCatching { o[name]?.jsonPrimitive?.contentOrNull }.getOrNull()
+            val id = Names.roomId(s("id").orEmpty())?.takeIf { it != HelpBot.ROOM } ?: return@forEach
+            wanted[id] = Names.cleanLine(s("topic").orEmpty(), limits.maxTopic) to s("owner")?.let(Names::cleanNick)
+        }
+        var changed = false
+        rooms.values.filter { it.origin?.bridgeId == bridge.id && it.id !in wanted }.forEach {
+            closeRoom(it)
+            changed = true
+        }
+        wanted.forEach { (id, value) ->
+            val (topic, creator) = value
+            val room = rooms[id]
+            when {
+                room == null -> {
+                    rooms[id] = Room(id, topic, null, limits.maxCapacity, help = false).also {
+                        it.bridged = true
+                        it.origin = Origin(bridge.id, via, creator)
+                    }
+                    listener.roomCreated(id)
+                    changed = true
+                }
+
+                room.origin?.bridgeId == bridge.id && room.topic != topic -> {
+                    room.topic = topic
+                    changed = true
+                }
+            }
+        }
+        if (changed) broadcastRooms()
+    }
+
+    /** Manda a [bridge] las salas de aquí que cruzan el puente, si cambiaron desde la última vez. */
+    private fun announceRooms(bridge: Bridge) {
+        if (bridge.server == null || !bridge.open) return
+        val shared = rooms.values.filter { it.bridged && !it.private && !it.help && it.origin == null }.map {
+            Triple(
+                it.id,
+                it.topic,
+                it.ownerPassId?.let { id ->
+                    passesByKey.values.firstOrNull { p -> p.id == id }?.nick
+                },
+            )
+        }
+        val text = Out.bridgeRooms(shared)
+        if (text == bridge.announced) return
+        bridge.announced = text
+        if (!bridge.send(text)) {
+            bridge.open = false
+            bridges.remove(bridge.id)
+            runCatching { bridge.close() }
         }
     }
 
@@ -934,7 +1024,8 @@ class ChatHub(
         broadcastRooms()
     }
 
-    private fun uploadsOf(room: Room): Boolean = !room.help && (room.ownUploads ?: uploadsDefault)
+    private fun uploadsOf(room: Room): Boolean =
+        !room.help && room.origin == null && (room.ownUploads ?: uploadsDefault)
 
     private fun uploadsNotice(room: Room): String {
         val state =
@@ -1025,12 +1116,14 @@ class ChatHub(
     private fun info(room: Room) = RoomInfo(
         id = room.id,
         topic = room.topic,
-        ownerNick = room.ownerPassId?.let { id -> passesByKey.values.firstOrNull { it.id == id }?.nick },
+        ownerNick = room.origin?.let { o -> o.creator?.let { "$it@${o.server}" } }
+            ?: room.ownerPassId?.let { id -> passesByKey.values.firstOrNull { it.id == id }?.nick },
         count = if (room.help) 0 else passesIn(room).size,
         capacity = room.capacity,
         help = room.help,
         uploads = uploadsOf(room),
         uploadsOwn = room.ownUploads != null,
+        origin = room.origin?.server,
         private = room.private,
         bridged = room.bridged,
     )
@@ -1045,6 +1138,8 @@ class ChatHub(
         conns.values.toList().forEach { c ->
             c.pass?.let { c.out(Out.rooms(visibleRooms(it), serverName, canCreate(it))) }
         }
+        // 5b: cualquier cambio de salas puede cambiar las que se comparten con los servidores unidos.
+        bridges.values.toList().forEach(::announceRooms)
     }
 
     private fun Conn.out(text: String) {

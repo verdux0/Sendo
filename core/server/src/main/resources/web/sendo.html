@@ -700,6 +700,8 @@
       else if (r.uploads) track.appendChild(el('span', 'tag', T('subidas')));
       if (r.private) track.appendChild(el('span', 'tag', T('privada')));
       if (r.bridged) track.appendChild(el('span', 'tag', T('puente')));
+      // 5b: sala de un servidor unido; se va si se separan.
+      if (r.origin) track.appendChild(el('span', 'tag', r.origin));
       tags.appendChild(track);
       tags.addEventListener('scroll', function () { fadeTags(tags); }, { passive: true });
       if (track.childNodes.length) name.appendChild(tags);
