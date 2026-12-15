@@ -125,6 +125,7 @@
     <string name="chat_back">‹ Inicio</string>
     <string name="download_started">Descargando…</string>
     <string name="download_failed">No se pudo empezar la descarga.</string>
+    <string name="chat_no_camera">No se pudo abrir la cámara.</string>
     <string name="server_name">Nombre</string>
     <string name="server_name_placeholder" translatable="false">Sendo</string>
     <string name="allow_rooms">Otros pueden crear salas</string>

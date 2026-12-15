@@ -118,6 +118,7 @@
     <string name="chat_back">‹ Home</string>
     <string name="download_started">Downloading…</string>
     <string name="download_failed">Could not start the download.</string>
+    <string name="chat_no_camera">Could not open the camera.</string>
     <string name="server_name">Name</string>
     <string name="allow_rooms">Others can create rooms</string>
     <string name="allow_rooms_hint">Each room has its own chat and library.</string>

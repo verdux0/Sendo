@@ -152,10 +152,8 @@
   .line.bot { color: var(--green-light); }
   .line.bot a { color: var(--accent); }
   .line.err { color: var(--danger); }
-  .tools { display: flex; gap: 0.35rem; overflow-x: auto; padding: 0.35rem 0.75rem; scrollbar-width: none; }
-  .tools button { font: inherit; font-family: var(--mono); font-size: 0.9rem; white-space: nowrap; background: var(--card); color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0.5rem 0.9rem; min-height: 2.75rem; cursor: pointer; }
-  form.say { display: flex; gap: 0.5rem; padding: 0.5rem 0.75rem max(0.6rem, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
-  .prompt { font-family: var(--mono); color: var(--accent); align-self: center; }
+  .tools { display: flex; gap: 0.3rem; overflow-x: auto; padding: 0.25rem 0.4rem; scrollbar-width: none; }
+  .tools button { font: inherit; font-family: var(--mono); font-size: 0.9rem; white-space: nowrap; background: none; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0.5rem 0.9rem; min-height: 2.75rem; cursor: pointer; }
   iframe.files { flex: 1; border: 0; width: 100%; background: var(--bg); }
   .members { padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--line); font-family: var(--mono); font-size: 0.85rem; display: flex; flex-wrap: wrap; gap: 0.35rem; }
   .members button { font: inherit; background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 999px; padding: 0.4rem 0.8rem; min-height: 2.5rem; cursor: pointer; }
@@ -193,20 +191,59 @@
   .sug .txt { flex: 1; min-width: 0; }
   .sug .txt b { font-family: var(--mono); font-weight: 400; color: var(--accent); }
   .sug .txt small { display: block; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  form.say .clip { flex: none; min-width: 2.75rem; }
-  /* Compositor: el campo crece hasta cinco líneas y luego se desplaza por dentro. */
-  form.say { align-items: flex-end; }
-  form.say .clip, form.say .barra, form.say .prompt { align-self: flex-end; }
-  form.say .prompt { min-height: 3.25rem; display: flex; align-items: center; }
-  #texto {
-    flex: 1; min-width: 0; font: inherit; font-family: var(--mono); color: var(--text); background: #0a0c0a;
-    border: 1px solid #2f3631; border-radius: 0.75rem; padding: 0.75rem 0.8rem; line-height: 1.45;
-    min-height: 3.25rem; max-height: calc(5 * 1.45em + 1.6rem); resize: none; overflow-y: auto; display: block;
+  /* Compositor (v2): sin bordes ni fondos, márgenes mínimos y el hueco de escribir lo más grande
+     posible. Una sola línea arriba lo separa del chat y se ilumina al escribir. */
+  form.say {
+    display: flex; align-items: flex-end; gap: 0.1rem; padding: 0.2rem 0.25rem max(0.25rem, env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line); background: transparent;
   }
-  #texto:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(79, 224, 138, 0.12); }
-  form.say .barra { flex: none; min-width: 2.75rem; font-family: var(--mono); }
-  form.say .barra[aria-expanded=true] { border-color: var(--accent); color: var(--accent); }
-  #enviar:disabled { opacity: 0.45; cursor: default; }
+  form.say:focus-within { border-top-color: var(--accent); }
+  #texto {
+    flex: 1; min-width: 0; font: inherit; font-size: 1.05rem; line-height: 1.45; color: var(--text);
+    background: transparent; border: 0; border-radius: 0; padding: 0.8rem 0.35rem; margin: 0;
+    min-height: 3rem; max-height: calc(6 * 1.45em + 1.6rem); resize: none; overflow-y: auto; display: block;
+  }
+  #texto:focus { outline: none; box-shadow: none; }
+  #texto::placeholder { color: var(--dim); }
+  .ico-btn {
+    flex: none; width: 2.9rem; height: 3rem; display: flex; align-items: center; justify-content: center;
+    background: none; border: 0; padding: 0; color: var(--muted); cursor: pointer; border-radius: 0.6rem;
+  }
+  .ico-btn svg { width: 1.55rem; height: 1.55rem; }
+  .ico-btn:hover, .ico-btn[aria-expanded=true] { color: var(--accent); }
+  .ico-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .ico-btn.enviar { color: var(--accent); }
+  .ico-btn.enviar svg { width: 1.8rem; height: 1.8rem; }
+  .ico-btn.enviar:disabled { color: var(--dim); cursor: default; }
+  .ico-btn.enviar:not(:disabled):active svg { transform: rotate(-90deg); transition: transform 0.15s; }
+  /* Paneles bajo el chat (adjuntar, emojis): ocupan el sitio del teclado, no tapan mensajes. */
+  .cajon { border-top: 1px solid var(--line); padding: 0.25rem; display: flex; flex-wrap: wrap; gap: 0.1rem; }
+  #panelAdjuntar button {
+    flex: 1 1 30%; min-height: 3.6rem; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 0.15rem; background: none; border: 0; color: var(--text); font: inherit; font-size: 0.85rem; cursor: pointer; border-radius: 0.6rem;
+  }
+  #panelAdjuntar button:hover, #panelAdjuntar button:focus-visible { background: rgba(29, 58, 40, 0.45); outline: none; }
+  #panelAdjuntar .ico { font-size: 1.4rem; line-height: 1; font-family: var(--mono); color: var(--accent); }
+  #panelAdjuntar .hint { flex-basis: 100%; margin: 0.2rem 0.5rem; }
+  .cajon.emojis { display: flex; flex-direction: column; flex-wrap: nowrap; height: min(42vh, 19rem); padding: 0; gap: 0; }
+  .emo-tabs { display: flex; align-items: center; gap: 0.1rem; padding: 0.2rem 0.25rem; }
+  .emo-tabs button { background: none; border: 0; color: var(--muted); font: inherit; font-size: 0.9rem; padding: 0.5rem 0.7rem; min-height: 2.75rem; cursor: pointer; }
+  .emo-tabs button[aria-selected=true] { color: var(--accent); }
+  .emo-tabs input { flex: 1; min-width: 0; min-height: 2.5rem; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; color: var(--text); font: inherit; font-size: 0.9rem; padding: 0.3rem 0.4rem; }
+  .emo-tabs input:focus { outline: none; border-bottom-color: var(--accent); box-shadow: none; }
+  .emo-cats { display: flex; gap: 0.1rem; overflow-x: auto; scrollbar-width: none; padding: 0 0.25rem; flex: none; }
+  .emo-cats::-webkit-scrollbar { display: none; }
+  .emo-cats button { background: none; border: 0; color: var(--muted); font: inherit; font-size: 0.8rem; white-space: nowrap; padding: 0.35rem 0.6rem; min-height: 2.5rem; cursor: pointer; }
+  .emo-cats button[aria-pressed=true] { color: var(--accent); }
+  .emo-lista { flex: 1; overflow-y: auto; padding: 0.2rem 0.25rem 0.4rem; overscroll-behavior: contain; }
+  .emo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(2.75rem, 1fr)); }
+  .emo-grid button { background: none; border: 0; font-size: 1.55rem; line-height: 1; height: 2.9rem; cursor: pointer; border-radius: 0.5rem; padding: 0; }
+  .emo-grid button:hover, .emo-grid button:focus-visible, .combo:hover, .combo:focus-visible { background: rgba(29, 58, 40, 0.45); outline: none; }
+  .emo-tit { font-size: 0.75rem; color: var(--muted); padding: 0.5rem 0.3rem 0.2rem; }
+  .combo { display: block; width: 100%; text-align: left; background: none; border: 0; color: var(--text); font: inherit; font-size: 1.05rem; padding: 0.55rem 0.4rem; min-height: 2.75rem; cursor: pointer; border-radius: 0.5rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .subiendo { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0.6rem; font-size: 0.85rem; color: var(--muted); border-top: 1px solid var(--line); }
+  .subiendo span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .subiendo progress { width: 6rem; accent-color: var(--accent); }
   /* Las líneas 2.ª y siguientes de un mensaje van sangradas y con borde: no pueden pasar por otro mensaje. */
   .line .cont { display: block; min-height: 1.5em; margin-left: 1.2rem; padding-left: 0.6rem; border-left: 2px solid var(--line); }
   .mencion { color: var(--accent); background: rgba(79, 224, 138, 0.12); border-radius: 0.3rem; padding: 0 0.2rem; }
@@ -224,6 +261,10 @@
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="ico-lib" viewBox="0 0 24 24"><path d="M3.5 6.5 a1.5 1.5 0 0 1 1.5-1.5 h4.2 l2 2.2 h7.8 a1.5 1.5 0 0 1 1.5 1.5 v9.3 a1.5 1.5 0 0 1-1.5 1.5 h-14 a1.5 1.5 0 0 1-1.5-1.5Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M7.5 12.5 h9 M7.5 15.5 h6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
   <symbol id="logo" viewBox="0 0 30 30"><path d="M27.1,22.0 L15.0,29.0 L2.9,22.0 L2.9,8.0 L15.0,1.0 L27.1,8.0Z" fill="none" stroke="#4fe08a" stroke-width="1.2"/><path d="M15.6,15.0 L15.5,15.5 L15.1,15.8 L14.5,15.8 L14.0,15.4 L13.8,14.7 L14.0,13.9 L14.8,13.4 L15.9,13.4 L17.0,14.1 L17.4,15.5 L16.9,17.1 L15.3,18.3 L13.1,18.3 L11.0,16.8 L10.1,14.0 L11.2,10.7 L14.3,8.4 L18.8,8.4 L22.9,11.5 L24.8,17.1 L22.7,23.5 L16.4,28.1 L7.5,28.1" fill="none" stroke="#eef2ee" stroke-width="1.4" stroke-linecap="round"/></symbol>
+  <!-- Iconos del compositor (v2). La espiral de enviar es la del logo. -->
+  <symbol id="i-espiral" viewBox="6 7 20 22.5"><path d="M15.6,15.0 L15.5,15.5 L15.1,15.8 L14.5,15.8 L14.0,15.4 L13.8,14.7 L14.0,13.9 L14.8,13.4 L15.9,13.4 L17.0,14.1 L17.4,15.5 L16.9,17.1 L15.3,18.3 L13.1,18.3 L11.0,16.8 L10.1,14.0 L11.2,10.7 L14.3,8.4 L18.8,8.4 L22.9,11.5 L24.8,17.1 L22.7,23.5 L16.4,28.1 L7.5,28.1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-clip" viewBox="0 0 24 24"><path d="M16.5 7 9 14.5a2.1 2.1 0 0 0 3 3L19.5 10a4.2 4.2 0 0 0-6-6L6 11.5a6.4 6.4 0 0 0 9 9l5-5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-cara" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M8.3 14.2a4.4 4.4 0 0 0 7.4 0"/></g><circle cx="9.2" cy="10" r="1.1" fill="currentColor"/><circle cx="14.8" cy="10" r="1.1" fill="currentColor"/></symbol>
 </svg>
 
 <!-- 1. Registro: solo un nickname (C5-14) -->
@@ -301,12 +342,34 @@
   <iframe class="files" id="archivos" title="Archivos de la sala" hidden></iframe>
   <div class="tools" id="herramientas" hidden></div>
   <div class="sugerencias" id="sugerencias" role="listbox" aria-label="Sugerencias" hidden></div>
+  <!-- v2: compositor. Un solo panel abierto a la vez: adjuntar o emojis. -->
+  <div class="subiendo" id="subiendo" hidden><span id="subiendoTexto"></span><progress id="subiendoBarra" max="100" value="0"></progress></div>
+  <div class="cajon" id="panelAdjuntar" role="menu" aria-label="Adjuntar" hidden>
+    <button type="button" role="menuitem" data-subir="image"><span class="ico">🖼️</span>Fotos</button>
+    <button type="button" role="menuitem" data-subir="camera"><span class="ico">📷</span>Cámara</button>
+    <button type="button" role="menuitem" data-subir="audio"><span class="ico">🎵</span>Audio</button>
+    <button type="button" role="menuitem" data-subir="any"><span class="ico">📄</span>Archivo</button>
+    <button type="button" role="menuitem" id="citar"><span class="ico">!</span>Citar un archivo</button>
+    <p class="hint" id="sinSubidas" hidden>En esta sala no se pueden subir archivos.</p>
+  </div>
+  <div class="cajon emojis" id="panelEmojis" hidden>
+    <div class="emo-tabs" role="tablist">
+      <button type="button" role="tab" id="tabEmojis" aria-selected="true">Emojis</button>
+      <button type="button" role="tab" id="tabCombos" aria-selected="false">Combos</button>
+      <input type="search" id="buscarEmoji" placeholder="Buscar" aria-label="Buscar" autocomplete="off">
+    </div>
+    <div class="emo-cats" id="emoCats"></div>
+    <div class="emo-lista" id="emoLista"></div>
+  </div>
+  <input type="file" id="subirImage" accept="image/*" multiple hidden>
+  <input type="file" id="subirCamera" accept="image/*" capture="environment" hidden>
+  <input type="file" id="subirAudio" accept="audio/*" multiple hidden>
+  <input type="file" id="subirAny" multiple hidden>
   <form class="say" id="formDecir">
-    <button class="btn ghost small clip" id="citar" type="button" title="Citar un archivo de la sala" aria-label="Citar un archivo de la sala">📎</button>
-    <button class="btn ghost small barra" id="verComandos" type="button" title="Comandos" aria-label="Comandos" aria-expanded="false" aria-controls="herramientas">/</button>
-    <span class="prompt">&gt;</span>
+    <button class="ico-btn" id="adjuntar" type="button" title="Adjuntar" aria-label="Adjuntar" aria-expanded="false" aria-controls="panelAdjuntar"><svg viewBox="0 0 24 24"><use href="#i-clip"/></svg></button>
     <textarea id="texto" rows="1" maxlength="340" autocomplete="off" placeholder="Mensaje" aria-label="Mensaje"></textarea>
-    <button class="btn small" id="enviar" type="submit" disabled>Enviar</button>
+    <button class="ico-btn" id="verEmojis" type="button" title="Emojis" aria-label="Emojis" aria-expanded="false" aria-controls="panelEmojis"><svg viewBox="0 0 24 24"><use href="#i-cara"/></svg></button>
+    <button class="ico-btn enviar" id="enviar" type="submit" title="Enviar" aria-label="Enviar" disabled><svg viewBox="6 7 20 22.5"><use href="#i-espiral"/></svg></button>
   </form>
 </section>
 
@@ -359,6 +422,7 @@
 </div>
 
 <!--{{I18N}}-->
+<!--{{EMOJIS}}-->
 <script>
 (function () {
   'use strict';
@@ -411,7 +475,7 @@
     me: null, server: '', canCreate: false, rooms: [], joined: {}, current: null, tab: 'chat',
     wantedRooms: [],
     // v2: compositor. Borrador de cada sala, fila de comandos abierta y mensajes aún sin confirmar.
-    drafts: {}, toolsOpen: false, pending: {}
+    drafts: {}, toolsOpen: false, pending: {}, panel: null, uploads: {}
   };
   try { state.wantedRooms = JSON.parse(get(JOINED_KEY) || '[]'); } catch (e) {}
 
@@ -778,6 +842,7 @@
     if (state.current !== id) {
       state.filesOf = null;
       state.toolsOpen = false;
+      openPanel(null);
       // Cada sala guarda su borrador: lo escrito en una no se cuela en otra.
       saveDraft();
       setText(state.drafts[id] || '');
@@ -845,11 +910,12 @@
       });
       tools.appendChild(b);
     });
-    // En #ayuda los comandos son la forma de usarla: siempre a la vista. En las demás, tras el botón «/».
-    $('verComandos').hidden = help || cmds.length === 0;
+    // En #ayuda los comandos son la forma de usarla: siempre a la vista. En las demás salen al
+    // escribir «/» al principio.
     if (help) state.toolsOpen = true;
     showTools(state.toolsOpen);
-    $('texto').placeholder = help ? I18N.cmd('/comandos') : T('Mensaje');
+    $('adjuntar').hidden = help; // #ayuda no tiene archivos
+    $('texto').placeholder = help ? I18N.cmd('/comandos') : T('Mensaje · / comandos');
   }
 
   /** La fila de comandos, abierta o cerrada (v2: libra alto para el chat cuando no hace falta). */
@@ -859,7 +925,6 @@
     state.toolsOpen = help || !!open;
     var tools = $('herramientas');
     tools.hidden = !tools.childNodes.length || !state.toolsOpen || (state.tab === 'files' && !help);
-    $('verComandos').setAttribute('aria-expanded', String(!tools.hidden));
   }
 
   function setTab(tab, animate) {
@@ -906,6 +971,7 @@
       .then(function (d) {
         if (!d) return;
         state.files[id] = d.files || [];
+        state.uploads[id] = { allowed: !!d.uploadsAllowed, max: d.maxUploadBytes || 0 };
         if (!quiet && state.current === id) setFileCount(d.files.length);
         if (then) then();
       })
@@ -949,7 +1015,7 @@
     var area = $('sala');
     area.addEventListener('touchstart', function (e) {
       var t = e.target;
-      if (e.touches.length !== 1 || (t.closest && t.closest('.tools, .bar, .tabs, .tags, input, textarea'))) { x0 = null; return; }
+      if (e.touches.length !== 1 || (t.closest && t.closest('.tools, .bar, .tabs, .tags, .cajon, input, textarea'))) { x0 = null; return; }
       x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; t0 = Date.now();
     }, { passive: true });
     area.addEventListener('touchend', function (e) {
@@ -1134,7 +1200,10 @@
   $('visorImg').addEventListener('click', function () { $('visor').classList.toggle('real'); });
   $('visorLienzo').addEventListener('click', function (e) { if (e.target === this) closeViewer(false); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && viewerOpen) closeViewer(false); });
-  window.addEventListener('popstate', function () { if (viewerOpen) closeViewer(true); });
+  window.addEventListener('popstate', function () {
+    if (viewerOpen) closeViewer(true);
+    else if (state.panel) openPanel(null, true);
+  });
 
   // ---------------------------------------------------------------- Sugerencias (v2)
   // Al escribir ! salen los archivos de la sala y al escribir @, las personas. Se filtra mientras
@@ -1318,10 +1387,12 @@
   });
   $('texto').addEventListener('input', function () {
     composed();
-    // Escribir «/» al principio abre la fila de comandos, para ver cuáles hay.
+    // Escribir «/» al principio abre la fila de comandos, para ver cuáles hay; borrarlo la cierra.
     if (/^\/\S*$/.test(this.value)) showTools(true);
+    else if (this.value.charAt(0) !== '/') showTools(false);
   });
-  $('verComandos').addEventListener('click', function () { showTools(!state.toolsOpen); });
+  // Tocar el campo cierra el panel abierto: vuelve el teclado.
+  $('texto').addEventListener('pointerdown', function () { openPanel(null); });
   $('texto').addEventListener('keydown', function (e) {
     if (!suggest.open) return;
     if (e.key === 'ArrowDown') { e.preventDefault(); suggest.move(1); }
@@ -1330,6 +1401,7 @@
     else if (e.key === 'Escape') { e.preventDefault(); suggest.close(); }
   });
   $('citar').addEventListener('click', function () {
+    openPanel(null);
     var t = $('texto');
     var pos = t.selectionStart === null ? t.value.length : t.selectionStart;
     var pre = t.value.slice(0, pos);
@@ -1365,6 +1437,226 @@
       return all;
     });
   }
+
+  // ---------------------------------------------------------------- Paneles del compositor (v2)
+  // Un solo panel abierto a la vez (adjuntar o emojis). Ocupa el sitio del teclado y Atrás lo cierra.
+  function openPanel(name, fromHistory) {
+    var was = state.panel;
+    if (was === name) return;
+    state.panel = name;
+    $('panelAdjuntar').hidden = name !== 'adjuntar';
+    $('panelEmojis').hidden = name !== 'emojis';
+    $('adjuntar').setAttribute('aria-expanded', String(name === 'adjuntar'));
+    $('verEmojis').setAttribute('aria-expanded', String(name === 'emojis'));
+    if (name) {
+      suggest.close();
+      if (TOUCH) $('texto').blur();
+      if (!was) { try { history.pushState({ panel: 1 }, ''); } catch (e) {} }
+    } else if (was && !fromHistory) {
+      try { history.back(); } catch (e) {}
+    }
+  }
+  function inApp() { return !!(window.SendoApp && window.SendoApp.share); }
+
+  $('adjuntar').addEventListener('click', function () {
+    if (state.panel === 'adjuntar') { openPanel(null); return; }
+    // En la app se comparte sin copiar; en el navegador, solo si la sala deja subir.
+    var u = state.uploads[state.current];
+    var can = inApp() || !u || u.allowed;
+    Array.prototype.forEach.call(document.querySelectorAll('[data-subir]'), function (b) { b.hidden = !can; });
+    $('sinSubidas').hidden = can;
+    openPanel('adjuntar');
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-subir]'), function (b) {
+    b.addEventListener('click', function () {
+      var kind = b.getAttribute('data-subir');
+      var room = state.current;
+      openPanel(null);
+      if (inApp()) {
+        var pase = get(PASS_KEY) || '';
+        try { window.SendoApp.share(room, pase, kind); } catch (e) {
+          // Una app de antes de la v2.0 no sabe de tipos: abre su selector de siempre.
+          try { window.SendoApp.share(room, pase); } catch (e2) { window.SendoApp.share(room); }
+        }
+        return;
+      }
+      $('subir' + kind.charAt(0).toUpperCase() + kind.slice(1)).click();
+    });
+  });
+  ['Image', 'Camera', 'Audio', 'Any'].forEach(function (k) {
+    var input = $('subir' + k);
+    input.addEventListener('change', function () { uploadFiles(input.files); input.value = ''; });
+  });
+
+  // Subidas desde el navegador: una detrás de otra a la biblioteca de la sala. Al acabar, lo subido
+  // aparece en el chat como cita (miniatura o enlace), igual que si se citara a mano.
+  var batch = null;
+  function sizeOf(list) { return list.reduce(function (n, f) { return n + (f.size || 0); }, 0); }
+  function uploadFiles(list) {
+    var room = state.current;
+    var files = Array.prototype.slice.call(list || []);
+    if (!room || !files.length) return;
+    var u = state.uploads[room];
+    if (u && u.max) {
+      files = files.filter(function (f) {
+        if (f.size <= u.max) return true;
+        addLine(room, { kind: 'err', text: '! ' + f.name + ': ' + T('Demasiado grande.') });
+        return false;
+      });
+    }
+    if (!files.length) return;
+    if (batch && batch.room !== room) { toast(T('Espera a que acabe la subida anterior.'), true); return; }
+    if (batch) { batch.queue = batch.queue.concat(files); batch.total += sizeOf(files); batch.count += files.length; }
+    else {
+      batch = { room: room, queue: files, ids: [], total: sizeOf(files), done: 0, now: 0, count: files.length, index: 0 };
+      nextUpload();
+    }
+    uploadStatus();
+  }
+  function nextUpload() {
+    var b = batch;
+    var f = b.queue.shift();
+    if (!f) { finishUploads(); return; }
+    b.index++;
+    var xhr = new XMLHttpRequest();
+    xhr.open('POST', '/u/' + TOKEN + '?name=' + encodeURIComponent(f.name || 'foto.jpg') +
+      '&nick=' + encodeURIComponent(state.me ? state.me.nick : '') + '&sala=' + encodeURIComponent(b.room));
+    var pase = get(PASS_KEY);
+    if (pase) xhr.setRequestHeader('X-Sendo-Pase', pase);
+    xhr.setRequestHeader('Content-Type', f.type || 'application/octet-stream');
+    xhr.upload.onprogress = function (e) { if (e.lengthComputable) { b.now = e.loaded; uploadStatus(); } };
+    function next(error) {
+      b.now = 0;
+      b.done += f.size || 0;
+      if (error) addLine(b.room, { kind: 'err', text: '! ' + f.name + ': ' + error });
+      nextUpload();
+    }
+    xhr.onload = function () {
+      if (xhr.status !== 201) { next(T(xhr.responseText) || ('Error ' + xhr.status)); return; }
+      try { b.ids.push(JSON.parse(xhr.responseText).id); } catch (e) {}
+      next(null);
+    };
+    xhr.onerror = function () { next(T('Se cortó la conexión.')); };
+    xhr.send(f);
+    uploadStatus();
+  }
+  function uploadStatus() {
+    var b = batch;
+    $('subiendo').hidden = !b;
+    if (!b) return;
+    var pct = b.total ? Math.floor(100 * (b.done + b.now) / b.total) : 0;
+    $('subiendoTexto').textContent = T('Subiendo…') + ' ' + b.index + '/' + b.count;
+    $('subiendoBarra').value = pct;
+  }
+  function finishUploads() {
+    var b = batch;
+    batch = null;
+    uploadStatus();
+    loadFiles(b.room, b.room !== state.current);
+    // Como mucho 6 citas por mensaje (las que resuelve el servidor).
+    for (var i = 0; i < b.ids.length; i += 6) {
+      say(b.room, b.ids.slice(i, i + 6).map(function (id) { return '{f:' + id + '}'; }).join(' '));
+    }
+  }
+
+  // ---------------------------------------------------------------- Emojis y combos (v2)
+  // La colección va pegada en la página (emojis.js): sin internet. Los combos son texto: cruzan el
+  // puente igual que cualquier mensaje.
+  var RECENT_KEY = 'sendo:recientes';
+  var emo = { tab: 'emojis', query: '' };
+  function recents() {
+    try { var r = JSON.parse(get(RECENT_KEY) || '[]'); return Array.isArray(r) ? r.slice(0, 32) : []; } catch (e) { return []; }
+  }
+  function remember(text) {
+    var r = recents().filter(function (x) { return x !== text; });
+    r.unshift(text);
+    set(RECENT_KEY, JSON.stringify(r.slice(0, 32)));
+  }
+  function catLabel(c) { return I18N.en && c.en ? c.en : c.es; }
+
+  function insertAtCursor(text, spaced) {
+    var t = $('texto');
+    var a = t.selectionStart === null ? t.value.length : t.selectionStart;
+    var z = t.selectionEnd === null ? a : t.selectionEnd;
+    var pre = t.value.slice(0, a);
+    if (spaced && pre && !/\s$/.test(pre)) text = ' ' + text;
+    var v = pre + text + t.value.slice(z);
+    if (v.length > t.maxLength) { toast(T('No cabe en el mensaje.'), true); return false; }
+    t.value = v;
+    composed();
+    t.setSelectionRange(a + text.length, a + text.length);
+    if (!TOUCH) t.focus();
+    return true;
+  }
+  function pickEmoji(text, combo) {
+    if (insertAtCursor(text, combo)) remember(text);
+  }
+
+  function emojiButton(e) {
+    var b = el('button', '', e);
+    b.type = 'button';
+    b.addEventListener('click', function () { pickEmoji(e, false); });
+    return b;
+  }
+  function comboButton(c) {
+    var b = el('button', 'combo', c);
+    b.type = 'button';
+    b.addEventListener('click', function () { pickEmoji(c, true); });
+    return b;
+  }
+
+  function renderEmojis() {
+    var data = window.SENDO_EMOJIS || { emojis: [], combos: [] };
+    var list = $('emoLista'), cats = $('emoCats');
+    list.textContent = ''; cats.textContent = '';
+    $('tabEmojis').setAttribute('aria-selected', String(emo.tab === 'emojis'));
+    $('tabCombos').setAttribute('aria-selected', String(emo.tab === 'combos'));
+    var q = fold(emo.query.trim());
+    if (q) {
+      // El buscador mira los combos (los emojis sueltos ya los busca el teclado del móvil).
+      var found = [];
+      data.combos.forEach(function (g) {
+        g.items.forEach(function (c) { if (fold(c.k + ' ' + catLabel(g)).indexOf(q) >= 0) found.push(c.t); });
+      });
+      if (!found.length) list.appendChild(el('div', 'emo-tit', T('Sin resultados.')));
+      found.forEach(function (t) { list.appendChild(comboButton(t)); });
+      return;
+    }
+    var sections = [];
+    var rec = recents().filter(function (r) {
+      // En Emojis, los recientes que son un solo emoji; en Combos, los demás.
+      var single = r.length <= 8 && !/[A-Za-z0-9()\s]/.test(r);
+      return emo.tab === 'emojis' ? single : !single;
+    });
+    if (rec.length) sections.push({ title: T('Recientes'), items: rec });
+    var groups = emo.tab === 'emojis' ? data.emojis : data.combos;
+    groups.forEach(function (g) {
+      sections.push({
+        title: catLabel(g),
+        items: emo.tab === 'emojis' ? g.items.split(' ').filter(Boolean) : g.items.map(function (c) { return c.t; }),
+      });
+    });
+    sections.forEach(function (sec) {
+      var title = el('div', 'emo-tit', sec.title);
+      list.appendChild(title);
+      var box = el('div', emo.tab === 'emojis' ? 'emo-grid' : '');
+      sec.items.forEach(function (it) { box.appendChild(emo.tab === 'emojis' ? emojiButton(it) : comboButton(it)); });
+      list.appendChild(box);
+      var chip = el('button', '', sec.title);
+      chip.type = 'button';
+      chip.addEventListener('click', function () { list.scrollTop = title.offsetTop - list.offsetTop; });
+      cats.appendChild(chip);
+    });
+    list.scrollTop = 0;
+  }
+  $('verEmojis').addEventListener('click', function () {
+    if (state.panel === 'emojis') { openPanel(null); return; }
+    openPanel('emojis');
+    renderEmojis();
+  });
+  $('tabEmojis').addEventListener('click', function () { emo.tab = 'emojis'; emo.query = ''; $('buscarEmoji').value = ''; renderEmojis(); });
+  $('tabCombos').addEventListener('click', function () { emo.tab = 'combos'; renderEmojis(); });
+  $('buscarEmoji').addEventListener('input', function () { emo.query = this.value; if (this.value) emo.tab = 'combos'; renderEmojis(); });
 
   // ---------------------------------------------------------------- Menú de una persona (v2)
   // Ver sus archivos, mencionarla, escribirle en privado y, a quien modera la sala, expulsar o
@@ -1511,6 +1803,7 @@
     delete state.pending['m' + (refSeq - 20)];
     state.prefix = null;
     setText('');
+    showTools(false);
   }
 
   // ---------------------------------------------------------------- Eventos
@@ -1530,6 +1823,7 @@
   // «‹ Salir» deja la sala: así quien se va deja de contar (el historial sigue en la sala).
   $('volver').addEventListener('click', function () {
     saveDraft();
+    openPanel(null);
     if (state.current) send({ t: 'part', room: state.current });
     state.current = null;
     try { sessionStorage.removeItem(CURRENT_KEY); } catch (e) {}

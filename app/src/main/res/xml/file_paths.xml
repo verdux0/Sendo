@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Solo la foto del QR, en la caché privada; se sobrescribe en cada intento. -->
+<!--
+  qr: la foto del QR, en la caché privada; se sobrescribe en cada intento.
+  camara: las fotos de «Cámara» del chat, en la carpeta privada; se comparten por referencia.
+-->
 <paths>
     <cache-path name="qr" path="qr/" />
+    <files-path name="camara" path="camara/" />
 </paths>

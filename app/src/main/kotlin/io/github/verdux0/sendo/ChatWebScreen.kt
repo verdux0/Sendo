@@ -90,9 +90,10 @@ fun ChatWebScreen(
     /**
      * «Subir archivos» de la galería dentro de la app (v2): la página llama a `SendoApp.share(sala)`
      * y la app comparte por referencia (o, en el servidor, sin copiar). Recibe la página principal
-     * que se está viendo y la sala. Null: la página sube como en el navegador.
+     * que se está viendo, la sala, el pase y qué elegir (fotos, audio, cámara o cualquiera).
+     * Null: la página sube como en el navegador.
      */
-    onShareFiles: ((pageUrl: String, room: String, pass: String?) -> Unit)? = null,
+    onShareFiles: ((pageUrl: String, room: String, pass: String?, kind: ShareKind) -> Unit)? = null,
     tools: @Composable RowScope.() -> Unit,
 ) {
     val activity = LocalActivity.current
@@ -203,11 +204,20 @@ fun ChatWebScreen(
 
                                 /** Con la clave del pase del chat, para que lo compartido sea de ese pase. */
                                 @JavascriptInterface
-                                fun share(room: String?, pass: String?) {
+                                fun share(room: String?, pass: String?) = share(room, pass, null)
+
+                                /**
+                                 * Menú de adjuntar: [kind] es "image", "audio", "camera" o "any"
+                                 * (lo demás cuenta como "any").
+                                 */
+                                @JavascriptInterface
+                                fun share(room: String?, pass: String?, kind: String?) {
+                                    val what = ShareKind.parse(kind)
                                     // Llega en otro hilo: la página y la app se tocan en el principal.
                                     post {
                                         val page = this@apply.url ?: return@post
-                                        shareFiles?.invoke(page, room.orEmpty(), pass?.takeIf { it.length in 4..128 })
+                                        val key = pass?.takeIf { it.length in 4..128 }
+                                        shareFiles?.invoke(page, room.orEmpty(), key, what)
                                     }
                                 }
                             },

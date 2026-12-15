@@ -91,7 +91,7 @@
             </intent-filter>
         </activity>
 
-        <!-- La cámara del sistema deja aquí la foto del QR para «Unirse con QR» (C5-05). -->
+        <!-- La cámara del sistema deja aquí la foto del QR (C5-05) y las fotos de «Cámara» del chat. -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.archivos"

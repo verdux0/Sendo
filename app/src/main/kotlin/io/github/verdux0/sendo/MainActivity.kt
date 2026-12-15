@@ -163,6 +163,12 @@ class MainActivity : ComponentActivity() {
             sharingTo = null
             if (target != null && uris.isNotEmpty()) app.references.share(target.page, target.room, uris, target.pass)
         }
+        // «Cámara» del chat: la foto se comparte por referencia igual que una elegida en el selector.
+        val visitorPhoto = rememberCameraShot { uri ->
+            val target = sharingTo
+            sharingTo = null
+            if (target != null) app.references.share(target.page, target.room, listOf(uri), target.pass)
+        }
         var chatExtra by rememberSaveable { mutableStateOf("") }
         var problem by remember { mutableStateOf<JoinProblem?>(null) }
         val local by app.local.collectAsState()
@@ -440,9 +446,9 @@ class MainActivity : ComponentActivity() {
                 ChatWebScreen(
                     url = "$openChat#" + chatFragment(current) + chatExtra,
                     onClose = ::closeRooms,
-                    onShareFiles = { page, room, pass ->
+                    onShareFiles = { page, room, pass, kind ->
                         sharingTo = SharingTarget(page, room, pass)
-                        runCatching { shareRefs.launch(arrayOf("*/*")) }
+                        if (kind == ShareKind.CAMERA) visitorPhoto() else runCatching { shareRefs.launch(kind.mimes) }
                     },
                     onLoadFailed = {
                         closeRooms()
@@ -558,6 +564,12 @@ class MainActivity : ComponentActivity() {
             val room = addingToRoom
             addingToRoom = ""
             if (uris.isNotEmpty()) scope.launch { session.addFiles(readFiles(uris), room) }
+        }
+        // «Cámara» del chat del anfitrión: la foto entra en la sala como una elegida en el selector.
+        val hostPhoto = rememberCameraShot { uri ->
+            val room = addingToRoom
+            addingToRoom = ""
+            scope.launch { session.addFiles(readFiles(listOf(uri)), room) }
         }
 
         val saveAs = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
@@ -730,9 +742,9 @@ class MainActivity : ComponentActivity() {
                 addingToRoom = ""
                 addFiles.launch(arrayOf("*/*"))
             },
-            onAddFilesToRoom = { room ->
+            onAddFilesToRoom = { room, kind ->
                 addingToRoom = room
-                runCatching { addFiles.launch(arrayOf("*/*")) }
+                if (kind == ShareKind.CAMERA) hostPhoto() else runCatching { addFiles.launch(kind.mimes) }
             },
             onRemove = { app.removeItem(it) },
             onSave = { item ->
