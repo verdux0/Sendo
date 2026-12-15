@@ -236,6 +236,7 @@ class MainActivity : ComponentActivity() {
                 is JoinTarget.Link -> {
                     val room = target.room?.let { "&sala=" + Uri.encode(it) }.orEmpty()
                     val invite = target.invite?.let { "&inv=" + Uri.encode(it) }.orEmpty()
+                    app.rememberServer(target.url)
                     openRooms(target.url, room + invite)
                     null
                 }

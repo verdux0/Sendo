@@ -60,6 +60,20 @@ class SubnetProbeTest {
     }
 
     @Test
+    fun aHintInAnotherSlash24OfTheSameNetworkIsAskedFirst() = runTest {
+        // Red grande (/16): el servidor que se vio la última vez está fuera de la /24 del móvil.
+        val asked = mutableListOf<String>()
+        val probe = SubnetProbe(fetch = { url ->
+            synchronized(asked) { asked += url }
+            if (url == "http://10.20.7.9:8080/sendo") "{\"n\":\"Lejos\",\"p\":\"/s/lejos1\",\"t\":5}" else null
+        })
+        val found = probe.first(ip("10.20.1.20"), hints = listOf("10.20.7.9", "10.21.0.1", "nombre.local"))
+        assertEquals("Lejos", found?.name)
+        assertEquals("http://10.20.7.9:8080/sendo", asked.first())
+        assertTrue(asked.none { "10.21.0.1" in it || "nombre" in it })
+    }
+
+    @Test
     fun firstIsNullWhenNobodyAnswers() = runTest {
         assertNull(SubnetProbe(fetch = { null }).first(ip("192.168.1.20")))
     }

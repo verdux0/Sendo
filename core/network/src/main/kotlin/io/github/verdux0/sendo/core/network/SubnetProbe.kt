@@ -40,11 +40,13 @@ class SubnetProbe(
      * El primero que responda, o null (v2). Empieza por [hints] (el último servidor visto en esta
      * red, la puerta de enlace…), que en una red creada por un móvil suele ser el servidor, y para
      * todo lo demás en cuanto alguien contesta. En cada Wi-Fi solo hay un Sendo, así que no hace
-     * falta esperar a los otros.
+     * falta esperar a los otros. Una pista fuera de la /24 se pregunta igual si está en la misma /16:
+     * en las redes grandes (oficinas, residencias) el servidor puede estar en otra /24, y el barrido
+     * no llegaría nunca a él.
      */
     suspend fun first(self: Inet4Address, hints: List<String> = emptyList()): FoundServer? = coroutineScope {
         val all = hosts(self)
-        val ordered = (hints.filter { it in all } + all).distinct()
+        val ordered = (hints.filter { it in all || (all.isNotEmpty() && sameSlash16(self, it)) } + all).distinct()
         val winner = CompletableDeferred<FoundServer?>()
         val gate = Semaphore(PARALLEL)
         // Semaphore reparte los permisos por orden de llegada: las pistas van primero.
@@ -82,6 +84,14 @@ class SubnetProbe(
             val b = self.address.map { it.toInt() and 0xFF }
             val prefix = "${b[0]}.${b[1]}.${b[2]}."
             return (1..254).filter { it != b[3] }.map { prefix + it }
+        }
+
+        /** [host] son cuatro números y comparte los dos primeros con [self] (sin DNS). */
+        private fun sameSlash16(self: Inet4Address, host: String): Boolean {
+            val parts = host.split('.').map { it.toIntOrNull() }
+            if (parts.size != 4 || parts.any { it == null || it !in 0..255 } || host == self.hostAddress) return false
+            val b = self.address.map { it.toInt() and 0xFF }
+            return parts[0] == b[0] && parts[1] == b[1]
         }
     }
 }

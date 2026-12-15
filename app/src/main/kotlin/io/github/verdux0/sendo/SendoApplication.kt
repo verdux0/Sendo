@@ -471,10 +471,17 @@ class SendoApplication : Application() {
      */
     suspend fun existingServer(): FoundServer? {
         val found = finder.first(wifiAddress(), probeHints()) ?: return null
-        DiscoveryRules.serverLink(found.link)?.host?.let { host ->
-            appScope.launch { runCatching { networkStore.saveLastServerHost(host) } }
-        }
+        rememberServer(found.link)
         return found
+    }
+
+    /**
+     * Guarda dónde estaba el servidor de [link] (encontrado, o abierto con un QR o un enlace) para
+     * preguntar ahí primero la próxima vez: si la búsqueda no lo vio, el QR enseña dónde está.
+     */
+    fun rememberServer(link: String) {
+        val host = DiscoveryRules.serverLink(link)?.host ?: return
+        appScope.launch { runCatching { networkStore.saveLastServerHost(host) } }
     }
 
     /** Direcciones que preguntar antes que el resto de la red. */
