@@ -114,20 +114,24 @@
   }
   .bar .title { font-family: var(--mono); font-weight: 600; }
   .bar .topic { color: var(--muted); font-size: 0.8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  /* 1.5: pestañas a todo el ancho; también se cambia deslizando el dedo. */
-  .tabs { display: flex; padding: 0.6rem 1rem 0.2rem; }
-  .tab {
-    flex: 1; font: inherit; font-size: 1.05rem; font-weight: 600; border: 1px solid var(--line); padding: 0.6rem 1rem; min-height: 3.25rem;
-    background: var(--card); color: var(--muted); cursor: pointer;
+  /* v2: chat o archivos, un interruptor pequeño en la barra en vez de una fila entera. Cada mitad
+     conserva 44 px de alto para el dedo; el elegido va relleno de verde. */
+  .vista { flex: none; display: flex; border: 1px solid var(--line); border-radius: 999px; padding: 0.15rem; gap: 0.1rem; }
+  .vista .tab {
+    position: relative; width: 2.75rem; height: 2.5rem; display: flex; align-items: center; justify-content: center;
+    background: none; border: 0; border-radius: 999px; color: var(--muted); cursor: pointer; padding: 0;
   }
-  .tab:first-child { border-radius: 0.9rem 0 0 0.9rem; border-right: 0; }
-  .tab:last-child { border-radius: 0 0.9rem 0.9rem 0; }
-  .tab[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
-  .slide-l { animation: slideL 0.18s ease-out; }
-  .slide-r { animation: slideR 0.18s ease-out; }
-  @keyframes slideL { from { transform: translateX(14%); opacity: 0.3; } to { transform: none; opacity: 1; } }
-  @keyframes slideR { from { transform: translateX(-14%); opacity: 0.3; } to { transform: none; opacity: 1; } }
-  @media (prefers-reduced-motion: reduce) { .slide-l, .slide-r { animation: none; } }
+  .vista .tab svg { width: 1.3rem; height: 1.3rem; }
+  .vista .tab[aria-pressed=true] { background: var(--accent); color: var(--accent-text); }
+  .vista .tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .vista .cuenta {
+    position: absolute; top: -0.2rem; right: -0.25rem; min-width: 1.1rem; height: 1.1rem; padding: 0 0.25rem;
+    border-radius: 999px; background: var(--card2); color: var(--text); font-size: 0.65rem; font-weight: 700;
+    line-height: 1.1rem; text-align: center; border: 1px solid var(--line);
+  }
+  .vista .cuenta:empty { display: none; }
+  /* Llegaron archivos mientras se miraba el chat: la cifra se enciende hasta que se abren. */
+  .vista .tab.nuevo .cuenta { background: var(--accent); color: var(--accent-text); border-color: var(--bg); }
   /* Fijados de #ayuda: una sola fila que se desliza con el dedo, para no quitarle alto al chat.
      Cuando hay conversación o se está escribiendo, se encogen a fichas con solo el título. */
   .pinned { display: flex; gap: 0.5rem; padding: 0.6rem 0.75rem 0; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; flex: none; }
@@ -303,6 +307,41 @@
   .menu-persona .item.peligro { color: var(--danger); }
   .line.responder { cursor: pointer; }
   .line.para-mi { border-left: 3px solid var(--accent); padding-left: 0.4rem; background: rgba(79, 224, 138, 0.06); }
+
+  /* ------------------------------------------------------------ Movimiento (v2)
+     Todo entra con un fundido corto y un desplazamiento leve, con la misma curva. Las animaciones de
+     CSS se reproducen solas cada vez que algo deja de estar oculto: no hace falta tocar la lógica.
+     Para cerrar, los paneles usan la clase .sale (ver closeSmooth en el script). */
+  :root { --curva: cubic-bezier(0.2, 0.8, 0.2, 1); --rapido: 0.16s; --normal: 0.24s; }
+  @keyframes aparecer { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes subir { from { opacity: 0; transform: translateY(0.6rem); } to { opacity: 1; transform: none; } }
+  @keyframes bajar { from { opacity: 0; transform: translateY(-0.4rem); } to { opacity: 1; transform: none; } }
+  @keyframes acercar { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: none; } }
+  @keyframes irse { to { opacity: 0; transform: translateY(0.5rem); } }
+  @keyframes plegar { to { opacity: 0; transform: scaleY(0.2); } }
+  /* Pantallas (registro, salas, sala) y vistas chat/archivos. */
+  .screen, #sala { animation: aparecer var(--normal) var(--curva); }
+  .slide-l { animation: slideL var(--normal) var(--curva); }
+  .slide-r { animation: slideR var(--normal) var(--curva); }
+  @keyframes slideL { from { transform: translateX(8%); opacity: 0; } to { transform: none; opacity: 1; } }
+  @keyframes slideR { from { transform: translateX(-8%); opacity: 0; } to { transform: none; opacity: 1; } }
+  /* Paneles y menús. */
+  .cajon, .tools, .sugerencias, .subiendo, .members, .pinned { animation: subir var(--normal) var(--curva); }
+  .cajon.sale { animation: irse var(--rapido) ease-in forwards; }
+  .capsula.sale { animation: plegar var(--rapido) ease-in forwards; }
+  .modal { animation: aparecer var(--rapido) ease-out; }
+  .modal .panel, .menu-persona { animation: acercar var(--normal) var(--curva); }
+  .visor { animation: aparecer var(--normal) var(--curva); }
+  #toast { animation: subir var(--normal) var(--curva); }
+  /* Mensajes que llegan en directo (no al abrir la sala: esos ya estaban). */
+  .line.llega { animation: subir var(--normal) var(--curva); }
+  /* Cambios de color y tamaño, sin saltos. */
+  button, .btn, .tab, .room, .combo, .cita, .ico-btn { transition: background-color var(--rapido), color var(--rapido), border-color var(--rapido), transform var(--rapido); }
+  #texto { transition: height var(--rapido) var(--curva); }
+  .pin { transition: padding var(--normal) var(--curva), border-radius var(--normal) var(--curva); }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
+  }
 </style>
 </head>
 <body>
@@ -311,6 +350,8 @@
   <symbol id="logo" viewBox="0 0 30 30"><path d="M27.1,22.0 L15.0,29.0 L2.9,22.0 L2.9,8.0 L15.0,1.0 L27.1,8.0Z" fill="none" stroke="#4fe08a" stroke-width="1.2"/><path d="M15.6,15.0 L15.5,15.5 L15.1,15.8 L14.5,15.8 L14.0,15.4 L13.8,14.7 L14.0,13.9 L14.8,13.4 L15.9,13.4 L17.0,14.1 L17.4,15.5 L16.9,17.1 L15.3,18.3 L13.1,18.3 L11.0,16.8 L10.1,14.0 L11.2,10.7 L14.3,8.4 L18.8,8.4 L22.9,11.5 L24.8,17.1 L22.7,23.5 L16.4,28.1 L7.5,28.1" fill="none" stroke="#eef2ee" stroke-width="1.4" stroke-linecap="round"/></symbol>
   <!-- Iconos del compositor (v2). El hexágono de enviar es el del logo. -->
   <symbol id="i-hexagono" viewBox="0 0 30 30"><path d="M27.1,22.0 L15.0,29.0 L2.9,22.0 L2.9,8.0 L15.0,1.0 L27.1,8.0Z" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5A1.5 1.5 0 0 1 19 17h-8.5L6 20.5V17H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+  <symbol id="i-carpeta" viewBox="0 0 24 24"><path d="M3.5 7a1.5 1.5 0 0 1 1.5-1.5h4.2l2 2.2H19a1.5 1.5 0 0 1 1.5 1.5v8.3A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
   <symbol id="i-foto" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="9.5" r="1.6"/><path d="m4 17 5-5 4 4 2.5-2.5L20 18"/></g></symbol>
   <symbol id="i-camara" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 8.5A2 2 0 0 1 6 6.5h2l1.5-2h5l1.5 2h2a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><circle cx="12" cy="12.5" r="3.6"/></g></symbol>
   <symbol id="i-audio" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 17.5V6l10-2v11.5"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="16.5" cy="15.5" r="2.5"/></g></symbol>
@@ -382,14 +423,15 @@
       <div class="title" id="salaTitulo"></div>
       <div class="topic" id="salaTema"></div>
     </div>
+    <!-- Chat o archivos (v2): un interruptor de dos iconos en la barra; también se cambia deslizando. -->
+    <div class="vista" id="pestanas" role="group" aria-label="Vista">
+      <button class="tab" id="tabChat" type="button" aria-pressed="true" title="Chat" aria-label="Chat"><svg viewBox="0 0 24 24"><use href="#i-chat"/></svg></button>
+      <button class="tab" id="tabArchivos" type="button" aria-pressed="false" title="Archivos" aria-label="Archivos"><svg viewBox="0 0 24 24"><use href="#i-carpeta"/></svg><span class="cuenta" id="cuentaArchivos"></span></button>
+    </div>
     <button class="btn ghost small" id="verMiembros" type="button"></button>
     <button class="btn ghost small gear" id="ajustesSala" type="button" aria-label="Ajustes" title="Ajustes">⚙</button>
   </div>
   <div class="members" id="miembros" hidden></div>
-  <div class="tabs" id="pestanas">
-    <button class="tab" id="tabChat" type="button" aria-pressed="true">Chat</button>
-    <button class="tab" id="tabArchivos" type="button" aria-pressed="false">Archivos</button>
-  </div>
   <div class="pinned" id="fijados" hidden></div>
   <div class="log" id="log" aria-live="polite"></div>
   <iframe class="files" id="archivos" title="Archivos de la sala" hidden></iframe>
@@ -529,7 +571,7 @@
     me: null, server: '', canCreate: false, rooms: [], joined: {}, current: null, tab: 'chat',
     wantedRooms: [],
     // v2: compositor. Borrador de cada sala, fila de comandos abierta y mensajes aún sin confirmar.
-    drafts: {}, toolsOpen: false, pending: {}, panel: null, uploads: {}
+    drafts: {}, toolsOpen: false, pending: {}, panel: null, uploads: {}, seenFiles: {}
   };
   try { state.wantedRooms = JSON.parse(get(JOINED_KEY) || '[]'); } catch (e) {}
 
@@ -987,6 +1029,11 @@
     var files = tab === 'files';
     $('tabChat').setAttribute('aria-pressed', String(!files));
     $('tabArchivos').setAttribute('aria-pressed', String(files));
+    if (files) {
+      $('tabArchivos').classList.remove('nuevo');
+      var c = (state.files[state.current] || []).length;
+      if (state.current) state.seenFiles[state.current] = c;
+    }
     $('log').hidden = files; $('formDecir').hidden = files;
     showTools(state.toolsOpen);
     var frame = $('archivos');
@@ -1007,7 +1054,13 @@
 
   // Contador de la pestaña Archivos: lo pide al abrir la sala y la biblioteca lo avisa al cambiar.
   function setFileCount(n) {
-    $('tabArchivos').textContent = T('Archivos') + (n > 0 ? ' · ' + n : '');
+    var tab = $('tabArchivos');
+    $('cuentaArchivos').textContent = n > 0 ? (n > 99 ? '99+' : String(n)) : '';
+    tab.setAttribute('aria-label', T('Archivos') + (n > 0 ? ' · ' + n : ''));
+    // Si crece mientras se ve el chat, se marca como nuevo hasta abrir los archivos.
+    var seen = state.seenFiles[state.current];
+    if (state.tab === 'files' || seen === undefined) state.seenFiles[state.current] = n;
+    tab.classList.toggle('nuevo', state.tab !== 'files' && seen !== undefined && n > seen);
   }
   // v2: la lista también sirve para citar archivos (!etiqueta) y para «archivos de X».
   state.files = {};
@@ -1016,7 +1069,8 @@
     loadFiles(room, true);
   };
   function loadFileCount(id) {
-    setFileCount(0);
+    $('cuentaArchivos').textContent = '';
+    $('tabArchivos').classList.remove('nuevo');
     loadFiles(id, false);
   }
   function loadFiles(id, quiet, then) {
@@ -1090,6 +1144,7 @@
     else if (line.kind === 'text' || line.kind === 'action' || forceShow) { r.unread = (r.unread || 0) + 1; renderRooms(); }
   }
 
+  var bulk = false; // al pintar la sala entera, los mensajes no se animan uno a uno
   function renderLog() {
     var log = $('log');
     log.textContent = '';
@@ -1100,7 +1155,8 @@
       empty.id = 'vacio';
       log.appendChild(empty);
     }
-    r.lines.forEach(appendLine);
+    bulk = true;
+    try { r.lines.forEach(appendLine); } finally { bulk = false; }
   }
 
   function appendLine(line) {
@@ -1135,6 +1191,7 @@
       div.title = T('Toca para responder en privado');
       div.addEventListener('click', function () { insert('/msg ' + line.reply + ' '); });
     }
+    if (!bulk) div.classList.add('llega');
     log.appendChild(div);
     pinsCompact();
     if (atBottom || mine) log.scrollTop = log.scrollHeight;
@@ -1558,8 +1615,8 @@
     var was = state.panel;
     if (was === name) return;
     state.panel = name;
-    $('panelAdjuntar').hidden = name !== 'adjuntar';
-    $('panelEmojis').hidden = name !== 'emojis';
+    showSmooth($('panelAdjuntar'), name === 'adjuntar');
+    showSmooth($('panelEmojis'), name === 'emojis');
     $('adjuntar').setAttribute('aria-expanded', String(name === 'adjuntar'));
     $('verEmojis').setAttribute('aria-expanded', String(name === 'emojis'));
     if (name) {
@@ -1572,6 +1629,25 @@
     }
   }
   function inApp() { return !!(window.SendoApp && window.SendoApp.share); }
+
+  /**
+   * Muestra u oculta [node] con su animación: al abrir basta con quitar `hidden` (el CSS anima la
+   * entrada); al cerrar se pone .sale y se oculta cuando acaba (o a los 300 ms, por si no llega).
+   */
+  var REDUCED = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function showSmooth(node, show) {
+    if (show) { node.classList.remove('sale'); node.hidden = false; return; }
+    if (node.hidden) return;
+    if (REDUCED) { node.hidden = true; return; }
+    node.classList.add('sale');
+    var done = function () {
+      node.removeEventListener('animationend', done);
+      clearTimeout(timer);
+      if (node.classList.contains('sale')) { node.classList.remove('sale'); node.hidden = true; }
+    };
+    var timer = setTimeout(done, 300);
+    node.addEventListener('animationend', done);
+  }
   // La cápsula flota sobre el chat: tocar fuera o Escape la recoge.
   document.addEventListener('pointerdown', function (e) {
     if (state.panel !== 'adjuntar' || !e.target.closest) return;
