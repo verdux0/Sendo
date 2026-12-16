@@ -981,6 +981,11 @@
     try { sessionStorage.setItem(CURRENT_KEY, id); } catch (e) {}
     r.unread = 0;
     show('sala');
+    // Atrás (botón o gesto de Android, o el del navegador) vuelve a las salas: una entrada en el
+    // historial por estar dentro de una sala. Paneles y visor añaden la suya encima.
+    if (!state.roomHist) {
+      try { history.pushState({ sala: 1 }, ''); state.roomHist = true; } catch (e) {}
+    }
     renderHeader();
     setTab(r.info.help ? 'chat' : state.tab);
     if (!r.info.help) loadFileCount(id);
@@ -1407,6 +1412,7 @@
   window.addEventListener('popstate', function () {
     if (viewerOpen) closeViewer(true);
     else if (state.panel) openPanel(null, true);
+    else if (state.roomHist) { state.roomHist = false; leaveRoom(); }
   });
 
   // ---------------------------------------------------------------- Sugerencias (v2)
@@ -2250,13 +2256,23 @@
   });
   // «‹ Salir» deja la sala: así quien se va deja de contar (el historial sigue en la sala).
   $('volver').addEventListener('click', function () {
+    // Se quitan de una vez las entradas propias del historial (sala, panel, visor).
+    var depth = (state.roomHist ? 1 : 0) + (state.panel ? 1 : 0) + (viewerOpen ? 1 : 0);
+    if (viewerOpen) closeViewer(true);
+    if (state.panel) openPanel(null, true);
+    state.roomHist = false;
+    if (depth) { try { history.go(-depth); } catch (e) {} }
+    leaveRoom();
+  });
+  function leaveRoom() {
     saveDraft();
-    openPanel(null);
+    openPanel(null, true);
+    closePersonMenu();
     if (state.current) send({ t: 'part', room: state.current });
     state.current = null;
     try { sessionStorage.removeItem(CURRENT_KEY); } catch (e) {}
     show('indice'); renderRooms();
-  });
+  }
   $('tabPersonas').addEventListener('click', function () { setTab('people', true); });
   $('buscarPersona').addEventListener('input', renderPeople);
   $('tabChat').addEventListener('click', function () { setTab('chat', true); });
