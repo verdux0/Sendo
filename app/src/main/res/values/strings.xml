@@ -54,7 +54,6 @@
     <string name="add_files">Añadir archivos</string>
     <string name="stop">Detener</string>
     <string name="allow_uploads">Subidas de visitantes</string>
-    <string name="allow_uploads_hint">Para todas las salas sin ajuste propio (/subidas). Se borran al detener; pulsa Guardar en lo que quieras.</string>
     <plurals name="library_title">
         <item quantity="one">%1$d archivo compartido</item>
         <item quantity="many">%1$d archivos compartidos</item>
@@ -129,9 +128,7 @@
     <string name="server_name">Nombre</string>
     <string name="server_name_placeholder" translatable="false">Sendo</string>
     <string name="allow_rooms">Otros pueden crear salas</string>
-    <string name="allow_rooms_hint">Cada sala trae su chat y su biblioteca.</string>
     <string name="bridge_section">Puente entre redes</string>
-    <string name="bridge_explain">Une este chat con otro Sendo cercano por Bluetooth. Las salas con puente se comparten.</string>
     <string name="bridge_host">Enseñar QR</string>
     <string name="bridge_join">Escanear QR</string>
     <string name="bridge_gallery">Leer QR de una imagen</string>
@@ -191,7 +188,6 @@
     <string name="antenna_denied">Android pide la ubicación para ver las antenas.</string>
     <string name="antenna_best">Estás en la mejor antena.</string>
     <string name="antenna_found">Hay una antena mejor (%1$d dBm frente a %2$d). Acércate a ella o reconecta la Wi-Fi.</string>
-    <string name="diag_speed">La velocidad se mide en #ayuda con /lento.</string>
     <string name="local_checking">Buscando si ya hay un Sendo en esta red…</string>
     <string name="local_exists_title">Aquí ya hay un Sendo</string>
     <string name="local_exists_text">En la red del local solo hay un servidor, y ya está «%1$s». Entra y crea tus salas en él: son tuyas.</string>
@@ -199,7 +195,6 @@
     <string name="local_exists_own">Crear mi red propia</string>
     <string name="local_yielded">Ya había otro Sendo en esta red: te hemos llevado a él.</string>
     <string name="station">Modo estación</string>
-    <string name="station_hint">Para un móvil enchufado junto al router: no se apaga por inactividad y la pantalla se puede apagar.</string>
     <string name="visitor_qr_hint">Quien lo escanee tiene que estar ya en esta misma Wi-Fi. Si no la conoce, en #ayuda escribe /unirse: sale también el QR de la Wi-Fi.</string>
     <string name="relay_taken">El anfitrión se ha ido: ahora el servidor es tu móvil. Todos siguen en sus salas.</string>
     <string name="yes">Sí</string>
@@ -242,18 +237,14 @@
     </plurals>
     <string name="history_missing_title">Estos archivos ya no existen y no se comparten:</string>
     <string name="settings_network">Red</string>
-    <string name="settings_signal">Señal</string>
     <string name="settings_shared">Mis archivos compartidos</string>
     <string name="net_server_title">Servidor Sendo</string>
     <string name="net_server_name">Nombre del servidor</string>
-    <string name="net_server_name_hint">Lo que ven los demás en las salas. No es el nombre de la Wi-Fi.</string>
     <string name="net_wifi_title">Wi-Fi</string>
     <string name="net_wifi_router">Es la Wi-Fi de un router: Sendo no puede cambiar su nombre ni su contraseña.</string>
     <string name="copy">Copiar</string>
     <string name="share">Compartir</string>
-    <string name="save_small">Guardar</string>
     <string name="copied">Copiado</string>
-    <string name="signal_no_bridge">Este móvil no puede hacer de puente entre redes (necesita Android 10 y Bluetooth LE).</string>
     <string name="wifi_change_title">¿Cambiar la Wi-Fi?</string>
     <string name="wifi_changed">Wi-Fi rehecha con los datos nuevos. Enseña el QR nuevo a quien quiera volver.</string>
     <string name="wifi_change_failed">No se pudo rehacer la Wi-Fi. El servidor se ha cerrado.</string>
@@ -268,14 +259,10 @@
     <string name="diag_link_speed">Velocidad del enlace: %1$d Mbps</string>
     <string name="diag_band">Banda: %1$s GHz</string>
     <string name="cap_wifi_direct">Wi-Fi Direct</string>
-    <string name="net_local_title">Dirección opcional, para teclearla a mano</string>
-    <string name="net_local_hint">Funciona en ordenadores, iPhone y Android 12 o superior. El QR y el enlace usan la IP, que funciona siempre.</string>
-    <string name="net_local_old">En este móvil no funciona (Android 11 o anterior); sí en ordenadores, iPhone y Android 12 o superior. El QR y el enlace usan la IP.</string>
     <string name="heir_note">Sirves el servidor de %1$s porque se fue. Los ajustes son suyos y no se pueden cambiar desde aquí; si vuelve, recupera sus poderes.</string>
     <string name="station_battery_ok">Sendo está fuera del ahorro de batería: el servidor sigue de noche.</string>
     <string name="station_battery_limited">Android tiene a Sendo en el ahorro de batería y podría cortar el servidor con la pantalla apagada.</string>
     <string name="station_battery_fix">Quitar del ahorro de batería</string>
-    <string name="station_screen_off">Con la pantalla apagada, la Wi-Fi ahorra energía: el servidor sigue, pero responde algo más lento.</string>
     <string name="ok">Vale</string>
     <string name="nearby_title">Servidores cercanos</string>
     <string name="nearby_unsupported">Este móvil no tiene Bluetooth LE: no puede ver servidores cercanos.</string>
@@ -288,9 +275,16 @@
     <string name="nearby_visit">Visitar (dejas tu Wi-Fi)</string>
     <string name="nearby_manual">Admite visitas: conéctate a mano a la Wi-Fi «%1$s».</string>
     <string name="visitors">Permitir visitantes de otros servidores</string>
-    <string name="visitors_hint">Quien esté cerca con Sendo verá este servidor por Bluetooth y podrá entrar en su Wi-Fi sin escanear el QR.</string>
     <plurals name="nearby_people">
         <item quantity="one">%d persona conectada</item>
         <item quantity="other">%d personas conectadas</item>
     </plurals>
+    <string name="settings_interface">Interfaz</string>
+    <string name="settings_links">Enlaces</string>
+    <string name="settings_back">Atrás</string>
+    <string name="link_local">Dirección local</string>
+    <string name="link_main">Enlace</string>
+    <string name="link_wifi">Wi-Fi</string>
+    <string name="copy_password">Copiar contraseña</string>
+    <string name="qr_field">Ver QR</string>
 </resources>

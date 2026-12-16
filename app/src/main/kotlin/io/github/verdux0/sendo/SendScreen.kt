@@ -340,19 +340,7 @@ internal fun QrButton(onClick: () -> Unit) {
     val label = stringResource(R.string.qr_show)
     TextButton(onClick = onClick, modifier = Modifier.size(BigButton).semantics { contentDescription = label }) {
         val color = MaterialTheme.colorScheme.onBackground
-        Canvas(modifier = Modifier.size(24.dp)) {
-            val cell = size.width / 7f
-            fun finder(x: Float, y: Float) {
-                drawRect(color, Offset(x, y), Size(cell * 3, cell * 3), style = Stroke(cell * 0.8f))
-                drawRect(color, Offset(x + cell, y + cell), Size(cell, cell))
-            }
-            finder(0f, 0f)
-            finder(cell * 4, 0f)
-            finder(0f, cell * 4)
-            drawRect(color, Offset(cell * 4, cell * 4), Size(cell, cell))
-            drawRect(color, Offset(cell * 6, cell * 5), Size(cell, cell))
-            drawRect(color, Offset(cell * 5, cell * 6), Size(cell, cell))
-        }
+        Canvas(modifier = Modifier.size(24.dp)) { drawQrGlyph(color) }
     }
 }
 
@@ -487,10 +475,11 @@ internal fun passwordProblemText(problem: CredentialProblem): String = when (pro
 @Composable
 internal fun AllowRoomsRow(profile: Profile, onChange: (Profile) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(stringResource(R.string.allow_rooms), style = MaterialTheme.typography.titleSmall)
-            Text(stringResource(R.string.allow_rooms_hint), style = MaterialTheme.typography.bodySmall)
-        }
+        Text(
+            stringResource(R.string.allow_rooms),
+            style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier.weight(1f),
+        )
         Switch(checked = profile.allowRooms, onCheckedChange = { onChange(profile.copy(allowRooms = it)) })
     }
 }
@@ -520,7 +509,7 @@ private fun ColumnScope.SharingContent(state: SessionState.Sharing, items: List<
 
 /**
  * Bloque «Servidor» de Ajustes con el servidor en marcha (C5-22): quién crea salas, subidas de
- * visitantes, modo estación y «Detener». El puente entre redes está en «Señal» (v2, fase 3).
+ * visitantes, modo estación y «Detener». El puente entre redes tiene su propia sección.
  */
 @Composable
 fun ColumnScope.ServerSettings(
@@ -534,10 +523,11 @@ fun ColumnScope.ServerSettings(
     if (!local) AllowRoomsRow(profile, actions.onProfileChange)
     // Modo estación (R7-09): un móvil fijo junto al router.
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(stringResource(R.string.station), style = MaterialTheme.typography.titleSmall)
-            Text(stringResource(R.string.station_hint), style = MaterialTheme.typography.bodySmall)
-        }
+        Text(
+            stringResource(R.string.station),
+            style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier.weight(1f),
+        )
         Switch(
             checked = profile.station,
             onCheckedChange = { actions.onProfileChange(profile.copy(station = it)) },
@@ -546,10 +536,11 @@ fun ColumnScope.ServerSettings(
     if (profile.station) StationBattery()
     VisitorsRow(profile.allowVisitors) { actions.onProfileChange(profile.copy(allowVisitors = it)) }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(stringResource(R.string.allow_uploads), style = MaterialTheme.typography.titleSmall)
-            Text(stringResource(R.string.allow_uploads_hint), style = MaterialTheme.typography.bodySmall)
-        }
+        Text(
+            stringResource(R.string.allow_uploads),
+            style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier.weight(1f),
+        )
         Switch(checked = uploadsAllowed, onCheckedChange = actions.onUploadsAllowed)
     }
     HorizontalDivider()
@@ -559,20 +550,6 @@ fun ColumnScope.ServerSettings(
         modifier = Modifier.fillMaxWidth().heightIn(min = BigButton),
     ) {
         Text(stringResource(R.string.stop_server), color = MaterialTheme.colorScheme.error)
-    }
-}
-
-/** Bloque «Señal» (v2, fase 3): el puente entre redes (solo con chat); en la fase 5, el resto de enlaces. */
-@Composable
-fun ColumnScope.SignalSettings(sharing: SessionState.Sharing, bridge: BridgeUi, actions: SendActions) {
-    if (sharing.hostChatUrl != null && bridge.supported) {
-        BridgeSection(bridge.state, actions)
-    } else {
-        Text(
-            stringResource(R.string.signal_no_bridge),
-            style = MaterialTheme.typography.bodySmall,
-            color = SendoColors.Grey,
-        )
     }
 }
 
@@ -693,15 +670,11 @@ private fun UploadsHeader(state: SessionState.Sharing, count: Int, actions: Send
     }
 }
 
-/** C5-09: une este chat con el de otro Sendo cercano por Bluetooth. */
+/** C5-09: une este chat con el de otro Sendo cercano por Bluetooth (Ajustes › Puente entre redes). */
 @Composable
 internal fun ColumnScope.BridgeSection(state: BridgeState, actions: SendActions) {
-    SectionTitle(stringResource(R.string.bridge_section))
     when (state) {
-        BridgeState.Off -> {
-            Text(stringResource(R.string.bridge_explain), style = MaterialTheme.typography.bodyMedium)
-            BridgeButtons(actions)
-        }
+        BridgeState.Off -> BridgeButtons(actions)
 
         is BridgeState.Hosting -> {
             Text(stringResource(R.string.bridge_hosting), style = MaterialTheme.typography.bodyMedium)
@@ -964,7 +937,7 @@ internal fun SectionTitle(text: String) {
  * muchas cámaras leen mal los códigos claros sobre fondo oscuro.
  */
 @Composable
-private fun FramedQr(text: String, size: Dp, modifier: Modifier = Modifier) {
+internal fun FramedQr(text: String, size: Dp, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .border(1.dp, SendoColors.GreenDark, RoundedCornerShape(22.dp))
@@ -1004,7 +977,7 @@ internal fun KeepScreenOn() {
 
 /** Sube el brillo de esta ventana al máximo mientras se muestran los códigos (S4-02). */
 @Composable
-private fun MaxBrightness() {
+internal fun MaxBrightness() {
     val activity = LocalActivity.current
     DisposableEffect(activity) {
         val window = activity?.window

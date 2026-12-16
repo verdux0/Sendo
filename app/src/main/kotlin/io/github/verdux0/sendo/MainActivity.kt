@@ -450,10 +450,8 @@ class MainActivity : ComponentActivity() {
             if (editingNick) {
                 SettingsDialog(
                     profile = current,
-                    onSave = {
-                        app.setProfile(it)
-                        editingNick = false
-                    },
+                    // Con niveles, guardar no cierra Ajustes: se sale con «Cerrar» o atrás.
+                    onSave = { app.setProfile(it) },
                     onClose = { editingNick = false },
                     server = null,
                     diagnostics = diagnostics,
@@ -461,6 +459,10 @@ class MainActivity : ComponentActivity() {
                         { SharedRefsContent(active, onStop = { app.references.stop() }) }
                     },
                     nearby = nearbyList,
+                    // De visita, el enlace por el que se entró (sin el pase del fragmento).
+                    links = openChat.substringBefore('#').let { link ->
+                        listOf(LinkItem(getString(R.string.link_main), link, link, link))
+                    },
                 )
             }
         }
@@ -516,10 +518,7 @@ class MainActivity : ComponentActivity() {
 
                     Dest.SETTINGS -> SettingsScreen(
                         profile = current,
-                        onSave = {
-                            app.setProfile(it)
-                            editingNick = false
-                        },
+                        onSave = { app.setProfile(it) },
                         onClose = { editingNick = false },
                         server = null,
                         diagnostics = diagnostics,
@@ -811,7 +810,6 @@ class MainActivity : ComponentActivity() {
         val sharing = state as? SessionState.Sharing
         val hostUrl = sharing?.hostChatUrl
         val inheritedFrom = sharing?.inheritedFrom
-        val localAddress = sharing?.localAddress
         if (sharing != null && hostUrl != null) {
             // C5-23: con el servidor en marcha, la app ES las salas. Arriba a la derecha: subidas,
             // QR y ajustes (Usuario y Servidor), encima de las salas sin recargarlas.
@@ -820,10 +818,7 @@ class MainActivity : ComponentActivity() {
             if (settingsOpen) {
                 SettingsDialog(
                     profile = profile,
-                    onSave = {
-                        app.setProfile(it)
-                        onCloseSettings()
-                    },
+                    onSave = { app.setProfile(it) },
                     onClose = onCloseSettings,
                     server = {
                         val owner = inheritedFrom
@@ -848,10 +843,10 @@ class MainActivity : ComponentActivity() {
                     diagnostics = diagnostics,
                     network = network@{
                         if (inheritedFrom != null) {
-                            HeirNetwork(sharing.knownWifi?.ssid, localAddress)
+                            HeirNetwork(sharing.knownWifi?.ssid)
                             return@network
                         }
-                        ServerNameEditor(profile.serverName, localAddress) {
+                        ServerNameEditor(profile.serverName) {
                             app.setProfile(profile.copy(serverName = it))
                         }
                         val net = sharing.net
@@ -872,10 +867,13 @@ class MainActivity : ComponentActivity() {
                             if (others > 0) wifiChange = wanted to others else applyWifi(wanted)
                         }
                     },
-                    signal = {
-                        val owner = inheritedFrom
-                        if (owner != null) HeirNote(owner) else SignalSettings(sharing, bridgeUi, actions)
+                    // Puente entre redes: solo el dueño, con chat y si el móvil puede.
+                    bridge = if (inheritedFrom == null && sharing.hostChatUrl != null && bridgeUi.supported) {
+                        { BridgeSection(bridgeUi.state, actions) }
+                    } else {
+                        null
                     },
+                    links = sharingLinks(sharing),
                 )
                 wifiChange?.let { (wanted, others) ->
                     ConfirmDialog(
@@ -907,10 +905,7 @@ class MainActivity : ComponentActivity() {
                 // Ajustes (C5-22): bloque «Usuario» y, con el servidor en marcha, bloque «Servidor».
                 SettingsScreen(
                     profile = profile,
-                    onSave = {
-                        app.setProfile(it)
-                        onCloseSettings()
-                    },
+                    onSave = { app.setProfile(it) },
                     onClose = onCloseSettings,
                     server = null,
                     diagnostics = diagnostics,

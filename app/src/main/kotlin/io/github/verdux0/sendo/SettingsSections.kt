@@ -1,22 +1,15 @@
 package io.github.verdux0.sendo
 
 import android.annotation.SuppressLint
-import android.content.ClipData
-import android.content.ClipDescription
-import android.content.ClipboardManager
-import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
-import android.os.PersistableBundle
 import android.os.PowerManager
 import android.provider.Settings
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,11 +18,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -74,12 +68,9 @@ enum class WifiEditing {
     ROUTER,
 }
 
-/**
- * «Red › Servidor Sendo»: el nombre visible del servidor, con guardar (o Enter) y, con el servidor
- * en marcha, su dirección opcional [localAddress] (`http://nombre.local:puerto`).
- */
+/** «Red › Servidor Sendo»: el nombre visible del servidor, con copiar, compartir y ✓ (o Enter) dentro del campo. */
 @Composable
-fun ColumnScope.ServerNameEditor(name: String, localAddress: String? = null, onSave: (String) -> Unit) {
+fun ColumnScope.ServerNameEditor(name: String, onSave: (String) -> Unit) {
     var text by rememberSaveable(name) { mutableStateOf(name) }
     val clean = Names.cleanLine(text, Names.SERVER_MAX)
     val save = { if (clean != name) onSave(clean) }
@@ -89,32 +80,18 @@ fun ColumnScope.ServerNameEditor(name: String, localAddress: String? = null, onS
         onValueChange = { text = it.take(Names.SERVER_MAX) },
         label = { Text(stringResource(R.string.net_server_name)) },
         placeholder = { Text(stringResource(R.string.server_name_placeholder)) },
-        supportingText = { Text(stringResource(R.string.net_server_name_hint)) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { save() }),
+        trailingIcon = { EditActions(copyText = clean, onSave = save.takeIf { clean != name }) },
         modifier = Modifier.fillMaxWidth(),
     )
-    FieldButtons(copyText = clean, onSave = save.takeIf { clean != name })
-    if (localAddress != null) {
-        Text(stringResource(R.string.net_local_title), style = MaterialTheme.typography.titleSmall)
-        Text(localAddress, style = MaterialTheme.typography.bodyLarge, color = SendoColors.GreenLight)
-        // Android lo resuelve desde la 12; en esta versión, el propio móvil no (que no lo parezca).
-        val note = if (Build.VERSION.SDK_INT >=
-            Build.VERSION_CODES.S
-        ) {
-            R.string.net_local_hint
-        } else {
-            R.string.net_local_old
-        }
-        Text(stringResource(note), style = MaterialTheme.typography.bodySmall, color = SendoColors.Grey)
-        FieldButtons(copyText = localAddress, onSave = null)
-    }
 }
 
 /**
- * «Red › Wi-Fi»: nombre y contraseña, cada uno con copiar, compartir y guardar (y el ojo en la
- * contraseña). [onSave] recibe los dos valores; quien llama decide si avisar antes (Sí / No).
+ * «Red › Wi-Fi»: nombre y contraseña, con copiar y compartir (o ✓ si hay cambios) dentro de cada
+ * campo, y el ojo en la contraseña. [onSave] recibe los dos valores; quien llama decide si avisar
+ * antes (Sí / No).
  */
 @Composable
 fun ColumnScope.WifiEditor(current: NetworkSettings, editing: WifiEditing, onSave: (NetworkSettings) -> Unit) {
@@ -127,6 +104,12 @@ fun ColumnScope.WifiEditor(current: NetworkSettings, editing: WifiEditing, onSav
     val problems = remember(name, pass) { HotspotCredentialRules.problems(name, pass) }
     val nameOk = CredentialProblem.SSID_TOO_LONG !in problems
     val passProblem = problems.firstOrNull { it != CredentialProblem.SSID_TOO_LONG }
+    val saveName = { onSave(current.copy(name = name)) }.takeIf {
+        editable && name != current.name && problems.isEmpty()
+    }
+    val savePass = { onSave(current.copy(password = pass)) }.takeIf {
+        editable && pass != current.password && problems.isEmpty()
+    }
 
     OutlinedTextField(
         value = name,
@@ -135,57 +118,46 @@ fun ColumnScope.WifiEditor(current: NetworkSettings, editing: WifiEditing, onSav
         label = { Text(stringResource(R.string.network_name)) },
         singleLine = true,
         isError = editable && !nameOk,
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = {
-            if (editable &&
-                problems.isEmpty()
-            ) {
-                onSave(current.copy(name = name))
-            }
-        }),
-        modifier = Modifier.fillMaxWidth(),
-    )
-    FieldButtons(
-        copyText = name,
-        onSave = if (editable && name != current.name && problems.isEmpty()) {
-            { onSave(current.copy(name = name)) }
+        supportingText = if (editable && !nameOk) {
+            { Text(stringResource(R.string.network_name_too_long)) }
         } else {
             null
         },
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { saveName?.invoke() }),
+        trailingIcon = { EditActions(copyText = name, onSave = saveName) },
+        modifier = Modifier.fillMaxWidth(),
     )
     OutlinedTextField(
         value = pass,
         onValueChange = { pass = it },
         readOnly = !editable,
         label = { Text(stringResource(R.string.network_password)) },
+        placeholder = if (editable) {
+            { Text(stringResource(R.string.network_password_placeholder)) }
+        } else {
+            null
+        },
         singleLine = true,
         isError = editable && passProblem != null,
-        supportingText = if (editable) {
-            { Text(passProblem?.let { passwordProblemText(it) } ?: stringResource(R.string.network_hint)) }
+        // Solo los errores: nada de explicaciones bajo el campo.
+        supportingText = if (editable && passProblem != null) {
+            { Text(passwordProblemText(passProblem)) }
         } else {
             null
         },
         visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = {
-            if (editable &&
-                problems.isEmpty()
-            ) {
-                onSave(current.copy(password = pass))
+        keyboardActions = KeyboardActions(onDone = { savePass?.invoke() }),
+        trailingIcon = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                EyeButton(visible, onToggle = { visible = !visible })
+                EditActions(copyText = pass, secret = true, onSave = savePass)
             }
-        }),
-        trailingIcon = { EyeButton(visible, onToggle = { visible = !visible }) },
+        },
         modifier = Modifier.fillMaxWidth(),
     )
-    FieldButtons(
-        copyText = pass,
-        secret = true,
-        onSave = if (editable && pass != current.password && problems.isEmpty()) {
-            { onSave(current.copy(password = pass)) }
-        } else {
-            null
-        },
-    )
+    // Una nota corta solo cuando los campos no se pueden cambiar: si no, no se entiende por qué.
     val note = when (editing) {
         WifiEditing.EDITABLE -> null
         WifiEditing.SYSTEM_CHOOSES -> R.string.network_unsupported
@@ -194,63 +166,18 @@ fun ColumnScope.WifiEditor(current: NetworkSettings, editing: WifiEditing, onSav
     if (note != null) Text(stringResource(note), style = MaterialTheme.typography.bodySmall, color = SendoColors.Grey)
 }
 
-/** «Copiar», «Compartir» y, si hay algo que guardar, «Guardar», en pequeño bajo un campo. */
-@Composable
-private fun FieldButtons(copyText: String, secret: Boolean = false, onSave: (() -> Unit)?) {
-    val context = LocalContext.current
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
-        TextButton(
-            onClick = { copy(context, copyText, secret) },
-            enabled = copyText.isNotEmpty(),
-            modifier = Modifier.heightIn(min = BigButton),
-        ) { Text(stringResource(R.string.copy)) }
-        TextButton(
-            onClick = { share(context, copyText) },
-            enabled = copyText.isNotEmpty(),
-            modifier = Modifier.heightIn(min = BigButton),
-        ) { Text(stringResource(R.string.share)) }
-        if (onSave != null) {
-            OutlinedButton(onClick = onSave, modifier = Modifier.heightIn(min = BigButton)) {
-                Text(stringResource(R.string.save_small), color = SendoColors.GreenLight)
-            }
-        }
-    }
-}
-
 /** Un ojo dibujado: abierto si se ve la contraseña, tachado si no. */
 @Composable
 private fun EyeButton(visible: Boolean, onToggle: () -> Unit) {
     val label = stringResource(if (visible) R.string.hide else R.string.show)
-    TextButton(onClick = onToggle, modifier = Modifier.size(BigButton).semantics { contentDescription = label }) {
-        val color = MaterialTheme.colorScheme.onSurface
-        Canvas(modifier = Modifier.size(24.dp)) {
+    IconButton(onClick = onToggle, modifier = Modifier.semantics { contentDescription = label }) {
+        val color = LocalContentColor.current
+        Canvas(modifier = Modifier.size(22.dp)) {
             val w = size.width
             val stroke = Stroke(width = w * 0.08f)
             drawOval(color, Offset(w * 0.06f, w * 0.26f), Size(w * 0.88f, w * 0.48f), style = stroke)
             drawCircle(color, radius = w * 0.13f, center = Offset(w / 2, w / 2))
             if (!visible) drawLine(color, Offset(w * 0.12f, w * 0.88f), Offset(w * 0.88f, w * 0.12f), w * 0.08f)
-        }
-    }
-}
-
-/** Icono propio de «Señal»: un punto y tres arcos. */
-@Composable
-fun SignalIcon(color: Color = SendoColors.Green) {
-    Canvas(modifier = Modifier.size(26.dp)) {
-        val w = size.width
-        val center = Offset(w * 0.5f, w * 0.85f)
-        drawCircle(color, radius = w * 0.08f, center = center)
-        listOf(0.28f, 0.5f, 0.72f).forEach { r ->
-            val radius = w * r
-            drawArc(
-                color = color,
-                startAngle = 225f,
-                sweepAngle = 90f,
-                useCenter = false,
-                topLeft = Offset(center.x - radius, center.y - radius),
-                size = Size(radius * 2, radius * 2),
-                style = Stroke(width = w * 0.08f),
-            )
         }
     }
 }
@@ -279,31 +206,10 @@ fun ColumnScope.SharedRefsContent(active: ActiveReferences, onStop: () -> Unit) 
 }
 
 @Composable
-private fun SubTitle(text: Int) {
+internal fun SubTitle(text: Int) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(text), style = MaterialTheme.typography.titleMedium, color = SendoColors.GreenLight)
     }
-}
-
-private fun copy(context: Context, text: String, secret: Boolean) {
-    val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return
-    val clip = ClipData.newPlainText("Sendo", text)
-    // La contraseña no se enseña en la vista previa del portapapeles (Android 13+).
-    if (secret && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        clip.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
-    }
-    clipboard.setPrimaryClip(clip)
-    // Android 13+ ya avisa al copiar; antes, un aviso corto.
-    if (Build.VERSION.SDK_INT <
-        Build.VERSION_CODES.TIRAMISU
-    ) {
-        Toast.makeText(context, R.string.copied, Toast.LENGTH_SHORT).show()
-    }
-}
-
-private fun share(context: Context, text: String) {
-    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
-    runCatching { context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }
 
 /** Tras un relevo (v2): de quién es el servidor que se sirve; sus ajustes no se cambian aquí. */
@@ -327,20 +233,14 @@ fun ColumnScope.HeirSettings(owner: String, onStop: () -> Unit) {
 
 /** «Red» tras un relevo: solo lectura (es la Wi-Fi de un router y el nombre es del dueño). */
 @Composable
-fun ColumnScope.HeirNetwork(ssid: String?, localAddress: String?) {
-    if (localAddress != null) {
-        Text(stringResource(R.string.net_local_title), style = MaterialTheme.typography.titleSmall)
-        Text(localAddress, style = MaterialTheme.typography.bodyLarge, color = SendoColors.GreenLight)
-        FieldButtons(copyText = localAddress, onSave = null)
-    }
+fun ColumnScope.HeirNetwork(ssid: String?) {
     if (ssid != null) Text(stringResource(R.string.diag_ssid, ssid), style = MaterialTheme.typography.bodyMedium)
     Text(stringResource(R.string.net_wifi_router), style = MaterialTheme.typography.bodySmall, color = SendoColors.Grey)
 }
 
 /**
  * Modo estación (v2, fase 4): si Android tiene a Sendo en el ahorro de batería, lo dice y ofrece
- * quitarlo (sin eso, algunos móviles cortan el servidor de noche). En Android 14 o superior avisa
- * de que, con la pantalla apagada, la Wi-Fi ahorra energía y responde algo más lento.
+ * quitarlo (sin eso, algunos móviles cortan el servidor de noche).
  */
 @Composable
 fun StationBattery() {
@@ -372,12 +272,5 @@ fun StationBattery() {
         ) {
             Text(stringResource(R.string.station_battery_fix))
         }
-    }
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-        Text(
-            stringResource(R.string.station_screen_off),
-            style = MaterialTheme.typography.bodySmall,
-            color = SendoColors.Grey,
-        )
     }
 }

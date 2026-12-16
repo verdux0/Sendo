@@ -81,7 +81,6 @@ fun ColumnScope.DiagnosticsContent(
             details.bandGhz?.let { DetailLine(stringResource(R.string.diag_band, it)) }
         }
     }
-    Text(stringResource(R.string.diag_speed), style = MaterialTheme.typography.bodySmall, color = SendoColors.Grey)
     Text(
         stringResource(R.string.diag_link),
         style = MaterialTheme.typography.titleMedium,

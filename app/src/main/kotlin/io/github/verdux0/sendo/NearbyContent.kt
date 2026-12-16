@@ -119,10 +119,11 @@ fun VisitorsRow(allowed: Boolean, onChange: (Boolean) -> Unit) {
     val context = LocalContext.current
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { onChange(true) }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(stringResource(R.string.visitors), style = MaterialTheme.typography.titleSmall)
-            Text(stringResource(R.string.visitors_hint), style = MaterialTheme.typography.bodySmall)
-        }
+        Text(
+            stringResource(R.string.visitors),
+            style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier.weight(1f),
+        )
         androidx.compose.material3.Checkbox(
             checked = allowed,
             onCheckedChange = { on ->
