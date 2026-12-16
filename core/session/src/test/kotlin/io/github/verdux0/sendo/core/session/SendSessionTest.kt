@@ -256,6 +256,102 @@ class SendSessionTest {
     }
 
     @Test
+    fun stoppedServerCanBeResumedWithSameLinkChatAndHostFiles() = runTest {
+        val tokens = mutableListOf<String?>()
+        val remembering = object : TransferServer {
+            override suspend fun start(
+                host: Inet4Address,
+                library: SharedLibrary,
+                ttlMillis: Long?,
+                extras: ServerExtras,
+                token: String?,
+            ): ServerHandle {
+                tokens += token
+                servedLibrary = library
+                servedExtras = extras
+                val t = token ?: "tok"
+                return ServerHandle("http://192.168.1.20:8080/s/$t", t, events, stop = {})
+            }
+        }
+        val session = SendSession(backgroundScope, network, remembering, uploadDir, ttlMillis = 60_000)
+        session.start(listOf(foto), chat = ChatOptions(hostNick = "verdu", serverName = "Fiesta"))
+        runCurrent()
+        val hostUrl = (session.state.value as SessionState.Sharing).hostChatUrl!!
+        val chat = servedExtras!!.chat!!
+        val visitor = chat.open(send = { true }, close = {})
+        visitor.receive("{\"t\":\"hello\",\"nick\":\"ana\"}")
+        visitor.receive("{\"t\":\"say\",\"room\":\"ayuda\",\"text\":\"/crear fotos\"}")
+        visitor.receive("{\"t\":\"say\",\"room\":\"fotos\",\"text\":\"hola a todos\"}")
+        assertTrue(session.addFiles(listOf(file("sala.jpg")), room = "fotos"))
+        // Una subida de un visitante no vuelve al reactivar.
+        servedLibrary!!.add(UploadedFile(uploadDir.resolve("x"), "subida.jpg", "image/jpeg"), Owner.Visitor("ana"))
+        assertNull(session.resumable.value)
+
+        session.stop()
+        val saved = session.resumable.value!!
+        assertEquals("Fiesta", saved.name)
+        assertEquals(NetMode.SAME_WIFI, saved.mode)
+        assertEquals(2, saved.rooms)
+        assertEquals(2, saved.files)
+
+        session.start(
+            chat = ChatOptions(hostNick = "verdu", serverName = "Fiesta"),
+            resume = saved,
+        )
+        runCurrent()
+        // Se usa una vez: ya no queda nada guardado.
+        assertNull(session.resumable.value)
+        assertEquals(listOf(null, "tok"), tokens)
+        val sharing = session.state.value as SessionState.Sharing
+        // Mismo enlace y mismo pase de host; sigue siendo el host, no un heredero.
+        assertEquals(hostUrl, sharing.hostChatUrl)
+        assertNull(sharing.inheritedFrom)
+        assertEquals(listOf("foto.jpg"), session.items.value.map { it.file.name })
+        val extras = servedExtras!!
+        assertEquals(listOf("sala.jpg"), extras.roomLibrary("fotos")!!.items.value.map { it.file.name })
+        val sent = mutableListOf<String>()
+        val back = extras.chat!!.open(send = {
+            sent += it
+            true
+        }, close = {})
+        back.receive("{\"t\":\"hello\",\"nick\":\"luis\"}")
+        back.receive("{\"t\":\"join\",\"room\":\"fotos\"}")
+        assertTrue(sent.joinToString().contains("hola a todos"))
+        session.stop()
+    }
+
+    @Test
+    fun startingFromScratchForgetsTheStoppedServer() = runTest {
+        val session = SendSession(backgroundScope, network, server, uploadDir, ttlMillis = 60_000)
+        session.start(chat = ChatOptions(hostNick = "verdu"))
+        runCurrent()
+        session.stop()
+        assertTrue(session.resumable.value != null)
+        session.start(chat = ChatOptions(hostNick = "verdu"))
+        runCurrent()
+        session.stop()
+        // Se guarda solo el último: el de cero ha sustituido al anterior.
+        val saved = session.resumable.value!!
+        session.forgetResumable()
+        assertNull(session.resumable.value)
+        assertTrue(saved.files == 0)
+    }
+
+    @Test
+    fun failedResumeKeepsTheSavedServerToRetry() = runTest {
+        val session = SendSession(backgroundScope, network, server, uploadDir, ttlMillis = 60_000)
+        session.start(listOf(foto))
+        runCurrent()
+        session.stop()
+        val saved = session.resumable.value!!
+        session.start(sources = listOf(failing(NetMode.SAME_WIFI) { NetError.NoNetwork() }), resume = saved)
+        runCurrent()
+        val failed = session.state.value as SessionState.Failed
+        assertTrue(failed.resuming)
+        assertEquals(saved, session.resumable.value)
+    }
+
+    @Test
     fun uploadsCannotBeAllowedWithoutFolder() = runTest {
         val session = SendSession(backgroundScope, network, server, uploadDir = null)
         session.start()

@@ -34,7 +34,7 @@
     'Aforo (personas)': 'Capacity (people)',
     'fotos-de-la-fiesta': 'party-photos',
     '‹ Salir': '‹ Leave', 'Salir de la sala': 'Leave the room', 'Chat': 'Chat', 'Archivos': 'Files',
-    'Archivos de la sala': 'Room files', 'Archivos de #': 'Files of #', 'Crear sala': 'Create room', 'Mensaje': 'Message', 'El anfitrión se ha ido. Pasando al siguiente móvil…': 'The host left. Moving to the next phone…', 'El servidor se ha cerrado: ya no queda nadie con Sendo para seguir.': 'The server has closed: nobody with Sendo is left to carry on.', 'No encuentro al siguiente servidor. Si tienes su QR, escanéalo.': 'Cannot find the next server. If you have its QR, scan it.', 'QR para que otro se una': 'QR so others can join', 'Enviar': 'Send',
+    'Archivos de la sala': 'Room files', 'Archivos de #': 'Files of #', 'Crear sala': 'Create room', 'Mensaje': 'Message', 'El anfitrión se ha ido. Pasando al siguiente móvil…': 'The host left. Moving to the next phone…', 'El servidor se ha cerrado: ya no queda nadie con Sendo para seguir.': 'The server has closed: nobody with Sendo is left to carry on.', 'No encuentro al siguiente servidor. Si tienes su QR, escanéalo.': 'Cannot find the next server. If you have its QR, scan it.', 'El servidor ha vuelto.': 'The server is back.', 'QR para que otro se una': 'QR so others can join', 'Enviar': 'Send',
     'Descargar QR': 'Download QR', '[privado]': '[private]', 'Chat privado': 'Private chat', 'Privado de ': 'Private from ', 'Tú: ': 'You: ', 'Privados': 'Private chats', 'Mensaje privado': 'Private message',
     'Este enlace ya no vale. Escanea el QR de nuevo.': 'This link is no longer valid. Scan the QR again.',
     'Subes como': 'Uploading as',

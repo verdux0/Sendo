@@ -76,6 +76,12 @@ enum class SendMode {
 
     /** Modo C: la Wi-Fi o el punto de acceso que ya hay. */
     SAME_WIFI,
+    ;
+
+    companion object {
+        /** El modo con el que se vuelve a crear un servidor que iba por la red [mode] (reactivar, v2). */
+        fun of(mode: NetMode): SendMode = if (mode == NetMode.HOTSPOT_LOCAL) OWN_NETWORK else SAME_WIFI
+    }
 }
 
 /** Qué hay en la Wi-Fi actual (v2, fase 1): se busca en segundo plano desde que se abre la app. */
@@ -186,7 +192,9 @@ class SendoApplication : Application() {
     /** El único que toma y devuelve los permisos de lectura de los archivos elegidos. */
     val fileAccess: FileAccess by lazy {
         FileAccess(contentResolver) {
-            history.keptUris() + session.items.value.mapNotNull { (it.file as? ContentUriFile)?.uri }
+            history.keptUris() + session.items.value.mapNotNull { (it.file as? ContentUriFile)?.uri } +
+                // v2: los del servidor parado, para poder reactivarlo.
+                session.resumable.value?.servedFiles.orEmpty().mapNotNull { (it as? ContentUriFile)?.uri }
         }
     }
 
@@ -419,11 +427,14 @@ class SendoApplication : Application() {
     /**
      * La única forma de arrancar el servidor: la sesión primero y después el servicio en primer
      * plano. Con [takeover], toma el relevo de otro servidor (R7-12): en la Wi-Fi actual, con su
-     * token y la copia de su chat; si no, con [files] en el modo de red [mode].
+     * token y la copia de su chat; si no, con [files] en el modo de red [mode]. Con [resume],
+     * reactiva el último servidor parado (v2): mismo enlace, chat y archivos; si ya no hay nada
+     * guardado, empieza de cero. Sin [resume], lo guardado se olvida.
      */
-    fun startSession(files: List<ServedFile>, mode: SendMode, takeover: Takeover? = null) {
+    fun startSession(files: List<ServedFile>, mode: SendMode, takeover: Takeover? = null, resume: Boolean = false) {
         _shared.value = null
         val profile = _profile.value ?: Profile()
+        val saved = session.resumable.value.takeIf { resume && takeover == null }
         val chat = ChatOptions(
             hostNick = profile.nick,
             serverName = takeover?.name?.ifBlank { null } ?: profile.serverName,
@@ -431,7 +442,7 @@ class SendoApplication : Application() {
             restore = takeover?.snapshot,
         )
         val sources = if (takeover != null) sources(SendMode.SAME_WIFI) else sources(mode)
-        session.start(files, sources, chat = chat, takeover = takeover)
+        session.start(files, sources, chat = chat, takeover = takeover, resume = saved)
         runCatching { ContextCompat.startForegroundService(this, Intent(this, TransferService::class.java)) }
     }
 

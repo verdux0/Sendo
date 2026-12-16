@@ -32,6 +32,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
@@ -98,6 +99,7 @@ import io.github.verdux0.sendo.core.server.ServedFile
 import io.github.verdux0.sendo.core.server.Thumbnails
 import io.github.verdux0.sendo.core.session.BridgeState
 import io.github.verdux0.sendo.core.session.EndReason
+import io.github.verdux0.sendo.core.session.Resume
 import io.github.verdux0.sendo.core.session.SessionError
 import io.github.verdux0.sendo.core.session.SessionState
 import kotlinx.coroutines.Dispatchers
@@ -108,6 +110,10 @@ import kotlinx.coroutines.withContext
 class SendActions(
     val onChoose: (SendMode) -> Unit,
     val onRetry: (List<ServedFile>, SendMode) -> Unit,
+    /** Reactivar el último servidor parado ([SendSession.resumable]) en la red [SendMode] (v2). */
+    val onResume: (SendMode) -> Unit,
+    /** Empezar de cero: se olvida el servidor parado. */
+    val onForgetResume: () -> Unit,
     val onCancelOffer: () -> Unit,
     val onNetworkChange: (NetworkSettings) -> Unit,
     val onAddFiles: () -> Unit,
@@ -147,6 +153,7 @@ fun SendScreen(
     notice: Int?,
     here: Boolean,
     checking: Boolean,
+    resumable: Resume?,
     actions: SendActions,
 ) {
     Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -161,6 +168,7 @@ fun SendScreen(
             notice,
             here,
             checking,
+            resumable,
             actions,
         )
     }
@@ -177,6 +185,7 @@ private fun ScreenContent(
     notice: Int?,
     here: Boolean,
     checking: Boolean,
+    resumable: Resume?,
     actions: SendActions,
 ) {
     Column(
@@ -210,10 +219,10 @@ private fun ScreenContent(
             }
         }
         when (state) {
-            SessionState.Idle -> IdleContent(offer, network, profile, here, checking, actions)
+            SessionState.Idle -> IdleContent(offer, network, profile, here, checking, resumable, actions)
             SessionState.StartingNetwork -> Text(stringResource(R.string.starting_network))
             is SessionState.Sharing -> SharingContent(state, items, actions)
-            is SessionState.Finished -> FinishedContent(state, actions)
+            is SessionState.Finished -> FinishedContent(state, resumable, actions)
             is SessionState.Failed -> FailedContent(state, actions)
         }
         Text(
@@ -237,9 +246,26 @@ private fun IdleContent(
     profile: Profile,
     here: Boolean,
     checking: Boolean,
+    resumable: Resume?,
     actions: SendActions,
 ) {
     var step by rememberSaveable { mutableIntStateOf(1) }
+    // v2: al crear, si hay un servidor parado se pregunta antes si se quiere reactivar.
+    var resumeAsked by rememberSaveable { mutableStateOf(false) }
+    if (resumable != null && !resumeAsked) {
+        ResumeDialog(
+            resumable,
+            onResume = {
+                resumeAsked = true
+                actions.onResume(SendMode.of(resumable.mode))
+            },
+            onFresh = {
+                resumeAsked = true
+                actions.onForgetResume()
+            },
+            onDismiss = { resumeAsked = true },
+        )
+    }
     // v2: cada vez que se entra en «¿Dónde crearlo?» se vuelve a mirar la red (y mientras se está
     // aquí, la app sigue los cambios de Wi-Fi).
     LaunchedEffect(step) { if (step == 2) actions.onCheckNetwork() }
@@ -868,8 +894,28 @@ private fun ColumnScope.QrSection(state: SessionState.Sharing) {
     }
 }
 
+/** «¿Reactivar el servidor anterior?» al crear uno (v2): qué vuelve y qué no. */
 @Composable
-private fun FinishedContent(state: SessionState.Finished, actions: SendActions) {
+private fun ResumeDialog(resumable: Resume, onResume: () -> Unit, onFresh: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.resume_title, resumable.name)) },
+        text = { Text(resumeSummary(resumable)) },
+        confirmButton = { Button(onClick = onResume) { Text(stringResource(R.string.resume_yes)) } },
+        dismissButton = { TextButton(onClick = onFresh) { Text(stringResource(R.string.resume_fresh)) } },
+    )
+}
+
+/** Lo que vuelve al reactivar: salas, archivos y el mismo enlace; las subidas de otros no. */
+@Composable
+private fun resumeSummary(resumable: Resume): String = listOfNotNull(
+    resumable.rooms.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.resume_rooms, it, it) },
+    resumable.files.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.resume_files, it, it) },
+    stringResource(R.string.resume_hint),
+).joinToString("\n")
+
+@Composable
+private fun FinishedContent(state: SessionState.Finished, resumable: Resume?, actions: SendActions) {
     val text = when (state.reason) {
         EndReason.IDLE -> R.string.finished_idle
         EndReason.NETWORK_LOST -> R.string.finished_network_lost
@@ -880,21 +926,37 @@ private fun FinishedContent(state: SessionState.Finished, actions: SendActions) 
     if (state.completedDownloads > 0) {
         Text(pluralStringResource(R.plurals.downloads_count, state.completedDownloads, state.completedDownloads))
     }
-    Button(onClick = actions.onStop, modifier = Modifier.fillMaxWidth().heightIn(min = BigButton)) {
-        Text(stringResource(R.string.start_again))
+    // v2: el servidor parado se puede reactivar tal como estaba.
+    if (resumable != null) {
+        Text(resumeSummary(resumable), style = MaterialTheme.typography.bodySmall)
+        Button(
+            onClick = { actions.onResume(SendMode.of(resumable.mode)) },
+            modifier = Modifier.fillMaxWidth().heightIn(min = BigButton),
+        ) {
+            Text(stringResource(R.string.resume_yes))
+        }
+        OutlinedButton(onClick = actions.onStop, modifier = Modifier.fillMaxWidth().heightIn(min = BigButton)) {
+            Text(stringResource(R.string.start_again))
+        }
+    } else {
+        Button(onClick = actions.onStop, modifier = Modifier.fillMaxWidth().heightIn(min = BigButton)) {
+            Text(stringResource(R.string.start_again))
+        }
     }
 }
 
 @Composable
 private fun FailedContent(state: SessionState.Failed, actions: SendActions) {
     Text(failureText(state.reason))
+    // Si se intentaba reactivar, el reintento también reactiva (lo guardado sigue ahí).
+    val retry = { mode: SendMode -> if (state.resuming) actions.onResume(mode) else actions.onRetry(state.files, mode) }
     Button(onClick = {
-        actions.onRetry(state.files, SendMode.SAME_WIFI)
+        retry(SendMode.SAME_WIFI)
     }, modifier = Modifier.fillMaxWidth().heightIn(min = BigButton)) {
         Text(stringResource(R.string.retry_same_wifi))
     }
     OutlinedButton(
-        onClick = { actions.onRetry(state.files, SendMode.OWN_NETWORK) },
+        onClick = { retry(SendMode.OWN_NETWORK) },
         modifier = Modifier.fillMaxWidth().heightIn(min = BigButton),
     ) {
         Text(stringResource(R.string.retry_own_network))

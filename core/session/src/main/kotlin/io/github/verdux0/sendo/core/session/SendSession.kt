@@ -205,39 +205,60 @@ class SendSession(
         knownWifi: KnownWifi? = null,
         /** Esta sesión toma el relevo de otro servidor (R7-12): mismo token y misma antigüedad. */
         takeover: Takeover? = null,
+        /**
+         * Reactiva un servidor parado de este móvil ([resumable], v2): mismo enlace, el chat de antes
+         * (sobre [chat], con los ajustes de ahora) y los archivos del host de cada sala.
+         */
+        resume: Resume? = null,
     ) {
         require(sources.isNotEmpty()) { "Hace falta al menos una fuente de red" }
+        // Lo guardado se usa una vez: o se reactiva ahora, o se empieza de cero y se olvida.
+        _resumable.value = null
         // La sesión anterior termina antes de que la nueva toque red o disco: su cierre borra la
         // carpeta de subidas y deja a cero el estado compartido, y no debe pisar a la nueva.
         val previous = job
         previous?.cancel()
         currentLibrary.value?.clear()
         val library = SharedLibrary(uploadDir?.let { UploadPolicy(it) })
-        files.forEach { library.add(it, Owner.Host) }
+        (resume?.hostFiles?.get(MAIN_FILES).orEmpty() + files).forEach { library.add(it, Owner.Host) }
         currentLibrary.value = library
-        val rooms = chat?.let { ChatRooms(it, library, uploadDir, onActivity = { ownerActivity.tryEmit(Unit) }) }
+        // Al reactivar, el chat parte de la copia guardada y este móvil sigue siendo su host.
+        val options = if (resume?.snapshot != null) chat?.copy(restore = resume.snapshot, own = true) else chat
+        val rooms = options?.let { ChatRooms(it, library, uploadDir, onActivity = { ownerActivity.tryEmit(Unit) }) }
+        // Al reactivar, cada sala de la copia ya tiene su biblioteca: vuelven los archivos del host.
+        resume?.hostFiles?.forEach { (room, list) ->
+            if (room != MAIN_FILES) rooms?.library(room)?.let { lib -> list.forEach { lib.add(it, Owner.Host) } }
+        }
         currentChat.value = rooms
         // Síncrono: quien arranca la sesión (y el servicio) ya la ve activa.
         _state.value = SessionState.StartingNetwork
         _handoff.value = null
         job = scope.launch {
             previous?.join()
+            // El cierre de la sesión anterior pudo guardar su estado: ya no vale, esta lo sustituye.
+            _resumable.value = null
             // De esta sesión: la siguiente no lo cambia mientras esta aún se cierra. Lo leen también
             // las peticiones del relevo, desde los hilos del servidor.
             val localNetwork = AtomicBoolean(false)
             var yieldTo: String? = null
             var net: LocalNetwork? = null
             val live = AtomicReference<ServerHandle?>(null)
+            var startedAt = 0L
+            var modeUsed: NetMode? = null
+            // Fuera del `try`: el cierre lo guarda para reactivar con el nombre de ese momento.
+            val serverName = AtomicReference(options?.serverName.orEmpty())
             // Sucesores del relevo (R7-12); tras un relevo, los que iban detrás conservan su puesto.
             val desk = RelayDesk(clock).also { d -> takeover?.let { d.seed(it.next) } }
             try {
                 val acquired = try {
                     acquire(sources)
                 } catch (e: CancellationException) {
-                    if (e is TimeoutCancellationException) return@launch fail(SessionError.NoNetwork(e), library)
+                    if (e is TimeoutCancellationException) {
+                        return@launch fail(SessionError.NoNetwork(e), library, resume)
+                    }
                     throw e
                 } catch (e: Throwable) {
-                    return@launch fail(SessionError.NoNetwork(e), library)
+                    return@launch fail(SessionError.NoNetwork(e), library, resume)
                 }
                 net = acquired.net
                 // La red puede cambiar de IP mientras dura la sesión (R7-01): todo lo que depende de
@@ -247,9 +268,8 @@ class SendSession(
                     AtomicReference(acquired.net.ssid?.let { KnownWifi(it, acquired.net.passphrase) } ?: knownWifi)
                 val wifi = wifiNow.get()
                 val directory = AtomicReference(Directory())
-                val since = takeover?.since?.takeIf { it > 0 } ?: clock()
+                val since = takeover?.since?.takeIf { it > 0 } ?: resume?.since ?: clock()
                 currentDesk = desk
-                val serverName = AtomicReference(chat?.serverName.orEmpty())
                 val extras = if (rooms == null) {
                     ServerExtras()
                 } else {
@@ -286,17 +306,19 @@ class SendSession(
                 // Nunca quedarse en «Preparando…»: si el servidor no arranca a tiempo, se informa.
                 val first = try {
                     withTimeout(START_TIMEOUT_MILLIS) {
-                        server.start(acquired.net.ipv4, library, ttlMillis, extras, takeover?.token)
+                        server.start(acquired.net.ipv4, library, ttlMillis, extras, takeover?.token ?: resume?.token)
                     }
                 } catch (e: TimeoutCancellationException) {
-                    return@launch fail(SessionError.ServerFailed(e), library)
+                    return@launch fail(SessionError.ServerFailed(e), library, resume)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Throwable) {
-                    return@launch fail(SessionError.ServerFailed(e), library)
+                    return@launch fail(SessionError.ServerFailed(e), library, resume)
                 }
                 live.set(first)
                 currentToken = first.token
+                startedAt = since
+                modeUsed = acquired.net.mode
                 // Los eventos de todos los servidores de la sesión (uno, o varios si la IP cambia) van aquí.
                 val serverEvents = MutableSharedFlow<ServerEvent>(extraBufferCapacity = EVENT_BUFFER)
                 var forward = launch { first.events.collect { serverEvents.emit(it) } }
@@ -363,7 +385,9 @@ class SendSession(
                 }
                 // En la red del local todos pueden crear salas: el interruptor es solo del punto Wi-Fi (R7-08).
                 localNetwork.set(acquired.net.mode == NetMode.SAME_WIFI)
-                if (rooms?.restored == false) rooms.hub.setAllowRooms(chat?.allowRooms != false || localNetwork.get())
+                if (rooms?.restored == false) {
+                    rooms.hub.setAllowRooms(options?.allowRooms != false || localNetwork.get())
+                }
                 val browsing = rooms?.let { r ->
                     announce(serverName.get())
                     reannounce = ::announce
@@ -531,11 +555,18 @@ class SendSession(
                 _state.value = SessionReducer.finish(_state.value, end, yieldTo.takeIf { end == EndReason.YIELDED })
             } finally {
                 withContext(NonCancellable) {
+                    val moving = localNetwork.get() && (desk.handoff || desk.hasFollowers())
                     // Aviso a las páginas (R7-12): o sigue otro móvil, o el servidor se ha cerrado.
                     if (rooms != null && live.get() != null) {
-                        val moving = localNetwork.get() && (desk.handoff || desk.hasFollowers())
                         runCatching { rooms.hub.announceEnd(moving) }
                         delay(END_NOTICE_MILLIS)
+                    }
+                    // v2: se guarda en memoria para reactivarlo, salvo si otro siguió con él (relevo
+                    // o cesión), si este móvil solo heredaba el servidor o si nunca llegó a arrancar.
+                    val handle = live.get()
+                    val mode = modeUsed
+                    if (handle != null && mode != null && !moving && yieldTo == null && rooms?.restored != true) {
+                        runCatching { saveForResume(handle.token, startedAt, mode, serverName.get(), rooms, library) }
                     }
                     if (currentDesk === desk) currentDesk = null
                     // El chat se olvida antes de cerrar nada: no queda ni un mensaje en memoria.
@@ -623,9 +654,50 @@ class SendSession(
         _state.value = SessionState.Idle
     }
 
-    private fun fail(error: SessionError, library: SharedLibrary) {
+    private fun fail(error: SessionError, library: SharedLibrary, resume: Resume?) {
         val ownFiles = library.items.value.filter { it.owner == Owner.Host }.map { it.file }
-        _state.value = SessionState.Failed(error, ownFiles)
+        // Si se intentaba reactivar, lo guardado sigue ahí para reintentarlo con otra red.
+        if (resume != null) _resumable.value = resume
+        _state.value = SessionState.Failed(error, ownFiles, resuming = resume != null)
+    }
+
+    private val _resumable = MutableStateFlow<Resume?>(null)
+
+    /**
+     * El último servidor de este móvil que se paró (por «Detener», inactividad o porque se fue la
+     * red), listo para reactivarlo con [start]; null si no hay. Solo en memoria (v2).
+     */
+    val resumable: StateFlow<Resume?> = _resumable.asStateFlow()
+
+    /** Olvida el servidor parado (al empezar uno de cero sin reactivarlo). */
+    fun forgetResumable() {
+        _resumable.value = null
+    }
+
+    /** Guarda lo necesario para reactivar: antes de que el cierre lo borre todo. */
+    private fun saveForResume(
+        token: String,
+        since: Long,
+        mode: NetMode,
+        name: String,
+        rooms: ChatRooms?,
+        library: SharedLibrary,
+    ) {
+        val files = buildMap {
+            put(MAIN_FILES, library.items.value.filter { it.owner == Owner.Host }.map { it.file })
+            rooms?.roomHostFiles()?.let { putAll(it) }
+        }
+        _resumable.value = Resume(
+            name = name,
+            mode = mode,
+            stoppedAt = clock(),
+            rooms = rooms?.roomCount() ?: 0,
+            files = files.values.sumOf { it.size },
+            token = token,
+            since = since,
+            snapshot = rooms?.hub?.snapshot(),
+            hostFiles = files,
+        )
     }
 
     private class Acquired(val net: LocalNetwork, val fallbackFrom: Throwable?, val source: NetworkSource)
@@ -722,6 +794,9 @@ class SendSession(
     )
 
     companion object {
+        /** Clave de los archivos de la biblioteca de la sesión en [Resume.hostFiles]. */
+        private const val MAIN_FILES = ""
+
         private const val BEACON_RETRY_MILLIS = 30_000L
 
         /** Tiempo máximo para conseguir red (por fuente) y arrancar el servidor. */

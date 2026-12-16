@@ -589,6 +589,9 @@ class MainActivity : ComponentActivity() {
         var notice by rememberSaveable { mutableStateOf<Int?>(null) }
         // Archivos con los que arranca la sesión tras pedir permisos (los compartidos o un reintento).
         var pendingFiles by remember { mutableStateOf<List<ServedFile>>(emptyList()) }
+        // Si el servidor que arranca tras los permisos reactiva el último parado (v2).
+        var pendingResume by rememberSaveable { mutableStateOf(false) }
+        val resumable by session.resumable.collectAsState()
         var saving by remember { mutableStateOf<LibraryItem?>(null) }
 
         var addingToRoom by rememberSaveable { mutableStateOf("") }
@@ -681,7 +684,9 @@ class MainActivity : ComponentActivity() {
         fun proceed() {
             val files = pendingFiles
             pendingFiles = emptyList()
-            app.startSession(files, pendingMode)
+            val resume = pendingResume
+            pendingResume = false
+            app.startSession(files, pendingMode, resume = resume)
         }
 
         val permissions = rememberLauncherForActivityResult(
@@ -707,10 +712,11 @@ class MainActivity : ComponentActivity() {
         var lookingHere by remember { mutableStateOf(false) }
         var existing by remember { mutableStateOf<FoundServer?>(null) }
 
-        fun chooseChecked(mode: SendMode, files: List<ServedFile>) {
+        fun chooseChecked(mode: SendMode, files: List<ServedFile>, resume: Boolean = pendingResume) {
             notice = null
             pendingMode = mode
             pendingFiles = files
+            pendingResume = resume
             val missing = HotspotPermissions.missing(this, mode)
             when {
                 missing.isNotEmpty() -> permissions.launch(missing)
@@ -722,7 +728,8 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        fun choose(mode: SendMode, files: List<ServedFile>) {
+        fun choose(mode: SendMode, files: List<ServedFile>, resume: Boolean = false) {
+            pendingResume = resume
             if (mode != SendMode.SAME_WIFI) return chooseChecked(mode, files)
             notice = null
             lookingHere = true
@@ -768,6 +775,8 @@ class MainActivity : ComponentActivity() {
         val actions = SendActions(
             onChoose = { mode -> choose(mode, offer?.files.orEmpty()) },
             onRetry = { files, mode -> choose(mode, files) },
+            onResume = { mode -> choose(mode, offer?.files.orEmpty(), resume = true) },
+            onForgetResume = { session.forgetResumable() },
             onCancelOffer = { app.offerShared(null) },
             onNetworkChange = { app.setNetwork(it) },
             onAddFiles = {
@@ -931,6 +940,7 @@ class MainActivity : ComponentActivity() {
                     notice = notice,
                     here = here,
                     checking = checking,
+                    resumable = resumable,
                     actions = actions,
                 )
             }

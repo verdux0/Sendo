@@ -276,4 +276,17 @@
     <string name="link_wifi">Wi-Fi</string>
     <string name="copy_password">Copy password</string>
     <string name="qr_field">Show QR</string>
+    <!-- v2: resume a stopped server -->
+    <string name="resume_title">Resume “%1$s”?</string>
+    <string name="resume_yes">Resume the server</string>
+    <string name="resume_fresh">Start from scratch</string>
+    <string name="resume_hint">Same link and same chat. People who were in come back on their own if the network hasn\'t changed; otherwise, with the new QR. Visitors\' uploads don\'t come back.</string>
+    <plurals name="resume_rooms">
+        <item quantity="one">%1$d room with its history</item>
+        <item quantity="other">%1$d rooms with their history</item>
+    </plurals>
+    <plurals name="resume_files">
+        <item quantity="one">%1$d file of yours</item>
+        <item quantity="other">%1$d files of yours</item>
+    </plurals>
 </resources>

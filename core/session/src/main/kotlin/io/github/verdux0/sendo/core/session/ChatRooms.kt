@@ -9,6 +9,7 @@ import io.github.verdux0.sendo.core.server.ChatGateway
 import io.github.verdux0.sendo.core.server.LibraryItem
 import io.github.verdux0.sendo.core.server.MediaKind
 import io.github.verdux0.sendo.core.server.Owner
+import io.github.verdux0.sendo.core.server.ServedFile
 import io.github.verdux0.sendo.core.server.SharedLibrary
 import io.github.verdux0.sendo.core.server.UploadPolicy
 import java.io.File
@@ -23,6 +24,11 @@ data class ChatOptions(
     val allowRooms: Boolean = true,
     /** Copia del chat de otro servidor cuando este toma el relevo (R7-12); null si empieza vacío. */
     val restore: String? = null,
+    /**
+     * La copia es de este mismo móvil (v2, reactivar un servidor parado): se vuelve a ser su host,
+     * con su pase de antes y sus ajustes de ahora. False: es un relevo y solo se sirve.
+     */
+    val own: Boolean = false,
 )
 
 /** Wi-Fi conocida para el QR de la red cuando el servidor va por un router (modo C, C5-12). */
@@ -83,12 +89,16 @@ internal class ChatRooms(
         )
     }
 
-    /** Si la copia del relevo se pudo cargar (R7-12). */
-    val restored: Boolean = options.restore?.let { hub.restore(it) } ?: false
+    /** Si se pudo cargar una copia del chat: la del relevo o la propia al reactivar. */
+    private val loaded: Boolean = options.restore?.let { hub.restore(it) } ?: false
+
+    /** Si la copia del relevo se pudo cargar (R7-12): este móvil sirve, pero no es el host. */
+    val restored: Boolean = loaded && !options.own
 
     /**
-     * Pase con el que la app entra en su propio chat (`#pase=…`): el del host o, tras un relevo,
-     * uno normal (v2: quien hereda no tiene los poderes del host).
+     * Pase con el que la app entra en su propio chat (`#pase=…`): el del host (al reactivar, el
+     * mismo de antes, que viene en la copia) o, tras un relevo, uno normal (v2: quien hereda no
+     * tiene los poderes del host).
      */
     val hostKey: String = if (restored) hub.memberKey(options.hostNick) else hub.hostKey(options.hostNick)
 
@@ -96,13 +106,25 @@ internal class ChatRooms(
     val inheritedFrom: String? = if (restored) hub.ownerNick() ?: "?" else null
 
     init {
-        // Tras un relevo mandan los ajustes del host, que vienen en la copia (v2).
+        // Tras un relevo mandan los ajustes del host, que vienen en la copia (v2). Al reactivar,
+        // los de ahora: el host pudo cambiar el nombre mientras estaba parado.
         if (!restored) hub.setAllowRooms(options.allowRooms)
-        // Tras un relevo la sala principal ya viene en la copia (de su host de antes).
+        if (loaded && options.own) hub.setServerName(options.serverName)
+        // Tras un relevo la sala principal ya viene en la copia (de su host de antes). Al
+        // reactivar también, salvo que se hubiera cerrado; entonces se crea de nuevo.
         if (!restored) hub.createHostRoom(MAIN_ROOM)
     }
 
     fun library(roomId: String): SharedLibrary? = libraries[roomId]
+
+    /** Archivos del host en cada sala con biblioteca propia (sin la principal), para reactivar. */
+    fun roomHostFiles(): Map<String, List<ServedFile>> = libraries
+        .filter { it.value !== mainLibrary }
+        .mapValues { (_, lib) -> lib.items.value.filter { it.owner == Owner.Host }.map { it.file } }
+        .filterValues { it.isNotEmpty() }
+
+    /** Salas de este servidor, las que entran en la copia (sin la #ayuda ni las del puente). */
+    fun roomCount(): Int = hub.roomList().count { !it.help && it.origin == null }
 
     /** El interruptor de subidas de la app es el ajuste general: el de las salas sin uno propio (5b). */
     fun uploadsDefault(allowed: Boolean) = hub.setUploadsDefault(allowed)

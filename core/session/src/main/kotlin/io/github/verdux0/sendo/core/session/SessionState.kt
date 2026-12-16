@@ -48,8 +48,16 @@ sealed interface SessionState {
     data class Finished(val reason: EndReason, val completedDownloads: Int, val yieldedTo: String? = null) :
         SessionState
 
-    /** [files] son los archivos del host, para reintentar con otro modo de red sin elegirlos otra vez. */
-    data class Failed(val reason: SessionError, val files: List<ServedFile> = emptyList()) : SessionState
+    /**
+     * [files] son los archivos del host, para reintentar con otro modo de red sin elegirlos otra vez.
+     * Con [resuming], el intento era reactivar un servidor parado: [SendSession.resumable] sigue ahí
+     * para reintentarlo (y [files] ya van dentro).
+     */
+    data class Failed(
+        val reason: SessionError,
+        val files: List<ServedFile> = emptyList(),
+        val resuming: Boolean = false,
+    ) : SessionState
 }
 
 /** La última descarga en curso: [sent] de [total] bytes de [itemId]. */

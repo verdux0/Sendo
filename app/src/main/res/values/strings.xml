@@ -287,4 +287,19 @@
     <string name="link_wifi">Wi-Fi</string>
     <string name="copy_password">Copiar contraseña</string>
     <string name="qr_field">Ver QR</string>
+    <!-- v2: reactivar un servidor parado -->
+    <string name="resume_title">¿Reactivar «%1$s»?</string>
+    <string name="resume_yes">Reactivar el servidor</string>
+    <string name="resume_fresh">Empezar de cero</string>
+    <string name="resume_hint">Mismo enlace y mismo chat. Quien estaba dentro vuelve solo si la red no ha cambiado; si no, con el QR nuevo. Las subidas de los visitantes no vuelven.</string>
+    <plurals name="resume_rooms">
+        <item quantity="one">%1$d sala con su historial</item>
+        <item quantity="many">%1$d salas con su historial</item>
+        <item quantity="other">%1$d salas con su historial</item>
+    </plurals>
+    <plurals name="resume_files">
+        <item quantity="one">%1$d archivo tuyo</item>
+        <item quantity="many">%1$d archivos tuyos</item>
+        <item quantity="other">%1$d archivos tuyos</item>
+    </plurals>
 </resources>
