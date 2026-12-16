@@ -14,6 +14,9 @@ object Names {
     const val ROOM_MAX = 24
     const val SERVER_MAX = 32
 
+    /** Largo máximo del «me»: la frase corta bajo el nombre en la lista de personas. */
+    const val ME_MAX = 80
+
     /** Nombres que no puede usar un visitante, para no confundirse con avisos del sistema. */
     private val RESERVED_NICKS = setOf("sendo", "sistema", "bot", "ayuda", "admin", "moderacion", "moderación")
 

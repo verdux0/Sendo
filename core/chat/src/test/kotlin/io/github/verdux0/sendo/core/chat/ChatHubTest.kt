@@ -591,4 +591,67 @@ class ChatHubTest {
         val history = b.last("joined")!!["history"]!!.jsonArray.map { it.jsonObject }
         assertEquals(listOf("hola\nque tal"), history.map { it.str("text") })
     }
+
+    /** El «me» de cada persona en la lista de una sala; null si no lo tiene. */
+    private fun Client.meOf(nick: String): String? = last("members")!!["list"]!!.jsonArray
+        .map { it.jsonObject }.first { it.str("nick") == nick }.str("me")
+
+    private fun Client.me(text: String) = link.receive(
+        buildJsonObject {
+            put("t", "me")
+            put("text", text)
+        }.toString(),
+    )
+
+    @Test
+    fun meIsSharedWithTheRoomCleanedAndClearedWhenEmpty() {
+        val ana = registered("ana")
+        ana.say("ayuda", "/crear #sala")
+        val leo = registered("leo").also { it.join("sala") }
+        ana.me("me gustan los gatos")
+        assertEquals("me gustan los gatos", leo.meOf("ana"))
+        assertEquals("me gustan los gatos", ana.meOf("ana"))
+        assertNull(leo.meOf("leo"))
+        // Sin saltos ni caracteres de control, y como mucho 80.
+        ana.me("  hola\nque\u0007tal  ")
+        assertEquals("hola que tal", leo.meOf("ana"))
+        ana.me("x".repeat(200))
+        assertEquals("x".repeat(Names.ME_MAX), leo.meOf("ana"))
+        // Vacío lo borra: la clave ni aparece.
+        ana.me("")
+        val anaEntry = leo.last("members")!!["list"]!!.jsonArray.map { it.jsonObject }.first { it.str("nick") == "ana" }
+        assertFalse(anaEntry.containsKey("me"))
+        // Sin pase no se hace nada.
+        val nobody = Client()
+        nobody.me("hola")
+        assertEquals("missing", nobody.last("need_nick")?.str("reason"))
+    }
+
+    @Test
+    fun meTravelsInWelcomeHelloAndRelay() {
+        val ana = Client()
+        ana.link.receive("{\"t\":\"hello\",\"nick\":\"ana\",\"me\":\"hola\\nsoy ana\"}")
+        assertEquals("hola soy ana", ana.last("welcome")?.str("me"))
+        // Un hello sin «me» conserva el que había; con «me» lo cambia.
+        ana.hello(null, ana.key)
+        assertEquals("hola soy ana", ana.last("welcome")?.str("me"))
+        ana.link.receive("{\"t\":\"hello\",\"key\":\"${ana.key}\",\"me\":\"otra cosa\"}")
+        assertEquals("otra cosa", ana.last("welcome")?.str("me"))
+        ana.say("ayuda", "/crear #sala")
+        assertEquals("otra cosa", ana.meOf("ana"))
+        // Sin «me», la bienvenida no trae la clave.
+        val leo = registered("leo")
+        assertFalse(leo.last("welcome")!!.containsKey("me"))
+        // El relevo se lo lleva; las copias sin «me» siguen valiendo.
+        val fresh = ChatHub().also { assertTrue(it.restore(hub.snapshot())) }
+        val back = mutableListOf<JsonObject>()
+        val link = fresh.open(send = {
+            back += Json.parseToJsonElement(it).jsonObject
+            true
+        }, close = {})
+        link.receive("{\"t\":\"hello\",\"key\":\"${ana.key}\"}")
+        assertEquals("otra cosa", back.last { it.str("t") == "welcome" }.str("me"))
+        link.receive("{\"t\":\"hello\",\"key\":\"${leo.key}\"}")
+        assertFalse(back.last { it.str("t") == "welcome" }.containsKey("me"))
+    }
 }

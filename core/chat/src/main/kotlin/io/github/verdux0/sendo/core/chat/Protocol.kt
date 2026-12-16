@@ -17,15 +17,19 @@ import kotlinx.serialization.json.putJsonArray
  * Mensajes del WebSocket `/ws/{token}` en JSON (C5-03). El campo `t` dice el tipo.
  *
  * Del navegador al servidor:
- * - `hello {key?, nick?, color?}`: entrar con el pase guardado o registrar un nickname. Con el
- *   pase y otro nickname o color, los cambia.
+ * - `hello {key?, nick?, color?, me?}`: entrar con el pase guardado o registrar un nickname. Con el
+ *   pase y otro nickname, color o «me», los cambia. Sin `me` se conserva el que hubiera.
+ * - `me {text}`: la frase corta de la persona que se ve bajo su nombre en la lista; vacía la borra.
  * - `say {room, text, ref?}`: un mensaje o un comando (`/join #sala`, `/kick neo`…). Si el
  *   servidor rechaza ese mensaje, el error lleva el mismo `ref` para que la página sepa cuál fue.
  * - `join {room, code?}` y `part {room}`: lo mismo que `/join` y `/part`, para los botones. El
  *   código es la invitación de una sala privada.
  */
 sealed interface ClientMessage {
-    data class Hello(val key: String?, val nick: String?, val color: String? = null) : ClientMessage
+    data class Hello(val key: String?, val nick: String?, val color: String? = null, val me: String? = null) :
+        ClientMessage
+
+    data class Me(val text: String) : ClientMessage
 
     data class Say(val room: String, val text: String, val ref: String? = null) : ClientMessage
 
@@ -45,10 +49,11 @@ sealed interface ClientMessage {
             val obj = runCatching { Json.parseToJsonElement(text) as? JsonObject }.getOrNull() ?: return null
             fun str(name: String): String? = runCatching { obj[name]?.jsonPrimitive?.contentOrNull }.getOrNull()
             return when (str("t")) {
-                "hello" -> Hello(str("key"), str("nick"), str("color"))
+                "hello" -> Hello(str("key"), str("nick"), str("color"), str("me"))
                 "say" -> Say(str("room") ?: return null, str("text") ?: return null, str("ref")?.takeIf(REF::matches))
                 "join" -> Join(str("room") ?: return null, str("code"))
                 "part" -> Part(str("room") ?: return null)
+                "me" -> Me(str("text") ?: return null)
                 else -> null
             }
         }
@@ -85,7 +90,7 @@ data class RoomInfo(
  * Alguien en la lista de una sala. [id]: el de su pase, que no cambia aunque cambie de nickname
  * (v2: las menciones y «sus archivos» van por id). No es secreto: la clave del pase es otra.
  */
-data class Member(val nick: String, val role: Role, val color: String, val id: String = "")
+data class Member(val nick: String, val role: Role, val color: String, val id: String = "", val me: String = "")
 
 /**
  * Un archivo citado en un mensaje (v2) con `{f:id}`. Se resuelve al decirlo, contra la biblioteca
@@ -138,6 +143,7 @@ object Out {
         server: String,
         canCreate: Boolean,
         serverOwner: Boolean,
+        me: String = "",
     ): String = obj("welcome") {
         put("id", id)
         put("nick", nick)
@@ -146,6 +152,7 @@ object Out {
         put("server", server)
         put("canCreate", canCreate)
         put("serverOwner", serverOwner)
+        if (me.isNotEmpty()) put("me", me)
     }
 
     /** [reason]: `missing`, `invalid` o `unknown` (el pase guardado ya no existe). */
@@ -327,6 +334,8 @@ object Out {
                 put("nick", m.nick)
                 put("role", m.role.id)
                 put("color", m.color)
+                // Solo si lo tiene, para no engordar la lista.
+                if (m.me.isNotEmpty()) put("me", m.me)
             }
         }
     }

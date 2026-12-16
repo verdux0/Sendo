@@ -75,6 +75,9 @@ class ChatHub(
 ) {
     private class Pass(val id: String, val key: String, var nick: String, var serverOwner: Boolean) {
         var color: String = Names.defaultColor(nick)
+
+        /** Frase corta sobre sí misma, bajo su nombre en la lista; vacía si no tiene. */
+        var me: String = ""
     }
 
     private class Room(
@@ -326,6 +329,7 @@ class ChatHub(
                         put("key", p.key)
                         put("nick", p.nick)
                         put("color", p.color)
+                        if (p.me.isNotEmpty()) put("me", p.me)
                         // v2: el dueño viaja en la copia; quien hereda solo sirve.
                         if (p.serverOwner) put("owner", true)
                     }
@@ -391,6 +395,8 @@ class ChatHub(
             if (key in passesByKey || Names.key(nick) in passesByNick) return@forEach
             val pass = Pass(id, key, nick, serverOwner = o.b("owner"))
             Names.cleanColor(o.s("color"))?.let { pass.color = it }
+            // Las copias antiguas no traen «me»: se queda vacío.
+            pass.me = Names.cleanLine(o.s("me"), Names.ME_MAX)
             passesByKey[key] = pass
             passesByNick[Names.key(nick)] = pass
         }
@@ -496,6 +502,8 @@ class ChatHub(
             is ClientMessage.Join -> withControl(conn) { pass -> join(conn, pass, msg.room, msg.code) }
 
             is ClientMessage.Part -> withControl(conn) { part(conn, Names.roomId(msg.room) ?: msg.room, "part") }
+
+            is ClientMessage.Me -> withControl(conn) { pass -> setMe(pass, msg.text) }
         }
     }
 
@@ -514,6 +522,7 @@ class ChatHub(
             known != null -> {
                 if (wantedNick != null && Names.key(wantedNick) != Names.key(known.nick)) rename(known, wantedNick)
                 Names.cleanColor(msg.color)?.let { recolor(known, it) }
+                msg.me?.let { setMe(known, it) }
                 known
             }
 
@@ -524,7 +533,10 @@ class ChatHub(
                 if (passesByKey.size >= limits.maxPasses) return conn.out(Out.error("El servidor está lleno."))
                 if (conn.created >= PASSES_PER_CONNECTION) return conn.out(Out.error(SLOW_DOWN))
                 conn.created++
-                newPass(nick, serverOwner = false).also { p -> Names.cleanColor(msg.color)?.let { p.color = it } }
+                newPass(nick, serverOwner = false).also { p ->
+                    Names.cleanColor(msg.color)?.let { p.color = it }
+                    p.me = Names.cleanLine(msg.me, Names.ME_MAX)
+                }
             }
         }
         if (conn.pass != null && conn.pass !== pass) conn.rooms.toList().forEach { part(conn, it, "part") }
@@ -999,12 +1011,20 @@ class ChatHub(
     }
 
     private fun welcome(pass: Pass): String =
-        Out.welcome(pass.id, pass.nick, pass.key, pass.color, serverName, canCreate(pass), pass.serverOwner)
+        Out.welcome(pass.id, pass.nick, pass.key, pass.color, serverName, canCreate(pass), pass.serverOwner, pass.me)
 
     /** Cambia el color y lo avisa en las salas donde está. */
     private fun recolor(pass: Pass, color: String) {
         if (pass.color == color) return
         pass.color = color
+        rooms.values.filter { r -> !r.help && connsOf(pass).any { r.id in it.rooms } }.forEach(::broadcastMembers)
+    }
+
+    /** Cambia el «me» (vacío lo borra) y reenvía la lista en las salas donde está, como [recolor]. */
+    private fun setMe(pass: Pass, raw: String) {
+        val me = Names.cleanLine(raw, Names.ME_MAX)
+        if (pass.me == me) return
+        pass.me = me
         rooms.values.filter { r -> !r.help && connsOf(pass).any { r.id in it.rooms } }.forEach(::broadcastMembers)
     }
 
@@ -1109,7 +1129,7 @@ class ChatHub(
 
     private fun members(room: Room): List<Member> =
         conns.values.filter { room.id in it.rooms }.mapNotNull { it.pass }.distinctBy { it.id }
-            .map { Member(it.nick, roleOf(room, it), it.color, it.id) }
+            .map { Member(it.nick, roleOf(room, it), it.color, it.id, it.me) }
             .sortedWith(compareBy({ it.role.ordinal }, { Names.key(it.nick) }))
 
     private fun connsOf(pass: Pass): List<Conn> = conns.values.filter { it.pass === pass }

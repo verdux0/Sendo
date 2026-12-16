@@ -130,6 +130,35 @@
     line-height: 1.1rem; text-align: center; border: 1px solid var(--line);
   }
   .vista .cuenta:empty { display: none; }
+  /* Personas (v2): lista a pantalla, con buscador. Bajo cada nombre, su «me». */
+  .personas { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .personas input {
+    margin: 0.5rem 0.75rem 0.25rem; min-height: 2.75rem; background: none; border: 0; border-bottom: 1px solid var(--line);
+    border-radius: 0; color: var(--text); font: inherit; padding: 0.4rem 0.2rem;
+  }
+  .personas input:focus { outline: none; border-bottom-color: var(--accent); box-shadow: none; }
+  .personas ul { list-style: none; margin: 0; padding: 0.25rem 0.5rem 1rem; overflow-y: auto; flex: 1; }
+  .persona {
+    display: flex; align-items: center; gap: 0.7rem; width: 100%; text-align: left; background: none; border: 0;
+    border-radius: 0.75rem; padding: 0.55rem 0.5rem; color: var(--text); font: inherit; cursor: pointer; min-height: 3.4rem;
+  }
+  .persona:hover, .persona:focus-visible { background: rgba(29, 58, 40, 0.35); outline: none; }
+  .persona .ini {
+    flex: none; width: 2.4rem; height: 2.4rem; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    background: var(--card2); font-family: var(--mono); font-weight: 700; border: 1px solid var(--line);
+  }
+  .persona .datos { flex: 1; min-width: 0; }
+  .persona .nombre { font-family: var(--mono); font-weight: 600; display: flex; gap: 0.4rem; align-items: baseline; }
+  .persona .rol { font-family: inherit; font-size: 0.7rem; font-weight: 400; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0 0.4rem; }
+  .persona .me { color: var(--muted); font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .persona .me:empty::before { content: attr(data-vacio); color: var(--dim); font-style: italic; }
+  .persona.yo { cursor: default; }
+  .persona.yo input {
+    margin: 0.1rem 0 0; width: 100%; min-height: 2rem; padding: 0.1rem 0; font-size: 0.85rem; color: var(--text);
+    background: none; border: 0; border-bottom: 1px dashed var(--line); border-radius: 0;
+  }
+  .persona.yo input:focus { border-bottom: 1px solid var(--accent); outline: none; box-shadow: none; }
+  .personas { animation: aparecer var(--normal) var(--curva); }
   /* Llegaron archivos mientras se miraba el chat: la cifra se enciende hasta que se abren. */
   .vista .tab.nuevo .cuenta { background: var(--accent); color: var(--accent-text); border-color: var(--bg); }
   /* Fijados de #ayuda: una sola fila que se desliza con el dedo, para no quitarle alto al chat.
@@ -159,10 +188,6 @@
   .tools { display: flex; gap: 0.3rem; overflow-x: auto; padding: 0.25rem 0.4rem; scrollbar-width: none; }
   .tools button { font: inherit; font-family: var(--mono); font-size: 0.9rem; white-space: nowrap; background: none; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0.5rem 0.9rem; min-height: 2.75rem; cursor: pointer; }
   iframe.files { flex: 1; border: 0; width: 100%; background: var(--bg); }
-  .members { padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--line); font-family: var(--mono); font-size: 0.85rem; display: flex; flex-wrap: wrap; gap: 0.35rem; }
-  .members button { font: inherit; background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 999px; padding: 0.4rem 0.8rem; min-height: 2.5rem; cursor: pointer; }
-  .members button.owner { color: var(--accent); }
-  .members button.mod { color: var(--green-light); }
   #toast {
     position: fixed; left: 50%; bottom: 5.5rem; transform: translateX(-50%); max-width: 90vw; z-index: 10;
     background: var(--card2); border: 1px solid var(--line); border-radius: 0.8rem; padding: 0.6rem 0.9rem; font-size: 0.9rem;
@@ -326,7 +351,7 @@
   @keyframes slideL { from { transform: translateX(8%); opacity: 0; } to { transform: none; opacity: 1; } }
   @keyframes slideR { from { transform: translateX(-8%); opacity: 0; } to { transform: none; opacity: 1; } }
   /* Paneles y menús. */
-  .cajon, .tools, .sugerencias, .subiendo, .members, .pinned { animation: subir var(--normal) var(--curva); }
+  .cajon, .tools, .sugerencias, .subiendo, .pinned { animation: subir var(--normal) var(--curva); }
   .cajon.sale { animation: irse var(--rapido) ease-in forwards; }
   .capsula.sale { animation: plegar var(--rapido) ease-in forwards; }
   .modal { animation: aparecer var(--rapido) ease-out; }
@@ -352,6 +377,7 @@
   <symbol id="i-hexagono" viewBox="0 0 30 30"><path d="M27.1,22.0 L15.0,29.0 L2.9,22.0 L2.9,8.0 L15.0,1.0 L27.1,8.0Z" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></symbol>
   <symbol id="i-chat" viewBox="0 0 24 24"><path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5A1.5 1.5 0 0 1 19 17h-8.5L6 20.5V17H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
   <symbol id="i-carpeta" viewBox="0 0 24 24"><path d="M3.5 7a1.5 1.5 0 0 1 1.5-1.5h4.2l2 2.2H19a1.5 1.5 0 0 1 1.5 1.5v8.3A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+  <symbol id="i-personas" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><path d="M15.5 5.6a3 3 0 0 1 0 5.8M17.5 14.2a5.2 5.2 0 0 1 3 4.8"/></g></symbol>
   <symbol id="i-foto" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="9.5" r="1.6"/><path d="m4 17 5-5 4 4 2.5-2.5L20 18"/></g></symbol>
   <symbol id="i-camara" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 8.5A2 2 0 0 1 6 6.5h2l1.5-2h5l1.5 2h2a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><circle cx="12" cy="12.5" r="3.6"/></g></symbol>
   <symbol id="i-audio" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 17.5V6l10-2v11.5"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="16.5" cy="15.5" r="2.5"/></g></symbol>
@@ -427,14 +453,18 @@
     <div class="vista" id="pestanas" role="group" aria-label="Vista">
       <button class="tab" id="tabChat" type="button" aria-pressed="true" title="Chat" aria-label="Chat"><svg viewBox="0 0 24 24"><use href="#i-chat"/></svg></button>
       <button class="tab" id="tabArchivos" type="button" aria-pressed="false" title="Archivos" aria-label="Archivos"><svg viewBox="0 0 24 24"><use href="#i-carpeta"/></svg><span class="cuenta" id="cuentaArchivos"></span></button>
+      <button class="tab" id="tabPersonas" type="button" aria-pressed="false" title="Personas" aria-label="Personas"><svg viewBox="0 0 24 24"><use href="#i-personas"/></svg><span class="cuenta" id="cuentaPersonas"></span></button>
     </div>
-    <button class="btn ghost small" id="verMiembros" type="button"></button>
     <button class="btn ghost small gear" id="ajustesSala" type="button" aria-label="Ajustes" title="Ajustes">⚙</button>
   </div>
-  <div class="members" id="miembros" hidden></div>
   <div class="pinned" id="fijados" hidden></div>
   <div class="log" id="log" aria-live="polite"></div>
   <iframe class="files" id="archivos" title="Archivos de la sala" hidden></iframe>
+  <!-- v2: personas de la sala, con buscador y el «me» de cada una (la tuya se edita aquí). -->
+  <div class="personas" id="personas" hidden>
+    <input type="search" id="buscarPersona" placeholder="Buscar personas" aria-label="Buscar personas" autocomplete="off">
+    <ul id="listaPersonas" aria-label="Personas en la sala"></ul>
+  </div>
   <div class="tools" id="herramientas" hidden></div>
   <div class="sugerencias" id="sugerencias" role="listbox" aria-label="Sugerencias" hidden></div>
   <!-- v2: compositor. Un solo panel abierto a la vez: adjuntar o emojis. -->
@@ -527,6 +557,7 @@
   I18N.dom(document.body);
   var TOKEN = '{{TOKEN}}';
   var PASS_KEY = 'sendo:pase:' + TOKEN;
+  var ME_KEY = 'sendo:me'; // tu «me»: viaja con el saludo para recuperarlo en cualquier servidor
   var NICK_KEY = 'sendo:nick';
   var JOINED_KEY = 'sendo:salas:' + TOKEN;
   var MAX_LINES = 500;
@@ -727,6 +758,8 @@
     if (nick) msg.nick = nick;
     var color = safeColor(get(COLOR_KEY));
     if (color) msg.color = color;
+    var me = get(ME_KEY);
+    if (me !== null) msg.me = me;
     send(msg);
   }
   function say(room, text, ref) {
@@ -767,7 +800,7 @@
         }
         break;
       case 'welcome':
-        state.me = { id: m.id, nick: m.nick, key: m.key, serverOwner: m.serverOwner, color: safeColor(m.color) };
+        state.me = { id: m.id, nick: m.nick, key: m.key, serverOwner: m.serverOwner, color: safeColor(m.color), me: m.me || '' };
         if (state.me.color) { set(COLOR_KEY, state.me.color); $('yo').style.color = state.me.color; }
         state.server = m.server; state.canCreate = m.canCreate;
         set(PASS_KEY, m.key); set(NICK_KEY, m.nick);
@@ -962,19 +995,10 @@
     $('salaTema').textContent = r.info.help ? T('Te responde el bot') : (r.info.topic || '');
     var help = r.info.help;
     $('pestanas').hidden = help;
-    $('verMiembros').hidden = help;
-    $('verMiembros').textContent = (r.members ? r.members.length : 0) + ' 👤';
-    var box = $('miembros');
-    box.textContent = '';
-    (r.members || []).forEach(function (mb) {
-      var b = el('button', mb.role, (mb.role === 'owner' ? '@' : mb.role === 'mod' ? '+' : '') + mb.nick);
-      if (safeColor(mb.color)) b.style.color = mb.color;
-      b.type = 'button';
-      b.title = mb.nick;
-      b.setAttribute('aria-haspopup', 'menu');
-      b.addEventListener('click', function () { personMenu(b, mb); });
-      box.appendChild(b);
-    });
+    var n = r.members ? r.members.length : 0;
+    $('cuentaPersonas').textContent = n > 99 ? '99+' : String(n || '');
+    $('tabPersonas').setAttribute('aria-label', T('Personas') + ' · ' + n);
+    renderPeople();
     var pins = $('fijados');
     pins.textContent = '';
     pins.hidden = !help;
@@ -1020,21 +1044,25 @@
     var help = !!(r && r.info.help);
     state.toolsOpen = help || !!open;
     var tools = $('herramientas');
-    tools.hidden = !tools.childNodes.length || !state.toolsOpen || (state.tab === 'files' && !help);
+    tools.hidden = !tools.childNodes.length || !state.toolsOpen || (state.tab !== 'chat' && !help);
   }
 
   function setTab(tab, animate) {
     var changed = state.tab !== tab;
     state.tab = tab;
-    var files = tab === 'files';
-    $('tabChat').setAttribute('aria-pressed', String(!files));
+    var files = tab === 'files', people = tab === 'people', chat = !files && !people;
+    $('tabChat').setAttribute('aria-pressed', String(chat));
     $('tabArchivos').setAttribute('aria-pressed', String(files));
+    $('tabPersonas').setAttribute('aria-pressed', String(people));
+    $('personas').hidden = !people;
+    if (!people) closePersonMenu();
     if (files) {
       $('tabArchivos').classList.remove('nuevo');
       var c = (state.files[state.current] || []).length;
       if (state.current) state.seenFiles[state.current] = c;
     }
-    $('log').hidden = files; $('formDecir').hidden = files;
+    $('log').hidden = !chat; $('formDecir').hidden = !chat;
+    if (!chat) openPanel(null);
     showTools(state.toolsOpen);
     var frame = $('archivos');
     frame.hidden = !files;
@@ -1045,11 +1073,14 @@
       if (frame.getAttribute('src') !== src) frame.setAttribute('src', src);
     }
     if (animate && changed) {
-      var shown = files ? frame : $('log');
+      // Hacia la derecha en el orden chat → archivos → personas, como al deslizar.
+      var order = { chat: 0, files: 1, people: 2 };
+      var shown = files ? frame : people ? $('personas') : $('log');
       shown.classList.remove('slide-l', 'slide-r');
       void shown.offsetWidth;
-      shown.classList.add(files ? 'slide-l' : 'slide-r');
+      shown.classList.add(order[tab] > order[state.prevTab || 'chat'] ? 'slide-l' : 'slide-r');
     }
+    state.prevTab = tab;
   }
 
   // Contador de la pestaña Archivos: lo pide al abrir la sala y la biblioteca lo avisa al cambiar.
@@ -1115,15 +1146,17 @@
   // Deslizar: el dedo a la izquierda lleva a Archivos y a la derecha, al chat.
   window.sendoSwipe = function (dir) {
     if (!state.current || $('sala').hidden || $('pestanas').hidden) return;
-    if (dir === 'left' && state.tab !== 'files') setTab('files', true);
-    else if (dir === 'right' && state.tab !== 'chat') setTab('chat', true);
+    var views = ['chat', 'files', 'people'];
+    var i = Math.max(0, views.indexOf(state.tab));
+    var next = views[i + (dir === 'left' ? 1 : -1)];
+    if (next) setTab(next, true);
   };
   (function () {
     var x0 = null, y0 = 0, t0 = 0;
     var area = $('sala');
     area.addEventListener('touchstart', function (e) {
       var t = e.target;
-      if (e.touches.length !== 1 || (t.closest && t.closest('.tools, .bar, .tabs, .tags, .cajon, .capsula, input, textarea'))) { x0 = null; return; }
+      if (e.touches.length !== 1 || (t.closest && t.closest('.tools, .bar, .tabs, .tags, .cajon, .capsula, .persona, input, textarea'))) { x0 = null; return; }
       x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; t0 = Date.now();
     }, { passive: true });
     area.addEventListener('touchend', function (e) {
@@ -2001,6 +2034,69 @@
     var old = $('menuPersona');
     if (old) old.remove();
   }
+  // ---------------------------------------------------------------- Personas (v2)
+  function renderPeople() {
+    var r = state.joined[state.current];
+    var list = $('listaPersonas');
+    if (!r || !list) return;
+    var editing = document.activeElement && document.activeElement.id === 'miMe';
+    if (editing) return; // no se repinta mientras escribes tu «me»
+    list.textContent = '';
+    var q = fold($('buscarPersona').value.trim());
+    var people = (r.members || []).slice().sort(function (a, b) {
+      var mine = function (p) { return state.me && p.id === state.me.id ? 0 : p.role === 'owner' ? 1 : p.role === 'mod' ? 2 : 3; };
+      return mine(a) - mine(b) || a.nick.localeCompare(b.nick);
+    }).filter(function (p) { return !q || fold(p.nick + ' ' + (p.me || '')).indexOf(q) >= 0; });
+    if (!people.length) { list.appendChild(el('li', 'hint', T('Sin resultados.'))); return; }
+    people.forEach(function (mb) {
+      var mine = !!(state.me && mb.id === state.me.id);
+      var li = el('li');
+      var row = el(mine ? 'div' : 'button', 'persona' + (mine ? ' yo' : ''));
+      if (!mine) {
+        row.type = 'button';
+        row.setAttribute('aria-haspopup', 'menu');
+        row.addEventListener('click', function () { personMenu(row, mb); });
+      }
+      var ini = el('span', 'ini', (mb.nick.charAt(0) || '?').toUpperCase());
+      if (safeColor(mb.color)) ini.style.color = mb.color;
+      row.appendChild(ini);
+      var data = el('span', 'datos');
+      var name = el('span', 'nombre');
+      var nick = el('span', '', mb.nick);
+      if (safeColor(mb.color)) nick.style.color = mb.color;
+      name.appendChild(nick);
+      var role = mine ? T('tú') : { owner: T('dueño de la sala'), mod: T('moderador') }[mb.role];
+      if (role) name.appendChild(el('span', 'rol', role));
+      data.appendChild(name);
+      if (mine) {
+        var input = document.createElement('input');
+        input.type = 'text';
+        input.id = 'miMe';
+        input.maxLength = 80;
+        input.placeholder = T('Escribe tu «me»…');
+        input.setAttribute('aria-label', T('Tu «me»'));
+        input.value = mb.me || (state.me && state.me.me) || '';
+        var save = function () {
+          var v = input.value.replace(/\s+/g, ' ').trim();
+          if (state.me && v === (state.me.me || '')) return;
+          if (state.me) state.me.me = v;
+          set(ME_KEY, v);
+          send({ t: 'me', text: v });
+        };
+        input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); input.blur(); } });
+        input.addEventListener('blur', function () { save(); setTimeout(renderPeople, 0); });
+        data.appendChild(input);
+      } else {
+        var me = el('span', 'me', mb.me || '');
+        me.setAttribute('data-vacio', T('sin «me»'));
+        data.appendChild(me);
+      }
+      row.appendChild(data);
+      li.appendChild(row);
+      list.appendChild(li);
+    });
+  }
+
   function personMenu(anchor, mb) {
     closePersonMenu();
     var r = state.joined[state.current];
@@ -2161,7 +2257,8 @@
     try { sessionStorage.removeItem(CURRENT_KEY); } catch (e) {}
     show('indice'); renderRooms();
   });
-  $('verMiembros').addEventListener('click', function () { $('miembros').hidden = !$('miembros').hidden; });
+  $('tabPersonas').addEventListener('click', function () { setTab('people', true); });
+  $('buscarPersona').addEventListener('input', renderPeople);
   $('tabChat').addEventListener('click', function () { setTab('chat', true); });
   $('tabArchivos').addEventListener('click', function () { state.filesOf = null; setTab('files', true); });
   $('abrirCrear').addEventListener('click', function () { $('crearFondo').hidden = false; $('nombreSala').focus(); });
