@@ -3,6 +3,7 @@ package io.github.verdux0.sendo
 import android.graphics.BitmapFactory
 import android.widget.Toast
 import androidx.activity.compose.LocalActivity
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -281,7 +282,7 @@ private fun IdleContent(
     } else {
         var ownOpen by rememberSaveable { mutableStateOf(false) }
         Text(stringResource(R.string.create_step2), style = MaterialTheme.typography.headlineSmall)
-        if (checking && !here) {
+        AnimatedVisibility(visible = checking && !here, enter = Appear, exit = Disappear) {
             Text(
                 stringResource(R.string.create_checking_wifi),
                 style = MaterialTheme.typography.bodySmall,
@@ -304,15 +305,22 @@ private fun IdleContent(
         Text(stringResource(R.string.send_own_network_hint), style = MaterialTheme.typography.bodySmall)
         if (!LocalOnlyHotspotSource.customSupported) {
             Text(stringResource(R.string.network_system_chooses), style = MaterialTheme.typography.bodySmall)
-        } else if (ownOpen) {
-            val ok = remember(network) { HotspotCredentialRules.problems(network.name, network.password).isEmpty() }
-            NetworkCard(network, actions.onNetworkChange)
-            Button(
-                onClick = { actions.onChoose(SendMode.OWN_NETWORK) },
-                enabled = ok,
-                modifier = Modifier.fillMaxWidth().heightIn(min = BigButton),
-            ) {
-                Text(stringResource(R.string.create_own_go))
+        } else {
+            // Nombre y contraseña de la Wi-Fi propia: se despliegan bajo el botón.
+            AnimatedVisibility(visible = ownOpen, enter = Appear, exit = Disappear) {
+                Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                    val ok = remember(network) {
+                        HotspotCredentialRules.problems(network.name, network.password).isEmpty()
+                    }
+                    NetworkCard(network, actions.onNetworkChange)
+                    Button(
+                        onClick = { actions.onChoose(SendMode.OWN_NETWORK) },
+                        enabled = ok,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = BigButton),
+                    ) {
+                        Text(stringResource(R.string.create_own_go))
+                    }
+                }
             }
         }
         TextButton(onClick = { step = 1 }, modifier = Modifier.heightIn(min = BigButton)) {

@@ -1,5 +1,8 @@
 package io.github.verdux0.sendo
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -32,6 +35,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -237,16 +241,22 @@ fun HomeScreen(
             OutlinedButton(onClick = actions.onCreate, modifier = Modifier.fillMaxWidth().heightIn(min = HomeButton)) {
                 Text(stringResource(R.string.home_create), style = MaterialTheme.typography.titleLarge)
             }
-            when {
-                local == LocalLookup.Searching -> Text(
+            AnimatedVisibility(visible = local == LocalLookup.Searching, enter = Appear, exit = Disappear) {
+                Text(
                     stringResource(R.string.home_searching),
                     style = MaterialTheme.typography.bodySmall,
                     color = SendoColors.Grey,
                 )
-
-                server != null -> {
-                    SectionTitle(stringResource(R.string.home_on_network))
-                    PeerCard(server, actions)
+            }
+            // La tarjeta guarda el último servidor para poder irse con su nombre durante el fundido.
+            val lastServer = remember { mutableStateOf(server) }
+            if (server != null) lastServer.value = server
+            AnimatedVisibility(visible = server != null, enter = Appear, exit = Disappear) {
+                lastServer.value?.let { shown ->
+                    Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                        SectionTitle(stringResource(R.string.home_on_network))
+                        PeerCard(shown, actions)
+                    }
                 }
             }
         }
@@ -289,7 +299,7 @@ fun JoinScreen(
         if (localServer != null) {
             LocalServerCard(localServer, actions)
         } else {
-            if (searching) {
+            AnimatedVisibility(visible = searching, enter = Appear, exit = Disappear) {
                 Text(
                     stringResource(R.string.home_searching),
                     style = MaterialTheme.typography.bodyMedium,
@@ -349,7 +359,11 @@ private fun LocalServerCard(server: FoundServer, actions: HomeActions) {
 private fun JoinCard(joiningWifi: String?, problem: JoinProblem?, actions: HomeActions) {
     var link by rememberSaveable { mutableStateOf("") }
     Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // Los avisos («conectando», problemas) cambian su alto: la tarjeta crece sin saltos.
+        Column(
+            modifier = Modifier.animateContentSize(tween(240)).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             if (joiningWifi != null) {
                 Text(
                     stringResource(R.string.join_connecting, joiningWifi),

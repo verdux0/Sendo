@@ -13,6 +13,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.AlertDialog
@@ -77,6 +78,12 @@ private data class SharingTarget(val page: String, val room: String, val pass: S
 
 /** Pantalla de debajo del chat: el inicio o el montaje del servidor. */
 private enum class Screen { HOME, JOIN, SERVER }
+
+/** Lo que llena la pantalla. El orden da la dirección: ir a uno de más abajo es ir «hacia dentro». */
+private enum class Dest { NICK, HOME, JOIN, SEND, SETTINGS, CHAT }
+
+/** Destino que se ve y, en el chat, su enlace (el que se va lo conserva durante el fundido). */
+private data class Shown(val dest: Dest, val chat: String? = null)
 
 class MainActivity : ComponentActivity() {
     private val app: SendoApplication get() = application as SendoApplication
@@ -408,63 +415,106 @@ class MainActivity : ComponentActivity() {
                 },
             )
         }
-        when {
-            current.nick.isEmpty() -> NickScreen(
-                initial = current.nick,
-                initialColor = current.color,
-                onSave = { nick, color -> app.setProfile(current.copy(nick = nick, color = color)) },
-            )
-
-            // Salas de otro servidor (visitante): barra de la app con volver y ⚙.
-            openChat != null -> {
-                // R7-12: mientras se está de visita, la app se apunta para tomar el relevo.
-                LaunchedEffect(openChat) {
-                    val takeover = app.followRelay(openChat) ?: return@LaunchedEffect
-                    app.startSession(emptyList(), SendMode.SAME_WIFI, takeover)
-                    // Ya no se está de visita: lo compartido allí por referencia se acaba (el
-                    // servidor ahora es este móvil). La Wi-Fi se queda: el servidor nuevo va por ella.
-                    app.references.stop()
-                    chatUrl = null
-                    Toast.makeText(this@MainActivity, R.string.relay_taken, Toast.LENGTH_LONG).show()
-                }
-                // v2: lo que se compartía aquí por referencia y ahora no (la app se cerró o se salió).
-                var reshareOffer by remember(openChat) { mutableIntStateOf(0) }
-                LaunchedEffect(openChat) {
-                    reshareOffer = withContext(Dispatchers.IO) { app.references.pendingFor(openChat) }
-                }
-                if (reshareOffer > 0) {
-                    ConfirmDialog(
-                        title = getString(R.string.refs_reshare_title),
-                        text = resources.getQuantityString(R.plurals.refs_reshare_text, reshareOffer, reshareOffer),
-                        onYes = {
-                            reshareOffer = 0
-                            app.references.reshare(openChat, app::reportMissing)
-                        },
-                        onNo = { reshareOffer = 0 },
+        if (current.nick.isNotEmpty() && openChat != null) {
+            // Fuera de la animación: lo que hace el chat de visita (relevo, diálogos) empieza y
+            // acaba con él, no con su fundido.
+            // R7-12: mientras se está de visita, la app se apunta para tomar el relevo.
+            LaunchedEffect(openChat) {
+                val takeover = app.followRelay(openChat) ?: return@LaunchedEffect
+                app.startSession(emptyList(), SendMode.SAME_WIFI, takeover)
+                // Ya no se está de visita: lo compartido allí por referencia se acaba (el
+                // servidor ahora es este móvil). La Wi-Fi se queda: el servidor nuevo va por ella.
+                app.references.stop()
+                chatUrl = null
+                Toast.makeText(this@MainActivity, R.string.relay_taken, Toast.LENGTH_LONG).show()
+            }
+            // v2: lo que se compartía aquí por referencia y ahora no (la app se cerró o se salió).
+            var reshareOffer by remember(openChat) { mutableIntStateOf(0) }
+            LaunchedEffect(openChat) {
+                reshareOffer = withContext(Dispatchers.IO) { app.references.pendingFor(openChat) }
+            }
+            if (reshareOffer > 0) {
+                ConfirmDialog(
+                    title = getString(R.string.refs_reshare_title),
+                    text = resources.getQuantityString(R.plurals.refs_reshare_text, reshareOffer, reshareOffer),
+                    onYes = {
+                        reshareOffer = 0
+                        app.references.reshare(openChat, app::reportMissing)
+                    },
+                    onNo = { reshareOffer = 0 },
+                )
+            }
+            if (showVisitorQr) {
+                VisitorQrDialog(link = openChat.substringBefore('#'), onClose = { showVisitorQr = false })
+            }
+            if (editingNick) {
+                SettingsDialog(
+                    profile = current,
+                    onSave = {
+                        app.setProfile(it)
+                        editingNick = false
+                    },
+                    onClose = { editingNick = false },
+                    server = null,
+                    diagnostics = diagnostics,
+                    shared = refsActive?.let { active ->
+                        { SharedRefsContent(active, onStop = { app.references.stop() }) }
+                    },
+                    nearby = nearbyList,
+                )
+            }
+        }
+        val shown = when {
+            current.nick.isEmpty() -> Shown(Dest.NICK)
+            openChat != null -> Shown(Dest.CHAT, openChat)
+            editingNick && screen != Screen.SERVER -> Shown(Dest.SETTINGS)
+            screen == Screen.HOME && offer == null && state == SessionState.Idle -> Shown(Dest.HOME)
+            screen == Screen.JOIN && offer == null && state == SessionState.Idle -> Shown(Dest.JOIN)
+            else -> Shown(Dest.SEND)
+        }
+        // Cambio de pantalla con fundido. La clave es solo el destino: si cambia el enlace del chat,
+        // el mismo WebView carga el nuevo (no se recrea ni se anima).
+        AnimatedContent(
+            targetState = shown,
+            contentKey = { it.dest },
+            transitionSpec = { screenChange(forward = targetState.dest >= initialState.dest) },
+            label = "pantalla",
+        ) { now ->
+            BackOnlyWhileShown(this@MainActivity.lifecycle) {
+                when (now.dest) {
+                    Dest.NICK -> NickScreen(
+                        initial = current.nick,
+                        initialColor = current.color,
+                        onSave = { nick, color -> app.setProfile(current.copy(nick = nick, color = color)) },
                     )
-                }
-                ChatWebScreen(
-                    url = "$openChat#" + chatFragment(current) + chatExtra,
-                    onClose = ::closeRooms,
-                    onShareFiles = { page, room, pass, kind ->
-                        sharingTo = SharingTarget(page, room, pass)
-                        if (kind == ShareKind.CAMERA) visitorPhoto() else runCatching { shareRefs.launch(kind.mimes) }
-                    },
-                    onLoadFailed = {
-                        closeRooms()
-                        Toast.makeText(this, R.string.join_unreachable, Toast.LENGTH_LONG).show()
-                    },
-                    title = getString(R.string.app_name),
-                ) {
-                    // También el visitante puede enseñar el QR para que otro entre.
-                    QrButton(onClick = { showVisitorQr = true })
-                    GearButton(onClick = { editingNick = true })
-                }
-                if (showVisitorQr) {
-                    VisitorQrDialog(link = openChat.substringBefore('#'), onClose = { showVisitorQr = false })
-                }
-                if (editingNick) {
-                    SettingsDialog(
+
+                    // Salas de otro servidor (visitante): barra de la app con volver y ⚙.
+                    Dest.CHAT -> ChatWebScreen(
+                        url = now.chat.orEmpty() + "#" + chatFragment(current) + chatExtra,
+                        onClose = ::closeRooms,
+                        onShareFiles = { page, room, pass, kind ->
+                            sharingTo = SharingTarget(page, room, pass)
+                            if (kind == ShareKind.CAMERA) {
+                                visitorPhoto()
+                            } else {
+                                runCatching { shareRefs.launch(kind.mimes) }
+                            }
+                        },
+                        onLoadFailed = {
+                            // Solo el chat que se ve: el que se está yendo ya no cierra nada.
+                            if (chatUrl != null && chatUrl == now.chat) {
+                                closeRooms()
+                                Toast.makeText(this@MainActivity, R.string.join_unreachable, Toast.LENGTH_LONG).show()
+                            }
+                        },
+                        title = getString(R.string.app_name),
+                    ) {
+                        // También el visitante puede enseñar el QR para que otro entre.
+                        QrButton(onClick = { showVisitorQr = true })
+                        GearButton(onClick = { editingNick = true })
+                    }
+
+                    Dest.SETTINGS -> SettingsScreen(
                         profile = current,
                         onSave = {
                             app.setProfile(it)
@@ -473,61 +523,44 @@ class MainActivity : ComponentActivity() {
                         onClose = { editingNick = false },
                         server = null,
                         diagnostics = diagnostics,
-                        shared = refsActive?.let { active ->
-                            { SharedRefsContent(active, onStop = { app.references.stop() }) }
+                    )
+
+                    Dest.HOME -> HomeScreen(
+                        nick = current.nick,
+                        nickColor = nickColor(current),
+                        local = local,
+                        outside = outside,
+                        version = BuildConfigInfo.versionName(this@MainActivity),
+                        actions = homeActions,
+                    )
+
+                    Dest.JOIN -> JoinScreen(
+                        localServer = if (qrOnly) null else (local as? LocalLookup.Found)?.server,
+                        searching = !qrOnly && searching,
+                        joiningWifi = joiningWifi,
+                        problem = problem,
+                        actions = homeActions,
+                        nearby = nearbyList.takeIf { joiningWifi == null },
+                    )
+
+                    Dest.SEND -> SendRoute(
+                        profile = current,
+                        // El último resultado manda (sin parpadeos en cada búsqueda periódica); antes de
+                        // crear en la red actual se vuelve a comprobar igualmente (R7-05).
+                        here = (local as? LocalLookup.None)?.onWifi == true,
+                        checking = searching || local == LocalLookup.Searching,
+                        onBackHome = { screen = Screen.HOME },
+                        onSettings = { editingNick = true },
+                        settingsOpen = editingNick,
+                        onCloseSettings = { editingNick = false },
+                        diagnostics = diagnostics,
+                        onEnter = { link ->
+                            screen = Screen.HOME
+                            openRooms(link)
                         },
-                        nearby = nearbyList,
                     )
                 }
             }
-
-            editingNick && screen != Screen.SERVER -> SettingsScreen(
-                profile = current,
-                onSave = {
-                    app.setProfile(it)
-                    editingNick = false
-                },
-                onClose = { editingNick = false },
-                server = null,
-                diagnostics = diagnostics,
-            )
-
-            screen == Screen.HOME && offer == null && state == SessionState.Idle -> HomeScreen(
-                nick = current.nick,
-                nickColor = nickColor(current),
-                local = local,
-                outside = outside,
-                version = BuildConfigInfo.versionName(this),
-                actions = homeActions,
-            )
-
-            screen == Screen.JOIN && offer == null && state == SessionState.Idle -> {
-                JoinScreen(
-                    localServer = if (qrOnly) null else (local as? LocalLookup.Found)?.server,
-                    searching = !qrOnly && searching,
-                    joiningWifi = joiningWifi,
-                    problem = problem,
-                    actions = homeActions,
-                    nearby = nearbyList.takeIf { joiningWifi == null },
-                )
-            }
-
-            else -> SendRoute(
-                profile = current,
-                // El último resultado manda (sin parpadeos en cada búsqueda periódica); antes de crear
-                // en la red actual se vuelve a comprobar igualmente (R7-05).
-                here = (local as? LocalLookup.None)?.onWifi == true,
-                checking = searching || local == LocalLookup.Searching,
-                onBackHome = { screen = Screen.HOME },
-                onSettings = { editingNick = true },
-                settingsOpen = editingNick,
-                onCloseSettings = { editingNick = false },
-                diagnostics = diagnostics,
-                onEnter = { link ->
-                    screen = Screen.HOME
-                    openRooms(link)
-                },
-            )
         }
     }
 
@@ -782,7 +815,8 @@ class MainActivity : ComponentActivity() {
         if (sharing != null && hostUrl != null) {
             // C5-23: con el servidor en marcha, la app ES las salas. Arriba a la derecha: subidas,
             // QR y ajustes (Usuario y Servidor), encima de las salas sin recargarlas.
-            HostRooms(sharing, items, hostUrl + "&" + chatFragment(profile), profile, actions)
+            // Las salas aparecen con un fundido; al irse desaparecen en el acto (el WebView no se queda).
+            FadeInOnce { HostRooms(sharing, items, hostUrl + "&" + chatFragment(profile), profile, actions) }
             if (settingsOpen) {
                 SettingsDialog(
                     profile = profile,
@@ -863,41 +897,48 @@ class MainActivity : ComponentActivity() {
             }
             return
         }
-        if (settingsOpen) {
-            // Ajustes (C5-22): bloque «Usuario» y, con el servidor en marcha, bloque «Servidor».
-            SettingsScreen(
-                profile = profile,
-                onSave = {
-                    app.setProfile(it)
-                    onCloseSettings()
-                },
-                onClose = onCloseSettings,
-                server = null,
-                diagnostics = diagnostics,
-                // Al crear (v2): el nombre del servidor y la Wi-Fi propia que se creará.
-                network = {
-                    ServerNameEditor(profile.serverName) { app.setProfile(profile.copy(serverName = it)) }
-                    val editing = if (LocalOnlyHotspotSource.customSupported) {
-                        WifiEditing.EDITABLE
-                    } else {
-                        WifiEditing.SYSTEM_CHOOSES
-                    }
-                    WifiEditor(network, editing) { app.setNetwork(it) }
-                },
-            )
-            return
+        // Crear ↔ Ajustes: el mismo cambio suave que entre pantallas.
+        AnimatedContent(
+            targetState = settingsOpen,
+            transitionSpec = { screenChange(forward = targetState) },
+            label = "ajustes",
+        ) { open ->
+            if (open) {
+                // Ajustes (C5-22): bloque «Usuario» y, con el servidor en marcha, bloque «Servidor».
+                SettingsScreen(
+                    profile = profile,
+                    onSave = {
+                        app.setProfile(it)
+                        onCloseSettings()
+                    },
+                    onClose = onCloseSettings,
+                    server = null,
+                    diagnostics = diagnostics,
+                    // Al crear (v2): el nombre del servidor y la Wi-Fi propia que se creará.
+                    network = {
+                        ServerNameEditor(profile.serverName) { app.setProfile(profile.copy(serverName = it)) }
+                        val editing = if (LocalOnlyHotspotSource.customSupported) {
+                            WifiEditing.EDITABLE
+                        } else {
+                            WifiEditing.SYSTEM_CHOOSES
+                        }
+                        WifiEditor(network, editing) { app.setNetwork(it) }
+                    },
+                )
+            } else {
+                SendScreen(
+                    state = state,
+                    items = items,
+                    offer = offer,
+                    network = network,
+                    profile = profile,
+                    version = BuildConfigInfo.versionName(this@MainActivity),
+                    notice = notice,
+                    here = here,
+                    checking = checking,
+                    actions = actions,
+                )
+            }
         }
-        SendScreen(
-            state = state,
-            items = items,
-            offer = offer,
-            network = network,
-            profile = profile,
-            version = BuildConfigInfo.versionName(this),
-            notice = notice,
-            here = here,
-            checking = checking,
-            actions = actions,
-        )
     }
 }
