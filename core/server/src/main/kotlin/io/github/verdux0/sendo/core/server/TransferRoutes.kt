@@ -122,6 +122,18 @@ fun Application.transferModule(context: TransferContext) {
             call.response.header(HttpHeaders.CacheControl, "no-store")
             call.respondText(ReceptorPage.render(share), ContentType.Text.Html.withCharset(Charsets.UTF_8))
         }
+        // Koloboks de Aiwan (v2): GIF fijos del APK. Solo nombres sencillos de una de sus colecciones,
+        // así no se puede pedir otro recurso. No cambian: el navegador los guarda.
+        get("/k/{token}/{set}/{name}") {
+            call.findShare(context) ?: return@get
+            val gif = Koloboks.gif(call.parameters["set"], call.parameters["name"])
+            if (gif == null) {
+                call.respond(HttpStatusCode.NotFound)
+                return@get
+            }
+            call.response.header(HttpHeaders.CacheControl, "public, max-age=31536000, immutable")
+            call.respondBytes(gif, ContentType.Image.GIF)
+        }
         get("/ayuda/{token}/{page}") {
             val share = call.findShare(context) ?: return@get
             val page = ChatPages.help(share, call.parameters["page"], context.extras.joinInfo())

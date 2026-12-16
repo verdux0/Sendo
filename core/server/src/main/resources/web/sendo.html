@@ -255,7 +255,19 @@
   .cajon.emojis { display: flex; flex-direction: column; flex-wrap: nowrap; height: min(42vh, 19rem); padding: 0; gap: 0; }
   .emo-tabs { display: flex; align-items: center; gap: 0.1rem; padding: 0.2rem 0.25rem; }
   .emo-tabs button { background: none; border: 0; color: var(--muted); font: inherit; font-size: 0.9rem; padding: 0.5rem 0.7rem; min-height: 2.75rem; cursor: pointer; }
-  .emo-tabs button[aria-selected=true] { color: var(--accent); }
+  .emo-tabs button[aria-selected=true] { color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); }
+  .emo-tabs button { display: flex; align-items: center; justify-content: center; min-width: 3rem; font-family: var(--mono); }
+  .emo-tabs svg { width: 1.45rem; height: 1.45rem; }
+  .emo-tabs img { height: 1.7rem; width: auto; max-width: 2.6rem; }
+  /* Koloboks (GIF de Aiwan): rejilla de imágenes; en el chat, a su tamaño hasta 4 líneas de alto. */
+  .kolo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(3.4rem, 1fr)); gap: 0.15rem; }
+  .kolo-grid button, .emo-wrap.mixto > button.kolo { background: none; border: 0; padding: 0.2rem; min-height: 3.2rem; display: flex; align-items: center; justify-content: center; cursor: pointer; border-radius: 0.5rem; }
+  .kolo-grid button:hover, .kolo-grid button:focus-visible { background: rgba(29, 58, 40, 0.45); outline: none; }
+  .kolo-grid img, .emo-wrap.mixto > button.kolo img { max-width: 100%; max-height: 3rem; }
+  .emo-wrap.mixto > button.kolo { flex: none; width: 3.2rem; }
+  .kolo-credito { font-size: 0.72rem; color: var(--dim); text-align: center; padding: 0.6rem 0.4rem 0.3rem; }
+  .kolo-credito a { color: var(--muted); }
+  img.kolobok { vertical-align: middle; max-width: 100%; max-height: 4.5rem; }
   .emo-tabs input { flex: 1; min-width: 0; min-height: 2.5rem; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; color: var(--text); font: inherit; font-size: 0.9rem; padding: 0.3rem 0.4rem; }
   .emo-tabs input:focus { outline: none; border-bottom-color: var(--accent); box-shadow: none; }
   .emo-cats { display: flex; gap: 0.1rem; overflow-x: auto; scrollbar-width: none; padding: 0 0.25rem; flex: none; }
@@ -387,8 +399,9 @@
   <div class="subiendo" id="subiendo" hidden><span id="subiendoTexto"></span><progress id="subiendoBarra" max="100" value="0"></progress></div>
   <div class="cajon emojis" id="panelEmojis" hidden>
     <div class="emo-tabs" role="tablist">
-      <button type="button" role="tab" id="tabEmojis" aria-selected="true">Emojis</button>
-      <button type="button" role="tab" id="tabCombos" aria-selected="false">ASCII</button>
+      <button type="button" role="tab" id="tabEmojis" aria-selected="true" title="Emojis" aria-label="Emojis"><svg viewBox="0 0 24 24"><use href="#i-cara"/></svg></button>
+      <button type="button" role="tab" id="tabCombos" aria-selected="false" title="ASCII" aria-label="ASCII">(ツ)</button>
+      <button type="button" role="tab" id="tabKoloboks" aria-selected="false" title="Koloboks" aria-label="Koloboks"><img id="koloTab" alt=""></button>
       <input type="search" id="buscarEmoji" placeholder="Buscar" aria-label="Buscar" autocomplete="off">
     </div>
     <div class="emo-cats" id="emoCats"></div>
@@ -1137,7 +1150,7 @@
   // ---------------------------------------------------------------- Citas (v2)
   // El texto llega con marcas {f:id} (archivo) y {@id} (persona). Solo se pintan las que el
   // servidor resolvió (vienen en line.files / line.mentions); las demás se quedan como texto.
-  var CITA = /\{(f:|@)([A-Za-z0-9_-]{4,64})\}/g;
+  var CITA = /\{(f:|@|k:)([A-Za-z0-9_\/-]{1,64})\}/g;
 
   function fileUrl(kind, room, id, extra) {
     return '/' + kind + '/' + TOKEN + '/' + encodeURIComponent(id) + '?sala=' + encodeURIComponent(room || '') + (extra || '');
@@ -1161,7 +1174,9 @@
     CITA.lastIndex = 0;
     while ((m = CITA.exec(text)) !== null) {
       if (m.index > last) div.appendChild(document.createTextNode(text.slice(last, m.index)));
-      var node = m[1] === 'f:' ? fileNode(line, find(line.files, m[2])) : mentionNode(find(line.mentions, m[2]));
+      var node = m[1] === 'k:' ? kolobokNode(m[2])
+        : /^[A-Za-z0-9_-]{4,64}$/.test(m[2]) ? (m[1] === 'f:' ? fileNode(line, find(line.files, m[2])) : mentionNode(find(line.mentions, m[2])))
+        : null;
       div.appendChild(node || document.createTextNode(m[0]));
       last = CITA.lastIndex;
     }
@@ -1230,6 +1245,33 @@
       box.appendChild(more);
     });
     return box;
+  }
+
+  // ---------------------------------------------------------------- Koloboks (v2)
+  // GIF de Aiwan (kolobok.us) que sirve el servidor. En el mensaje van como {k:colección/nombre}.
+  function kolobokOk(id) {
+    var d = window.SENDO_EMOJIS, parts = String(id).split('/');
+    if (!d || !d.koloboks || parts.length !== 2) return false;
+    for (var i = 0; i < d.koloboks.length; i++) {
+      if (d.koloboks[i].id === parts[0]) return (' ' + d.koloboks[i].items + ' ').indexOf(' ' + parts[1] + ' ') >= 0;
+    }
+    return false;
+  }
+  function kolobokImg(id, cls) {
+    var img = document.createElement('img');
+    img.className = cls || '';
+    img.src = '/k/' + TOKEN + '/' + id + '.gif';
+    img.alt = id.split('/')[1].replace(/_/g, ' ');
+    img.title = img.alt;
+    img.loading = 'lazy';
+    return img;
+  }
+  function kolobokNode(id) { return kolobokOk(id) ? kolobokImg(id, 'kolobok') : null; }
+  function randomKolobok() {
+    var d = window.SENDO_EMOJIS;
+    if (!d || !d.koloboks || !d.koloboks.length) return null;
+    var set = d.koloboks[0], names = set.items.split(' ');
+    return set.id + '/' + names[Math.floor(Math.random() * names.length)];
   }
 
   function mentionNode(p) {
@@ -1703,6 +1745,10 @@
       asciiSet.sort(function (a, b) { return b.length - a.length; }); // los largos primero
     }
     var found = [];
+    text = text.replace(/\{k:([A-Za-z0-9_\/-]{1,64})\}/g, function (all, id, at) {
+      if (kolobokOk(id)) found.push({ at: at, t: all });
+      return ' '.repeat(all.length); // mismo largo: las posiciones siguen valiendo
+    });
     (asciiSet || []).forEach(function (a) {
       var at = text.indexOf(a);
       if (at < 0) return;
@@ -1754,6 +1800,20 @@
     b.addEventListener('click', function () { pickEmoji(e, false); });
     return b;
   }
+  /** Un kolobok se envía nada más tocarlo, solo, como un sticker. */
+  function kolobokButton(token) {
+    var id = token.slice(3, -1);
+    var b = el('button', 'kolo');
+    b.type = 'button';
+    b.appendChild(kolobokImg(id));
+    b.title = id.split('/')[1].replace(/_/g, ' ');
+    b.addEventListener('click', function () {
+      if (!state.current || !say(state.current, token)) return;
+      recordSent(token);
+      if (emo.tab !== 'koloboks') renderEmojis();
+    });
+    return b;
+  }
   function comboButton(c) {
     var b = el('button', 'combo', c);
     b.type = 'button';
@@ -1767,7 +1827,18 @@
     list.textContent = ''; cats.textContent = '';
     $('tabEmojis').setAttribute('aria-selected', String(emo.tab === 'emojis'));
     $('tabCombos').setAttribute('aria-selected', String(emo.tab === 'combos'));
+    $('tabKoloboks').setAttribute('aria-selected', String(emo.tab === 'koloboks'));
     var q = fold(emo.query.trim());
+    if (q && emo.tab === 'koloboks') {
+      var hits = el('div', 'kolo-grid');
+      (data.koloboks || []).forEach(function (g) {
+        g.items.split(' ').forEach(function (n) {
+          if (fold(n.replace(/_/g, ' ') + ' ' + catLabel(g)).indexOf(q) >= 0) hits.appendChild(kolobokButton('{k:' + g.id + '/' + n + '}'));
+        });
+      });
+      list.appendChild(hits.childNodes.length ? hits : el('div', 'emo-tit', T('Sin resultados.')));
+      return;
+    }
     if (q) {
       // El buscador mira los combos (los emojis sueltos ya los busca el teclado del móvil).
       var found = [];
@@ -1784,11 +1855,13 @@
     var sections = [];
     var rec = history_();
     if (rec.length) sections.push({ title: T('Enviados'), items: rec, mixed: true });
-    var groups = emo.tab === 'emojis' ? data.emojis : data.combos;
+    var groups = emo.tab === 'emojis' ? data.emojis : emo.tab === 'koloboks' ? (data.koloboks || []) : data.combos;
     groups.forEach(function (g) {
       sections.push({
         title: catLabel(g),
-        items: emo.tab === 'emojis' ? g.items.split(' ').filter(Boolean) : g.items.map(function (c) { return c.t; }),
+        items: emo.tab === 'emojis' ? g.items.split(' ').filter(Boolean)
+          : emo.tab === 'koloboks' ? g.items.split(' ').map(function (n) { return '{k:' + g.id + '/' + n + '}'; })
+          : g.items.map(function (c) { return c.t; }),
       });
     });
     sections.forEach(function (sec) {
@@ -1796,8 +1869,10 @@
       list.appendChild(title);
       // El historial mezcla emojis y ASCII: cada uno con su forma, en la misma fila.
       var grid = !sec.mixed && emo.tab === 'emojis';
-      var box = el('div', grid ? 'emo-grid' : 'emo-wrap' + (sec.mixed ? ' mixto' : ''));
+      var kolo = !sec.mixed && emo.tab === 'koloboks';
+      var box = el('div', kolo ? 'kolo-grid' : grid ? 'emo-grid' : 'emo-wrap' + (sec.mixed ? ' mixto' : ''));
       sec.items.forEach(function (it) {
+        if (it.indexOf('{k:') === 0) { box.appendChild(kolobokButton(it)); return; }
         var single = sec.mixed ? !!(EMOJI && it.replace(EMOJI, '') === '') : emo.tab === 'emojis';
         box.appendChild(single ? emojiButton(it) : comboButton(it));
       });
@@ -1810,16 +1885,33 @@
       });
       cats.appendChild(chip);
     });
+    if (emo.tab === 'koloboks') {
+      // Lo pide su licencia: el crédito y el enlace donde se usan.
+      var credit = el('div', 'kolo-credito', 'Copyright © Aiwan. Kolobok Smiles · ');
+      var a = el('a', '', 'kolobok.us');
+      a.href = 'http://www.kolobok.us';
+      a.target = '_blank';
+      a.rel = 'noopener';
+      credit.appendChild(a);
+      list.appendChild(credit);
+    }
     list.scrollTop = 0;
   }
   $('verEmojis').addEventListener('click', function () {
     if (state.panel === 'emojis') { openPanel(null); return; }
     openPanel('emojis');
+    var k = randomKolobok(); // la pestaña de koloboks lleva uno al azar cada vez
+    if (k) $('koloTab').src = '/k/' + TOKEN + '/' + k + '.gif';
     renderEmojis();
   });
+  $('tabKoloboks').addEventListener('click', function () { emo.tab = 'koloboks'; renderEmojis(); });
   $('tabEmojis').addEventListener('click', function () { emo.tab = 'emojis'; emo.query = ''; $('buscarEmoji').value = ''; renderEmojis(); });
   $('tabCombos').addEventListener('click', function () { emo.tab = 'combos'; renderEmojis(); });
-  $('buscarEmoji').addEventListener('input', function () { emo.query = this.value; if (this.value) emo.tab = 'combos'; renderEmojis(); });
+  $('buscarEmoji').addEventListener('input', function () {
+    emo.query = this.value;
+    if (this.value && emo.tab === 'emojis') emo.tab = 'combos'; // los emojis sueltos los busca el teclado
+    renderEmojis();
+  });
 
   // ---------------------------------------------------------------- Menú de una persona (v2)
   // Ver sus archivos, mencionarla, escribirle en privado y, a quien modera la sala, expulsar o

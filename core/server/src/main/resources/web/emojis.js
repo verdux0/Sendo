@@ -1235,5 +1235,15 @@ window.SENDO_EMOJIS = {
         { t: '( °٢° )' }
       ]
     }
+  ],
+  // Koloboks de Aiwan (kolobok.us), con su permiso: ver web/kolobok/PERMISO.md. Solo los nombres;
+  // los GIF los sirve el servidor en /k/<token>/<colección>/<nombre>.gif.
+  koloboks: [
+    { id: 'big_standart', es: 'Clásicos', en: 'Classic',
+      items: 'acute aggressive bad biggrin blum1 blum2 blush bomb boredom bye bye2 clapping congratulate cool cray dance dance2 diablo drinks empathy empathy2 empathy3 flag_of_truce fool fool2 fool3 good good2 greeting help hi hmm i_am_so_happy lol mad mocking morning1 morning2 music nea negative new_russian nyam1 nyam2 ok pardon playboy pleasantry praising rofl rofl2 rolleyes rolleyes2 sad scare scare3 scratch_one-s_head secret secret2 shok shout smile sorry stop timeout unknown wink yahoo yes' },
+    { id: 'big_he_and_she', es: 'Él y ella', en: 'He and she',
+      items: 'air_kiss girl_angel girl_blum girl_blush girl_blush2 girl_bye girl_bye2 girl_claping girl_cool girl_cray girl_crazy girl_curtsey girl_dance girl_devil girl_emo girl_feminist girl_feminist_0 girl_feminist_en girl_flag_of_truce girl_flirt girl_haha girl_hospital girl_hospital2 girl_hysteric girl_impossible girl_in_dreams girl_in_love girl_mad girl_nea girl_pardon girl_phone1 girl_phone2 girl_phone3 girl_sad girl_smile girl_spruce_up girl_tender girl_wacko girl_wink girl_yes girl_yes2 girl_yes3 give_heart give_rose kiss kiss3 man_in_love' },
+    { id: 'big_madhouse', es: 'Pabellón 6', en: 'Ward No. 6',
+      items: 'crazy dash1 dash2 gamer hang1 ireful mail1 mamba sarcastic wacko1 wacko2 wacko3' }
   ]
 };

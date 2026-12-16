@@ -101,6 +101,20 @@ class TransferRoutesTest {
     }
 
     @Test
+    fun koloboksAreServedButNothingElse() = testApplication {
+        application { transferModule(context) }
+        val gif = client.get("/k/$t/big_standart/smile.gif")
+        assertEquals(HttpStatusCode.OK, gif.status)
+        assertEquals("image/gif", gif.headers[HttpHeaders.ContentType])
+        assertEquals("GIF89a", String(gif.bodyAsBytes().copyOf(6), Charsets.US_ASCII))
+        assertEquals(HttpStatusCode.NotFound, client.get("/k/$t/big_standart/no-existe.gif").status)
+        assertEquals(HttpStatusCode.NotFound, client.get("/k/$t/otra/smile.gif").status)
+        assertEquals(HttpStatusCode.NotFound, client.get("/k/$t/big_standart/..%2F..%2Fsendo.html").status)
+        assertEquals(HttpStatusCode.NotFound, client.get("/k/$t/big_standart/PERMISO.md").status)
+        assertEquals(HttpStatusCode.NotFound, client.get("/k/otro-token/big_standart/smile.gif").status)
+    }
+
+    @Test
     fun thumbnailsAreSmallCachedAndOnlyForPhotosAndVideos() = testApplication {
         var made = 0
         val thumbs = Thumbnails {
