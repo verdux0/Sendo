@@ -91,6 +91,12 @@
   .modal .panel { width: 100%; max-width: 26rem; margin: 0; box-shadow: 0 1rem 3rem rgba(0, 0, 0, 0.6); }
   .modal h2 { margin-top: 0; color: var(--text); }
   .room.help { border-color: #2d5c3f; background: rgba(29, 58, 40, 0.35); }
+  /* v2: chats privados en la lista: un círculo con la inicial en vez de «#» y el nombre más grande. */
+  .room .avatar { flex: none; width: 2.6rem; height: 2.6rem; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 1.15rem; color: #04130a; background: var(--accent); text-transform: uppercase; }
+  .room.dm .name { font-family: inherit; font-size: 1.12rem; }
+  .room.dm .meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dmhead { margin: 1.1rem 0 0.5rem; font-size: 0.8rem; color: var(--muted); font-family: var(--mono); letter-spacing: 0.08em; text-transform: uppercase; }
+  .dmhead[hidden] { display: none; }
   .room .hash { font-family: var(--mono); color: var(--accent); font-size: 1.3rem; width: 1.6rem; text-align: center; }
   .room .body { flex: 1; min-width: 0; }
   .room .name { font-family: var(--mono); font-weight: 600; display: flex; align-items: center; gap: 0.3rem; }
@@ -177,7 +183,7 @@
     word-break: break-word;
   }
   .line { white-space: pre-wrap; }
-  .line .combo { white-space: pre; display: inline-block; max-width: 100%; overflow-x: auto; vertical-align: bottom; scrollbar-width: none; }
+  .line .junto { white-space: pre; display: inline-block; max-width: 100%; overflow-x: auto; vertical-align: bottom; scrollbar-width: none; }
   .line .ts { color: var(--dim); }
   .line .who { color: var(--green-light); }
   .line.me .who { color: var(--accent); }
@@ -204,11 +210,33 @@
   .cita-caja.abierta { display: block; margin: 0.25rem 0; }
   .cita-caja.abierta .cita { max-width: 100%; }
   .cita-mas { display: none; }
+  .cita-caja .musica { display: none; }
+  .cita-caja.abierta .musica { display: grid; }
   .cita-caja.abierta .cita-mas { display: flex; flex-direction: column; gap: 0.3rem; margin-top: 0.3rem; padding-left: 0.6rem; border-left: 2px solid var(--line); }
   .cita-nombre { color: var(--muted); font-size: 0.8rem; word-break: break-all; }
   .cita-mas audio, .cita-mas video { width: min(100%, 320px); max-height: 240px; }
   .cita-mas a { color: var(--accent); font-size: 0.85rem; }
   .cita.ida { color: var(--muted); text-decoration: line-through; }
+  .cita .ficon { width: 1.1rem; height: 1.1rem; flex: none; }
+  /* v2: tarjeta de música desplegada: portada, título, controles y descarga. Un solo reproductor
+     para toda la página, así sigue sonando al cambiar de sala o con la pantalla apagada. */
+  .musica { display: grid; grid-template-columns: 4.75rem 1fr auto; gap: 0.35rem 0.75rem; align-items: center; width: min(100%, 22rem); margin-top: 0.4rem; padding: 0.6rem; background: var(--card); border: 1px solid var(--line); border-radius: 0.9rem; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; white-space: normal; }
+  .musica .portada { grid-row: 1 / span 2; width: 4.75rem; height: 4.75rem; border-radius: 0.6rem; background: #0a0c0a; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  .musica .portada img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .musica .portada .ficon { width: 2.4rem; height: 2.4rem; }
+  .musica .titulo { min-width: 0; }
+  .musica .titulo b { display: block; font-weight: 600; font-size: 0.95rem; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .musica .titulo span { display: block; font-size: 0.78rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .musica .bajar { width: 2.5rem; height: 2.5rem; border-radius: 50%; border: 1px solid var(--line); color: var(--text); display: flex; align-items: center; justify-content: center; text-decoration: none; }
+  .musica .bajar:hover, .musica .bajar:focus-visible { border-color: var(--accent); color: var(--accent); outline: none; }
+  .musica .mandos { grid-column: 2 / span 2; display: flex; align-items: center; gap: 0.35rem; }
+  .musica .mandos button { width: 2.5rem; height: 2.5rem; border-radius: 50%; border: 0; background: transparent; color: var(--text); display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; }
+  .musica .mandos button:hover, .musica .mandos button:focus-visible { background: var(--card2); outline: none; }
+  .musica .mandos button.tocar { width: 2.9rem; height: 2.9rem; background: var(--accent); color: var(--accent-text); }
+  .musica svg { width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .musica .tocar svg { fill: currentColor; stroke: none; }
+  .musica .barra { grid-column: 1 / -1; display: flex; align-items: center; gap: 0.5rem; font-family: var(--mono); font-size: 0.72rem; color: var(--muted); }
+  .musica .barra input { flex: 1; accent-color: var(--accent); min-width: 0; }
   .cita-img { display: inline-block; vertical-align: middle; margin: 0.15rem 0.15rem 0.15rem 0; padding: 0; border: 1px solid var(--line); border-radius: 0.5rem; background: var(--card); cursor: pointer; overflow: hidden; }
   .cita-img img { display: block; width: 3.6rem; height: 3.6rem; object-fit: cover; background: #0a0c0a; }
   .cita-img span { display: none; }
@@ -422,6 +450,8 @@
   <p id="estado" hidden></p>
   <h2>Salas</h2>
   <div class="rooms" id="listaSalas"></div>
+  <p class="dmhead" id="privadosTitulo" hidden>Privados</p>
+  <div class="rooms" id="listaPrivados"></div>
   <button class="btn wide" id="abrirCrear" type="button" style="margin-top:1rem">Crear sala</button>
   <div id="otros" hidden>
     <h2>Otros servidores</h2>
@@ -549,6 +579,7 @@
 
 <!--{{I18N}}-->
 <!--{{EMOJIS}}-->
+<!--{{ICONOS}}-->
 <script>
 (function () {
   'use strict';
@@ -832,13 +863,7 @@
         addLine(m.room, { ts: m.ts, who: m.from, color: m.color, text: m.text, kind: m.kind === 'me' ? 'action' : 'text', room: m.room, fromId: m.fromId, files: m.files, mentions: m.mentions });
         if (mentionsMe(m.mentions) && m.room !== state.current) toast(m.from + ' ' + T('te ha mencionado en #') + m.room);
         break;
-      case 'pm':
-        var room = state.current || Object.keys(state.joined)[0];
-        var line = { ts: m.ts, kind: 'pm', text: T('[privado]') + ' ' + m.from + ' → ' + m.to + ': ' + m.text,
-          reply: state.me && m.from === state.me.nick ? m.to : m.from };
-        if (room) addLine(room, line);
-        if (!room || state.current === null) toast('Privado de ' + m.from + ': ' + m.text);
-        break;
+      case 'pm': onPrivate(m); break;
       case 'notice':
         if (m.room) addLine(m.room, { kind: 'sys', text: '— ' + T(m.text) });
         else toast(m.text);
@@ -889,7 +914,7 @@
   }
 
   function rememberJoined() {
-    state.wantedRooms = Object.keys(state.joined);
+    state.wantedRooms = Object.keys(state.joined).filter(function (k) { return !isDm(k); });
     set(JOINED_KEY, JSON.stringify(state.wantedRooms));
   }
 
@@ -905,8 +930,70 @@
   }
   window.addEventListener('resize', function () { renderRooms(); });
 
+  // ---------------------------------------------------------------- Chats privados (v2)
+  // Viven solo en esta página (como el historial de las salas, en memoria): una conversación por
+  // persona, con la clave «@id». Se escriben con /msg {@id}: el servidor los reparte por id, así no
+  // se pierden si alguien cambia de nick. No pasan por el puente ni llevan archivos.
+  function isDm(key) { return String(key || '').charAt(0) === '@'; }
+  function dmRoom(peer) {
+    var key = '@' + (peer.id || peer.nick);
+    var r = state.joined[key];
+    if (!r) r = state.joined[key] = { dm: true, lines: [], unread: 0, members: [], role: null, last: 0, info: { id: key, dm: true } };
+    r.peer = { id: peer.id || '', nick: peer.nick, color: safeColor(peer.color) || (r.peer && r.peer.color) || '' };
+    return r;
+  }
+  function onPrivate(m) {
+    var mine = !!state.me && (m.fromId ? m.fromId === state.me.id : m.from === state.me.nick);
+    var r = dmRoom(mine ? { id: m.toId, nick: m.to } : { id: m.fromId, nick: m.from, color: m.color });
+    var key = r.info.id;
+    r.last = m.ts || Date.now();
+    var unread = r.unread;
+    addLine(key, { ts: m.ts, who: m.from, color: m.color, text: m.text, kind: 'text', room: key, fromId: m.fromId });
+    if (mine) r.unread = unread; // lo que escribes tú no cuenta como pendiente
+    if (!mine && state.current !== key) toast(T('Privado de ') + m.from + ': ' + m.text);
+    if (state.current !== key) renderRooms();
+  }
+  /** Abre (o crea) el chat privado con [p]. Si estabas en una sala, sales de ella como con «‹». */
+  function openDm(p) {
+    var r = dmRoom(p);
+    var key = r.info.id;
+    if (state.current && state.current !== key && !isDm(state.current)) send({ t: 'part', room: state.current });
+    state.tab = 'chat';
+    openRoom(key);
+    renderRooms();
+  }
+  function renderPrivates() {
+    var list = $('listaPrivados');
+    list.textContent = '';
+    var dms = Object.keys(state.joined).filter(isDm).map(function (k) { return state.joined[k]; });
+    dms.sort(function (a, b) { return (b.last || 0) - (a.last || 0); });
+    $('privadosTitulo').hidden = !dms.length;
+    dms.forEach(function (r) {
+      var b = el('button', 'room dm');
+      b.type = 'button';
+      var av = el('span', 'avatar', (Array.from(r.peer.nick || '?')[0] || '?'));
+      if (r.peer.color) av.style.background = r.peer.color;
+      av.setAttribute('aria-hidden', 'true');
+      b.appendChild(av);
+      var body = el('span', 'body');
+      var name = el('div', 'name');
+      name.appendChild(el('span', 'nm', r.peer.nick));
+      body.appendChild(name);
+      var lastLine = r.lines[r.lines.length - 1];
+      var preview = lastLine ? (state.me && lastLine.who === state.me.nick ? T('Tú: ') : '') + lastLine.text : T('Chat privado');
+      body.appendChild(el('div', 'meta', preview.replace(/\{[@fk]:?[A-Za-z0-9_\/-]+\}/g, '…')));
+      b.appendChild(body);
+      if (r.unread) b.appendChild(el('span', 'badge', String(r.unread)));
+      b.addEventListener('click', function () { openDm(r.peer); });
+      var row = el('div', 'roomrow');
+      row.appendChild(b);
+      list.appendChild(row);
+    });
+  }
+
   function renderRooms() {
     setTimeout(markTags, 0);
+    renderPrivates();
     var list = $('listaSalas');
     list.textContent = '';
     state.rooms.forEach(function (r) {
@@ -988,8 +1075,8 @@
       try { history.pushState({ sala: 1 }, ''); state.roomHist = true; } catch (e) {}
     }
     renderHeader();
-    setTab(r.info.help ? 'chat' : state.tab);
-    if (!r.info.help) loadFileCount(id);
+    setTab(r.info.help || r.dm ? 'chat' : state.tab);
+    if (!r.info.help && !r.dm) loadFileCount(id);
     renderLog();
     focusText();
   }
@@ -997,10 +1084,10 @@
   function renderHeader() {
     var r = state.joined[state.current];
     if (!r) return;
-    $('salaTitulo').textContent = '#' + r.info.id;
-    $('salaTema').textContent = r.info.help ? T('Te responde el bot') : (r.info.topic || '');
+    $('salaTitulo').textContent = r.dm ? r.peer.nick : '#' + r.info.id;
+    $('salaTema').textContent = r.dm ? T('Chat privado') : r.info.help ? T('Te responde el bot') : (r.info.topic || '');
     var help = r.info.help;
-    $('pestanas').hidden = help;
+    $('pestanas').hidden = help || !!r.dm;
     var n = r.members ? r.members.length : 0;
     $('cuentaPersonas').textContent = n > 99 ? '99+' : String(n || '');
     $('tabPersonas').setAttribute('aria-label', T('Personas') + ' · ' + n);
@@ -1021,7 +1108,8 @@
     var tools = $('herramientas');
     tools.textContent = '';
     var cmds = [];
-    if (help) cmds = ['/comandos', '/lento', '/unirse', '/salas'];
+    if (r.dm) cmds = [];
+    else if (help) cmds = ['/comandos', '/lento', '/unirse', '/salas'];
     else if (r.role === 'owner') cmds = ['/invitar', '/privada si', '/privada no', '/puente si', '/puente no', '/topic ', '/limit ', '/subidas si', '/subidas no', '/subidas general', '/mod ', '/kick ', '/ban ', '/unban ', '/cerrar'];
     else if (r.role === 'mod') cmds = ['/invitar', '/kick ', '/ban ', '/unban '];
     else cmds = ['/me ', '/msg ', '/who'];
@@ -1040,7 +1128,7 @@
     // escribir «/» al principio.
     if (help) state.toolsOpen = true;
     showTools(state.toolsOpen);
-    $('adjuntar').hidden = help; // #ayuda no tiene archivos
+    $('adjuntar').hidden = help || !!r.dm; // #ayuda y los privados no tienen archivos
     $('texto').placeholder = help ? I18N.cmd('/comandos') : T('Mensaje · / comandos');
   }
 
@@ -1306,7 +1394,7 @@
     var last = 0;
     spans.forEach(function (x) {
       if (x.at > last) div.appendChild(document.createTextNode(text.slice(last, x.at)));
-      div.appendChild(el('span', 'combo', text.slice(x.at, x.end)));
+      div.appendChild(el('span', 'junto', text.slice(x.at, x.end)));
       last = x.end;
     });
     if (last < text.length) div.appendChild(document.createTextNode(text.slice(last)));
@@ -1348,9 +1436,11 @@
     }
     // Lo demás: una ficha corta que al tocarla se despliega con el nombre entero, el reproductor
     // (audio y vídeo) y el enlace de descarga. Otro toque la recoge.
-    var icon = { video: '🎬', audio: '🎵', documento: '📄' }[f.kind] || '📎';
     var box = el('span', 'cita-caja');
-    var chip = el('button', 'cita', icon + ' ' + citeName(f));
+    var chip = el('button', 'cita');
+    if (window.SendoIcons) chip.appendChild(window.SendoIcons.make(f.name, f.kind));
+    else chip.appendChild(document.createTextNode({ video: '🎬', audio: '🎵', documento: '📄' }[f.kind] || '📎'));
+    chip.appendChild(el('span', '', citeName(f)));
     chip.type = 'button';
     chip.title = f.name + (f.by ? ' — ' + T('Compartido por ') + f.by : '');
     chip.setAttribute('aria-expanded', 'false');
@@ -1361,6 +1451,7 @@
       box.classList.toggle('abierta', open);
       chip.setAttribute('aria-expanded', String(open));
       if (!open || more) return;
+      if (f.kind === 'audio') { more = musicCard(line, f); box.appendChild(more); return; }
       more = el('span', 'cita-mas');
       more.appendChild(el('span', 'cita-nombre', f.name + (f.by ? ' · ' + f.by : '')));
       if (f.kind === 'audio' || f.kind === 'video') {
@@ -1377,6 +1468,167 @@
       box.appendChild(more);
     });
     return box;
+  }
+
+  // ---------------------------------------------------------------- Música (v2)
+  // Un solo reproductor para la página: las tarjetas solo lo manejan. Así la canción sigue al
+  // cambiar de sala (el historial se vuelve a pintar) y con la pantalla apagada; la Media Session
+  // pone título, portada y mandos en la notificación y la pantalla de bloqueo (si el navegador puede).
+  var player = { audio: null, key: '', file: null, room: '', cards: [] };
+  var SVGNS = 'http://www.w3.org/2000/svg';
+  var MUSIC_ICONS = {
+    play: 'M8 5.5v13l11-6.5z',
+    pause: 'M7 5h3.5v14H7z M13.5 5H17v14h-3.5z',
+    back: 'M11 7l-5 5 5 5 M18 7l-5 5 5 5',
+    fwd: 'M13 7l5 5-5 5 M6 7l5 5-5 5',
+    down: 'M12 4v12 M6.5 11l5.5 5.5 5.5-5.5 M5 20h14'
+  };
+  function musicIcon(name) {
+    var svg = document.createElementNS(SVGNS, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    var p = document.createElementNS(SVGNS, 'path');
+    p.setAttribute('d', MUSIC_ICONS[name]);
+    svg.appendChild(p);
+    return svg;
+  }
+  /** El título de una canción: su nombre sin la extensión ni guiones bajos. */
+  function songTitle(f) {
+    return f.name.replace(/\.[A-Za-z0-9]{1,5}$/, '').replace(/_/g, ' ');
+  }
+  function mmss(sec) {
+    if (!isFinite(sec) || sec < 0) sec = 0;
+    var m = Math.floor(sec / 60), s = Math.floor(sec % 60);
+    return m + ':' + ('0' + s).slice(-2);
+  }
+  function playerAudio() {
+    if (player.audio) return player.audio;
+    var a = new Audio();
+    a.preload = 'metadata';
+    ['play', 'pause', 'timeupdate', 'loadedmetadata', 'ended', 'durationchange'].forEach(function (ev) {
+      a.addEventListener(ev, syncCards);
+    });
+    a.addEventListener('ended', function () { a.currentTime = 0; });
+    player.audio = a;
+    var ms = navigator.mediaSession;
+    if (ms && ms.setActionHandler) {
+      var on = function (action, fn) { try { ms.setActionHandler(action, fn); } catch (e) { /* no la admite */ } };
+      on('play', function () { a.play(); });
+      on('pause', function () { a.pause(); });
+      on('stop', function () { a.pause(); a.currentTime = 0; });
+      on('seekbackward', function () { skip(-10); });
+      on('seekforward', function () { skip(10); });
+      on('seekto', function (d) { if (d && isFinite(d.seekTime)) a.currentTime = d.seekTime; });
+    }
+    return a;
+  }
+  function skip(sec) {
+    var a = player.audio;
+    if (!a || !player.key) return;
+    var end = isFinite(a.duration) ? a.duration : Infinity;
+    a.currentTime = Math.max(0, Math.min(end, a.currentTime + sec));
+  }
+  function toggleSong(room, f) {
+    var a = playerAudio();
+    var key = room + '/' + f.id;
+    if (player.key !== key) {
+      player.key = key; player.file = f; player.room = room;
+      a.src = fileUrl('d', room, f.id, '&inline=1');
+      if (navigator.mediaSession && window.MediaMetadata) {
+        try {
+          navigator.mediaSession.metadata = new MediaMetadata({
+            title: songTitle(f), artist: f.by || '', album: 'Sendo',
+            artwork: [{ src: location.origin + fileUrl('t', room, f.id), sizes: '360x360', type: 'image/jpeg' }]
+          });
+        } catch (e) {}
+      }
+      a.play().catch(function () {});
+    } else if (a.paused) {
+      a.play().catch(function () {});
+    } else {
+      a.pause();
+    }
+    syncCards();
+  }
+  /** Pinta el estado del reproductor en las tarjetas que siguen en la página. */
+  function syncCards() {
+    var a = player.audio;
+    player.cards = player.cards.filter(function (c) { return document.body.contains(c.node); });
+    player.cards.forEach(function (c) {
+      var mine = !!a && player.key === c.key;
+      var playing = mine && !a.paused;
+      c.play.replaceChild(musicIcon(playing ? 'pause' : 'play'), c.play.firstChild);
+      c.play.setAttribute('aria-label', T(playing ? 'Pausar' : 'Reproducir'));
+      var dur = mine && isFinite(a.duration) ? a.duration : 0;
+      var now = mine ? a.currentTime : 0;
+      c.range.max = String(dur || 1);
+      if (!c.dragging) c.range.value = String(now);
+      c.now.textContent = mmss(now);
+      c.total.textContent = dur ? mmss(dur) : '–:––';
+    });
+    if (navigator.mediaSession) {
+      try { navigator.mediaSession.playbackState = !a || !player.key ? 'none' : a.paused ? 'paused' : 'playing'; } catch (e) {}
+    }
+  }
+  function musicCard(line, f) {
+    var key = line.room + '/' + f.id;
+    var card = el('span', 'musica');
+    var cover = el('span', 'portada');
+    var img = document.createElement('img');
+    img.alt = '';
+    img.loading = 'lazy';
+    img.src = fileUrl('t', line.room, f.id);
+    img.addEventListener('error', function () {
+      // Sin portada en el archivo: el icono de audio.
+      img.remove();
+      if (window.SendoIcons) cover.appendChild(window.SendoIcons.make(f.name, 'audio'));
+    });
+    cover.appendChild(img);
+    card.appendChild(cover);
+    var title = el('span', 'titulo');
+    title.appendChild(el('b', '', songTitle(f)));
+    title.appendChild(el('span', '', f.by ? T('Compartido por ') + f.by : f.name));
+    title.title = f.name;
+    card.appendChild(title);
+    var down = el('a', 'bajar');
+    down.href = fileUrl('d', line.room, f.id);
+    down.setAttribute('download', f.name);
+    down.setAttribute('aria-label', T('Descargar'));
+    down.title = T('Descargar');
+    down.appendChild(musicIcon('down'));
+    card.appendChild(down);
+    var controls = el('span', 'mandos');
+    function button(icon, label, cls, fn) {
+      var b = el('button', cls || '');
+      b.type = 'button';
+      b.setAttribute('aria-label', label);
+      b.appendChild(musicIcon(icon));
+      b.addEventListener('click', fn);
+      controls.appendChild(b);
+      return b;
+    }
+    button('back', T('Atrás 10 s'), '', function () { if (player.key === key) skip(-10); });
+    var play = button('play', T('Reproducir'), 'tocar', function () { toggleSong(line.room, f); });
+    button('fwd', T('Adelante 10 s'), '', function () { if (player.key === key) skip(10); });
+    card.appendChild(controls);
+    var bar = el('span', 'barra');
+    var now = el('span', '', '0:00');
+    var range = document.createElement('input');
+    range.type = 'range';
+    range.min = '0'; range.max = '1'; range.step = 'any'; range.value = '0';
+    range.setAttribute('aria-label', T('Posición'));
+    var total = el('span', '', '–:––');
+    bar.appendChild(now); bar.appendChild(range); bar.appendChild(total);
+    card.appendChild(bar);
+    var c = { node: card, key: key, play: play, range: range, now: now, total: total, dragging: false };
+    range.addEventListener('input', function () { c.dragging = true; now.textContent = mmss(+range.value); });
+    range.addEventListener('change', function () {
+      c.dragging = false;
+      if (player.key === key && player.audio) player.audio.currentTime = +range.value;
+    });
+    player.cards.push(c);
+    setTimeout(syncCards, 0);
+    return card;
   }
 
   // ---------------------------------------------------------------- Koloboks (v2)
@@ -2179,7 +2431,7 @@
     var self = state.me && mb.id === state.me.id;
     if (!self) {
       item(T('Mencionar'), '', function () { closePersonMenu(); setTab('chat'); addWord('@' + mb.nick); });
-      item(T('Mensaje privado'), '', function () { closePersonMenu(); setTab('chat'); insert('/msg ' + mb.nick + ' '); });
+      item(T('Mensaje privado'), '', function () { closePersonMenu(); openDm(mb); });
     }
     if (canModerate(r, mb)) {
       // Dos toques: el primero pide confirmación en el propio botón.
@@ -2279,7 +2531,9 @@
   function sendTyped() {
     var t = $('texto');
     var raw = t.value.replace(/^\s+|\s+$/g, '');
-    var text = encodeCites(raw);
+    var dm = isDm(state.current) && state.joined[state.current];
+    // En un privado no hay citas (el servidor no las resuelve ahí): va el texto tal cual.
+    var text = dm ? (raw && '/msg ' + (dm.peer.id ? '{@' + dm.peer.id + '}' : dm.peer.nick) + ' ' + raw) : encodeCites(raw);
     if (!text || !state.current) return;
     var ref = 'm' + (++refSeq);
     if (!say(state.current, text, ref)) return;
@@ -2319,7 +2573,7 @@
     saveDraft();
     openPanel(null, true);
     closePersonMenu();
-    if (state.current) send({ t: 'part', room: state.current });
+    if (state.current && !isDm(state.current)) send({ t: 'part', room: state.current });
     state.current = null;
     try { sessionStorage.removeItem(CURRENT_KEY); } catch (e) {}
     show('indice'); renderRooms();

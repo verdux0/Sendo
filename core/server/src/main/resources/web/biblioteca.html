@@ -61,57 +61,78 @@
   }
   .btn.ghost { background: rgba(22, 26, 23, 0.6); color: var(--text); border: 1px solid var(--line); }
   .btn[hidden] { display: none; }
+  /* v2: archivos al estilo de Google Drive. En cuadros, la vista previa arriba y debajo una fila
+     con el icono del tipo, el nombre y ⋮. En lista, una fila fina por archivo. Las acciones van en
+     el menú ⋮; tocar una foto la abre. */
   .grid { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); }
   .card {
-    background: rgba(15, 17, 15, 0.92); border: 1px solid var(--line); border-radius: 1rem; overflow: hidden;
-    display: flex; flex-direction: column;
+    background: rgba(15, 17, 15, 0.92); border: 1px solid var(--line); border-radius: 0.9rem; overflow: hidden;
+    display: flex; flex-direction: column; padding: 0.45rem; gap: 0.35rem; position: relative;
   }
-  /* v2: todas las miniaturas del mismo tamaño (cuadradas); las fotos y vídeos se recortan al centro. */
+  .card:focus-within { border-color: #2d5c3f; }
   .thumb {
-    aspect-ratio: 1 / 1; background: #0c0f0d; border-bottom: 1px solid var(--line); display: flex;
-    align-items: center; justify-content: center; position: relative; overflow: hidden;
+    aspect-ratio: 1 / 1; background: #0c0f0d; border-radius: 0.6rem; display: flex; align-items: center;
+    justify-content: center; position: relative; overflow: hidden; width: 100%; padding: 0; border: 0;
+    font: inherit; color: inherit;
   }
-  button.thumb { width: 100%; padding: 0; border: 0; border-bottom: 1px solid var(--line); cursor: zoom-in; font: inherit; color: inherit; }
+  button.thumb { cursor: zoom-in; }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .thumb .ficon { width: 3.2rem; height: 3.2rem; }
   .play {
     position: absolute; bottom: 0.45rem; right: 0.45rem; width: 1.9rem; height: 1.9rem; border-radius: 50%;
     background: rgba(7, 8, 7, 0.75); color: var(--text); display: flex; align-items: center; justify-content: center; font-size: 0.8rem;
   }
-  .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .thumb svg { width: 2.6rem; height: 2.6rem; }
-  .badge {
-    position: absolute; top: 0.5rem; left: 0.5rem; background: var(--green-dark); color: var(--green-light);
-    font-size: 0.75rem; font-weight: 600; padding: 0.15rem 0.5rem; border-radius: 999px;
-  }
-  .info { padding: 0.6rem 0.75rem 0.75rem; display: flex; flex-direction: column; gap: 0.2rem; flex: 1; }
+  .row { display: flex; align-items: center; gap: 0.5rem; min-width: 0; padding-left: 0.2rem; }
+  .row > .ficon { width: 1.35rem; height: 1.35rem; flex: none; }
+  .titles { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   /* v2: el nombre en una sola línea. Los automáticos (IMG_2026…) se recortan con «…»; los que
      escribió alguien se ven enteros deslizando el dedo. */
-  .name { font-weight: 600; font-size: 0.95rem; white-space: nowrap; min-width: 0; }
+  .name { font-weight: 500; font-size: 0.92rem; white-space: nowrap; min-width: 0; }
   .name.cut { overflow: hidden; text-overflow: ellipsis; }
   .name.scroll { overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
   .name.scroll::-webkit-scrollbar { display: none; }
-  .meta { color: var(--muted); font-size: 0.8rem; }
-  .owner { color: var(--muted); font-size: 0.8rem; }
+  .meta { color: var(--muted); font-size: 0.78rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .meta .ok { color: var(--green-light); }
+  .more {
+    flex: none; width: 2.5rem; height: 2.5rem; border-radius: 50%; border: 0; background: transparent;
+    color: var(--muted); font-size: 1.3rem; line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center;
+  }
+  .more:hover, .more:focus-visible, .more[aria-expanded=true] { background: var(--card2); color: var(--text); outline: none; }
   /* v2: archivos de una persona (desde su menú en el chat) y «Enviar al chat» */
   .de { display: flex; align-items: center; gap: 0.5rem; margin: 0.5rem 0; padding: 0.5rem 0.75rem; border: 1px solid var(--line); border-radius: 0.75rem; color: var(--green-light); }
   .de[hidden] { display: none; }
   .de span { flex: 1; }
   .label { font-family: var(--mono); color: var(--accent); }
-  .owner b { color: var(--text); font-weight: 600; }
-  .card .btn { margin-top: auto; width: 100%; min-height: 2.9rem; padding: 0.55rem; font-size: 0.95rem; }
   /* v2: compartido por referencia y su host se fue: en gris hasta que vuelva. */
-  .card.away { opacity: 0.5; filter: grayscale(1); }
-  .card .gone { margin-top: auto; font-size: 0.85rem; color: var(--muted, #8c958e); }
-  .card.done .btn { background: transparent; color: var(--green-light); border: 1px solid #2d5c3f; }
-  /* Vista en lista: una fila por archivo con miniatura pequeña. */
-  .grid.list { grid-template-columns: 1fr; gap: 0.6rem; }
-  .grid.list .card { flex-direction: row; align-items: stretch; }
-  .grid.list .thumb { aspect-ratio: auto; width: 5rem; min-height: 5rem; flex: none; border-bottom: 0; border-right: 1px solid var(--line); }
-  .grid.list .thumb svg { width: 1.8rem; height: 1.8rem; }
-  .grid.list .badge { font-size: 0.65rem; top: 0.3rem; left: 0.3rem; }
-  .grid.list .info { flex-direction: row; flex-wrap: wrap; align-items: center; column-gap: 0.75rem; }
-  .grid.list .info > :not(.btn) { flex: 1 1 60%; min-width: 0; }
-  .grid.list .info { min-width: 0; flex: 1; }
-  .grid.list .card .btn { width: auto; margin-top: 0; flex: none; }
+  .card.away .thumb, .card.away .row > .ficon, .card.away .titles { opacity: 0.5; filter: grayscale(1); }
+  /* Vista en lista: una fila por archivo, separadas por una línea, como en Drive. */
+  .grid.list { grid-template-columns: 1fr; gap: 0; }
+  .grid.list .card {
+    flex-direction: row; align-items: center; gap: 0.75rem; background: transparent; border: 0;
+    border-bottom: 1px solid var(--line); border-radius: 0; padding: 0.5rem 0.15rem; min-height: 3.75rem;
+  }
+  .grid.list .card:focus-within { background: rgba(29, 58, 40, 0.18); }
+  .grid.list .thumb { aspect-ratio: auto; width: 2.6rem; height: 2.6rem; flex: none; border-radius: 0.5rem; background: transparent; }
+  .grid.list .thumb:has(img) { background: #0c0f0d; }
+  .grid.list .thumb .ficon { width: 2rem; height: 2rem; }
+  .grid.list .play { width: 1.1rem; height: 1.1rem; font-size: 0.5rem; bottom: 0.15rem; right: 0.15rem; }
+  .grid.list .row { flex: 1; padding-left: 0; }
+  .grid.list .row > .ficon { display: none; }
+  /* Menú ⋮ de un archivo. */
+  .fmenu {
+    position: fixed; z-index: 40; min-width: 14rem; max-width: calc(100vw - 1rem); background: var(--card);
+    border: 1px solid var(--line); border-radius: 0.75rem; padding: 0.35rem; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  }
+  .fmenu .head { padding: 0.45rem 0.6rem 0.5rem; border-bottom: 1px solid var(--line); margin-bottom: 0.3rem; }
+  .fmenu .head b { display: block; font-weight: 600; overflow-wrap: anywhere; }
+  .fmenu .head span { display: block; color: var(--muted); font-size: 0.8rem; }
+  .fmenu .item {
+    display: flex; align-items: center; gap: 0.6rem; width: 100%; min-height: 2.75rem; padding: 0.5rem 0.6rem;
+    background: none; border: 0; border-radius: 0.5rem; color: var(--text); font: inherit; text-align: left;
+    cursor: pointer; text-decoration: none;
+  }
+  .fmenu .item:hover, .fmenu .item:focus { background: var(--green-dark); outline: none; }
+  .fmenu .gone { padding: 0.5rem 0.6rem; color: var(--muted); font-size: 0.85rem; }
   .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; flex: none; }
   .seg button { font: inherit; font-size: 0.95rem; background: transparent; color: var(--muted); border: 0; padding: 0.55rem 1rem; min-height: 2.75rem; cursor: pointer; }
   .seg button[aria-pressed=true] { background: var(--green-dark); color: var(--green-light); }
@@ -209,6 +230,7 @@
   <p class="lbhint">Pellizca o toca dos veces para ampliar.</p>
 </div>
 <!--{{I18N}}-->
+<!--{{ICONOS}}-->
 <script>
   // Tamaño de letra de Ajustes (lo guarda la página del chat en el mismo navegador).
   window.sendoText = function (t) {
@@ -262,31 +284,10 @@
     ['todo', 'Todo'], ['foto', 'Fotos'], ['video', 'Vídeos'], ['audio', 'Audio'],
     ['documento', 'Documentos'], ['otro', 'Otros']
   ];
-  // Iconos de línea (constantes, no datos del usuario): blanco con un punto verde.
-  var ICONS = {
-    foto: 'M6 10h28v22H6z M6 28l9-9 7 7 4-4 8 8 M27 16a2 2 0 1 0 0.1 0',
-    video: 'M6 12h24v18H6z M30 17l6-4v14l-6-4',
-    audio: 'M16 10v16 M16 26a4 4 0 1 1-4-4 M16 10l14-4v16 M30 22a4 4 0 1 1-4-4',
-    documento: 'M10 6h14l6 6v22H10z M24 6v6h6 M14 18h12 M14 23h12 M14 28h8',
-    otro: 'M6 14l14-7 14 7v14l-14 7-14-7z M6 14l14 7 14-7 M20 21v14'
-  };
-  var SVG = 'http://www.w3.org/2000/svg';
-  function icon(kind) {
-    var svg = document.createElementNS(SVG, 'svg');
-    svg.setAttribute('viewBox', '0 0 40 40');
-    svg.setAttribute('aria-hidden', 'true');
-    var p = document.createElementNS(SVG, 'path');
-    p.setAttribute('d', ICONS[kind] || ICONS.otro);
-    p.setAttribute('fill', 'none');
-    p.setAttribute('stroke', '#eef2ee');
-    p.setAttribute('stroke-width', '1.3');
-    p.setAttribute('stroke-linejoin', 'round');
-    svg.appendChild(p);
-    var dot = document.createElementNS(SVG, 'circle');
-    dot.setAttribute('cx', '35'); dot.setAttribute('cy', '6'); dot.setAttribute('r', '2.5');
-    dot.setAttribute('fill', '#4fe08a');
-    svg.appendChild(dot);
-    return svg;
+  /** Icono del tipo de archivo (iconos.js); si faltara, un cuadro vacío. */
+  function icon(f, cls) {
+    if (window.SendoIcons) return window.SendoIcons.make(f.name, f.kind, cls);
+    return el('span', 'ficon' + (cls ? ' ' + cls : ''));
   }
   var state = { files: [], uploadsAllowed: false, maxUploadBytes: 0, kind: 'todo', query: '', sort: 'recientes' };
   var lastJson = '';
@@ -371,15 +372,13 @@
 
   function card(f) {
     var c = el('article', 'card' + (downloaded[f.id] ? ' done' : '') + (f.away ? ' away' : ''));
-    var media = f.kind === 'foto' || f.kind === 'video';
-    // Las fotos se abren en el visor; el resto, solo con «Descargar».
+    // Fotos y vídeos con su miniatura; los audios, con su portada si la traen.
+    var media = f.kind === 'foto' || f.kind === 'video' || f.kind === 'audio';
+    // Tocar una foto la abre en el visor; lo demás abre su menú (descargar, enviar al chat…).
     var viewable = f.kind === 'foto' && !f.away;
-    var thumb = el(viewable ? 'button' : 'div', 'thumb');
-    if (viewable) {
-      thumb.type = 'button';
-      thumb.setAttribute('aria-label', T('Ver') + ' ' + f.name);
-      thumb.addEventListener('click', function () { openViewer(f); });
-    }
+    var thumb = el('button', 'thumb');
+    thumb.type = 'button';
+    thumb.setAttribute('aria-label', (viewable ? T('Ver') : T('Opciones de')) + ' ' + f.name);
     if (media) {
       // v2: miniatura pequeña hecha por el móvil (/t/…), pedida solo al acercarse a la vista.
       var img = document.createElement('img');
@@ -387,46 +386,101 @@
       img.decoding = 'async';
       img.alt = '';
       img.src = '/t/' + TOKEN + '/' + encodeURIComponent(f.id) + Q;
-      img.onerror = function () { img.remove(); thumb.insertBefore(icon(f.kind), thumb.firstChild); };
+      img.onerror = function () { img.remove(); thumb.insertBefore(icon(f), thumb.firstChild); };
       thumb.appendChild(img);
       if (f.kind === 'video') thumb.appendChild(el('span', 'play', '▶'));
     } else {
-      thumb.appendChild(icon(f.kind));
+      thumb.appendChild(icon(f));
     }
-    if (downloaded[f.id]) thumb.appendChild(el('span', 'badge', T('✓ Descargado')));
     c.appendChild(thumb);
-    var info = el('div', 'info');
+    var row = el('div', 'row');
+    row.appendChild(icon(f));
+    var titles = el('div', 'titles');
     var nm = el('div', 'name ' + (f.auto ? 'cut' : 'scroll'), f.name);
     nm.title = f.name;
-    info.appendChild(nm);
+    titles.appendChild(nm);
     var meta = el('div', 'meta');
-    if (f.label) meta.appendChild(el('span', 'label', '!' + f.label + ' · '));
-    meta.appendChild(document.createTextNode(humanSize(f.size) + ' · ' + when(f.added)));
-    info.appendChild(meta);
-    var owner = el('div', 'owner', T(f.ref ? 'Compartido por ' : 'Subido por '));
-    owner.appendChild(el('b', '', f.owner === 'host' ? T('Host') : f.ownerName));
-    info.appendChild(owner);
-    if (f.away) {
-      // Los bytes siguen en su móvil: sin él no hay descarga.
-      info.appendChild(el('div', 'gone', f.ownerName + ' ' + T('se fue. Hasta que no vuelva, no estará disponible.')));
-      c.appendChild(info);
-      return c;
-    }
-    var a = el('a', 'btn', T(downloaded[f.id] ? 'Descargar otra vez' : 'Descargar'));
-    a.href = fileUrl(f) + Q;
-    a.setAttribute('download', f.name);
-    a.addEventListener('click', function () { setTimeout(function () { markDownloaded([f.id]); }, 300); });
-    info.appendChild(a);
-    if (canCite() && f.label) {
-      // La cita apunta al archivo original: nada se descarga ni se vuelve a subir.
-      var cite = el('button', 'btn ghost', T('Enviar al chat'));
-      cite.type = 'button';
-      cite.addEventListener('click', function () { try { window.parent.sendoCite(SALA, f.label); } catch (e) {} });
-      info.appendChild(cite);
-    }
-    c.appendChild(info);
+    if (downloaded[f.id]) meta.appendChild(el('span', 'ok', T('✓ Descargado') + ' · '));
+    meta.appendChild(document.createTextNode(whoOf(f) + ' · ' + humanSize(f.size)));
+    titles.appendChild(meta);
+    row.appendChild(titles);
+    var more = el('button', 'more', '⋮');
+    more.type = 'button';
+    more.setAttribute('aria-label', T('Opciones de') + ' ' + f.name);
+    more.setAttribute('aria-haspopup', 'menu');
+    more.setAttribute('aria-expanded', 'false');
+    more.addEventListener('click', function () { fileMenu(more, f); });
+    row.appendChild(more);
+    c.appendChild(row);
+    thumb.addEventListener('click', function () { if (viewable) openViewer(f); else fileMenu(more, f); });
     return c;
   }
+
+  function whoOf(f) { return f.owner === 'host' ? T('Host') : (f.ownerName || ''); }
+
+  // ---------------------------------------------------------------- Menú ⋮ (v2)
+  var menuFor = null;
+  function closeMenu() {
+    var m = $('menuArchivo');
+    if (m) m.remove();
+    if (menuFor) { menuFor.setAttribute('aria-expanded', 'false'); menuFor = null; }
+  }
+  function fileMenu(anchor, f) {
+    var again = menuFor === anchor;
+    closeMenu();
+    if (again) return;
+    menuFor = anchor;
+    anchor.setAttribute('aria-expanded', 'true');
+    var menu = el('div', 'fmenu');
+    menu.id = 'menuArchivo';
+    menu.setAttribute('role', 'menu');
+    var head = el('div', 'head');
+    head.appendChild(el('b', '', f.name));
+    head.appendChild(el('span', '', T(f.ref ? 'Compartido por ' : 'Subido por ') + whoOf(f)));
+    head.appendChild(el('span', '', humanSize(f.size) + ' · ' + when(f.added)));
+    if (f.label) head.appendChild(el('span', 'label', '!' + f.label));
+    menu.appendChild(head);
+    function item(tag, text) {
+      var b = el(tag, 'item', text);
+      b.setAttribute('role', 'menuitem');
+      if (tag === 'button') b.type = 'button';
+      menu.appendChild(b);
+      return b;
+    }
+    if (f.away) {
+      // Los bytes siguen en su móvil: sin él no hay descarga.
+      menu.appendChild(el('div', 'gone', f.ownerName + ' ' + T('se fue. Hasta que no vuelva, no estará disponible.')));
+    } else {
+      if (f.kind === 'foto') item('button', '⤢ ' + T('Ver')).addEventListener('click', function () { closeMenu(); openViewer(f); });
+      var a = item('a', '↓ ' + T(downloaded[f.id] ? 'Descargar otra vez' : 'Descargar'));
+      a.href = fileUrl(f) + Q;
+      a.setAttribute('download', f.name);
+      a.addEventListener('click', function () { closeMenu(); setTimeout(function () { markDownloaded([f.id]); }, 300); });
+      if (canCite() && f.label) {
+        // La cita apunta al archivo original: nada se descarga ni se vuelve a subir.
+        item('button', '↗ ' + T('Enviar al chat')).addEventListener('click', function () {
+          closeMenu();
+          try { window.parent.sendoCite(SALA, f.label); } catch (e) {}
+        });
+      }
+    }
+    document.body.appendChild(menu);
+    var r = anchor.getBoundingClientRect();
+    var top = r.bottom + 4;
+    if (top + menu.offsetHeight > window.innerHeight - 8) top = r.top - menu.offsetHeight - 4;
+    menu.style.top = Math.max(8, top) + 'px';
+    menu.style.left = Math.max(8, Math.min(r.right - menu.offsetWidth, window.innerWidth - menu.offsetWidth - 8)) + 'px';
+    var first = menu.querySelector('.item');
+    if (first) first.focus();
+  }
+  document.addEventListener('pointerdown', function (e) {
+    var m = $('menuArchivo');
+    if (m && !m.contains(e.target) && e.target !== menuFor) closeMenu();
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && $('menuArchivo')) { var a = menuFor; closeMenu(); if (a) a.focus(); }
+  });
+  window.addEventListener('scroll', closeMenu, { passive: true });
 
   // ---------------------------------------------------------------- Visor (v2)
   var view = { s: 1, x: 0, y: 0 }, pointers = {}, pinch = null, lastTap = 0, viewing = null, gesture = false;
@@ -535,6 +589,7 @@
   $('deQuitar').addEventListener('click', function () { BY = { id: '', nick: '' }; render(); });
 
   function render() {
+    closeMenu();
     if (expired) return;
     renderPerson();
     renderFilters();

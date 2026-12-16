@@ -16,7 +16,7 @@
     'Subiendo': 'Uploading', 'de': 'of', 'subidos': 'uploaded', 'con error': 'failed',
     'Compartido por ': 'Shared by ', 'se fue. Hasta que no vuelva, no estará disponible.': 'left. Not available until they come back.',
     'En cola…': 'Queued…', 'Reintentar': 'Retry',
-    'Ver': 'View', 'Foto': 'Photo', 'Pellizca o toca dos veces para ampliar.': 'Pinch or double-tap to zoom.',
+    'Ver': 'View', 'Opciones de': 'Options for', 'Reproducir': 'Play', 'Pausar': 'Pause', 'Atrás 10 s': 'Back 10 s', 'Adelante 10 s': 'Forward 10 s', 'Posición': 'Position', 'Foto': 'Photo', 'Pellizca o toca dos veces para ampliar.': 'Pinch or double-tap to zoom.',
     'Lista': 'List', 'Cuadros': 'Grid', 'Vista': 'View', 'Ajustes': 'Settings', 'ajustes': 'settings',
     'Nickname': 'Nickname', 'Color del nombre': 'Name color', 'Tamaño de letra': 'Text size',
     // Chat: registro, índice y sala
@@ -35,7 +35,7 @@
     'fotos-de-la-fiesta': 'party-photos',
     '‹ Salir': '‹ Leave', 'Salir de la sala': 'Leave the room', 'Chat': 'Chat', 'Archivos': 'Files',
     'Archivos de la sala': 'Room files', 'Archivos de #': 'Files of #', 'Crear sala': 'Create room', 'Mensaje': 'Message', 'El anfitrión se ha ido. Pasando al siguiente móvil…': 'The host left. Moving to the next phone…', 'El servidor se ha cerrado: ya no queda nadie con Sendo para seguir.': 'The server has closed: nobody with Sendo is left to carry on.', 'No encuentro al siguiente servidor. Si tienes su QR, escanéalo.': 'Cannot find the next server. If you have its QR, scan it.', 'QR para que otro se una': 'QR so others can join', 'Enviar': 'Send',
-    'Descargar QR': 'Download QR', '[privado]': '[private]', 'Mensaje privado': 'Private message',
+    'Descargar QR': 'Download QR', '[privado]': '[private]', 'Chat privado': 'Private chat', 'Privado de ': 'Private from ', 'Tú: ': 'You: ', 'Privados': 'Private chats', 'Mensaje privado': 'Private message',
     'Este enlace ya no vale. Escanea el QR de nuevo.': 'This link is no longer valid. Scan the QR again.',
     'Subes como': 'Uploading as',
     'Sin conexión: espera un momento.': 'No connection: wait a moment.',

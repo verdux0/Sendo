@@ -237,9 +237,13 @@ object Out {
         }
     }
 
-    fun private(from: String, to: String, text: String, ts: Long): String = obj("pm") {
-        put("from", from)
-        put("to", to)
+    /** Mensaje privado (v2: con los ids, para el chat privado de la página, y el color de quien escribe). */
+    fun private(from: PassInfo, to: PassInfo, color: String, text: String, ts: Long): String = obj("pm") {
+        put("from", from.nick)
+        put("fromId", from.id)
+        put("to", to.nick)
+        put("toId", to.id)
+        put("color", color)
         put("text", text)
         put("ts", ts)
     }

@@ -473,6 +473,18 @@ class ChatHubTest {
     }
 
     @Test
+    fun privateMessagesCanTargetAnIdAndCarryBothIds() {
+        val a = registered("ana")
+        val b = registered("leo")
+        val leoId = b.last("welcome")!!.str("id")!!
+        a.say("ayuda", "/msg {@$leoId} hola")
+        val pm = b.last("pm")!!
+        assertEquals("hola", pm.str("text"))
+        assertEquals(leoId, pm.str("toId"))
+        assertEquals(a.last("welcome")!!.str("id"), pm.str("fromId"))
+    }
+
+    @Test
     fun meActionsAndControlCharacters() {
         val a = registered("ana")
         a.say("ayuda", "/crear sala")

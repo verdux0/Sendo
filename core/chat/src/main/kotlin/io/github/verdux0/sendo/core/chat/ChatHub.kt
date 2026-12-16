@@ -832,10 +832,13 @@ class ChatHub(
         val to = arg.substringBefore(' ')
         val text = arg.substringAfter(' ', "").trim()
         if (to.isEmpty() || text.isEmpty()) return conn.out(Out.error("Escribe /msg nick texto."))
-        val target = passByNick(to) ?: return conn.out(Out.error(NO_SUCH_NICK))
+        // v2: el chat privado de la página escribe a `{@id}`, así no se pierde si cambia el nick.
+        val byId = MENTION.matchEntire(to)?.groupValues?.get(1)
+            ?.let { id -> passesByKey.values.firstOrNull { it.id == id } }
+        val target = byId ?: passByNick(to) ?: return conn.out(Out.error(NO_SUCH_NICK))
         val targets = connsOf(target)
         if (targets.isEmpty()) return conn.out(Out.error("${target.nick} no está conectado."))
-        val out = Out.private(pass.nick, target.nick, text, clock())
+        val out = Out.private(PassInfo(pass.id, pass.nick), PassInfo(target.id, target.nick), pass.color, text, clock())
         targets.forEach { it.out(out) }
         connsOf(pass).filter { it !in targets }.forEach { it.out(out) }
     }

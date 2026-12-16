@@ -35,6 +35,16 @@ class WebDemo {
         val rooms = ChatRooms(ChatOptions(hostNick = "verdu", serverName = "Demo"), library, null, onActivity = {})
         library.add(file("IMG_20240612_093512.png", png, "image/png"), Owner.Host)
         library.add(file("informe.pdf", "pdf".toByteArray(), "application/pdf"), Owner.Visitor("ana"))
+        // Un archivo de cada familia, para ver los iconos de la biblioteca (SENDO_DEMO_AUDIO: un audio real).
+        val audio = File(System.getenv("SENDO_DEMO_AUDIO") ?: "").takeIf { it.isFile }
+        if (audio != null) {
+            val mime = if (audio.extension == "wav") "audio/wav" else "audio/mpeg"
+            library.add(file(audio.name, audio.readBytes(), mime), Owner.Host)
+        }
+        listOf(
+            "Presupuesto 2026.xlsx", "Notas de la reunión.docx", "charla.pptx", "fotos-viaje.zip",
+            "Sendo.apk", "MainActivity.kt", "novela.epub", "léeme.txt", "contacto.vcf", "pieza.stl",
+        ).forEach { library.add(file(it, "demo".toByteArray(), "application/octet-stream"), Owner.Host) }
         val ip = InetAddress.getByName("127.0.0.1") as Inet4Address
         val extras = ServerExtras(
             chat = rooms,

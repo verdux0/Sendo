@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.ExifInterface
+import android.media.MediaMetadataRetriever
 import android.media.ThumbnailUtils
 import android.os.Build
 import android.util.Size
@@ -13,7 +14,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
-/** Hace la miniatura JPEG de un archivo; null si no es foto ni vídeo o no se puede leer. */
+/** Miniatura JPEG de un archivo; null si no es foto, vídeo ni audio con portada, o no se puede leer. */
 fun interface Thumbnailer {
     fun jpeg(file: ServedFile): ByteArray?
 }
@@ -33,7 +34,7 @@ class Thumbnails(private val make: Thumbnailer = AndroidThumbnailer) {
     suspend fun of(item: LibraryItem): ByteArray? {
         synchronized(cache) { cache[item.id] }?.let { return it }
         val kind = MediaKind.of(item.file.name, item.file.mime)
-        if (kind != MediaKind.PHOTO && kind != MediaKind.VIDEO) return null
+        if (kind != MediaKind.PHOTO && kind != MediaKind.VIDEO && kind != MediaKind.AUDIO) return null
         val bytes = gate.withPermit {
             withContext(Dispatchers.IO) { runCatching { make.jpeg(item.file) }.getOrNull() }
         } ?: return null
@@ -55,8 +56,13 @@ object AndroidThumbnailer : Thumbnailer {
     private const val QUALITY = 78
 
     override fun jpeg(file: ServedFile): ByteArray? {
-        val video = MediaKind.of(file.name, file.mime) == MediaKind.VIDEO
+        val kind = MediaKind.of(file.name, file.mime)
+        val video = kind == MediaKind.VIDEO
         val bitmap = when {
+            // v2: la portada que trae la canción (ID3, MP4…), para la tarjeta de música.
+            kind == MediaKind.AUDIO -> audioCover(file)
+
+
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && file is ContentUriFile -> file.systemThumbnail(PX)
 
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && file is UploadedFile && video ->
@@ -73,6 +79,32 @@ object AndroidThumbnailer : Thumbnailer {
             }
         } finally {
             bitmap.recycle()
+        }
+    }
+
+    /** La portada incrustada en un audio, reducida; null si no tiene o no se puede leer. */
+    private fun audioCover(file: ServedFile): Bitmap? {
+        val retriever = MediaMetadataRetriever()
+        try {
+            when (file) {
+                is UploadedFile -> retriever.setDataSource(file.file.path)
+                // Se puede cerrar en cuanto vuelve setDataSource (lo dice la documentación).
+                is ContentUriFile ->
+                    file.openDescriptor()?.use { retriever.setDataSource(it.fileDescriptor) } ?: return null
+                else -> return null
+            }
+            val picture = retriever.embeddedPicture ?: return null
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(picture, 0, picture.size, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+            var sample = 1
+            while (minOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= PX) sample *= 2
+            val options = BitmapFactory.Options().apply { inSampleSize = sample }
+            return BitmapFactory.decodeByteArray(picture, 0, picture.size, options)
+        } catch (_: RuntimeException) {
+            return null
+        } finally {
+            runCatching { retriever.release() }
         }
     }
 

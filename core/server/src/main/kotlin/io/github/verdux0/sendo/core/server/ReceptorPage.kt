@@ -5,7 +5,7 @@ import java.util.Locale
 
 /** Galería de la sesión (B4-03) y utilidades de texto para las respuestas. */
 object ReceptorPage {
-    private val template: String by lazy { WebI18n.inline(webResource("biblioteca.html")) }
+    private val template: String by lazy { WebIcons.inline(WebI18n.inline(webResource("biblioteca.html"))) }
 
     /** La página no lleva datos de archivos: los pide a `/api/files/{token}` y los pinta con textContent. */
     fun render(share: Share): String = template.replace("{{TOKEN}}", share.token)
