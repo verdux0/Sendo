@@ -153,6 +153,7 @@ fun SettingsScreen(
         Section(
             Level.USER,
             stringResource(R.string.settings_user),
+            icon = { PersonIcon() },
             summary = {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -168,18 +169,20 @@ fun SettingsScreen(
                 onSave(profile.copy(color = it, textSize = size))
             }, onSave = { save() })
         },
-        Section(Level.INTERFACE, stringResource(R.string.settings_interface), summary = { SummaryText(sizeName) }) {
-            SizeRow(size, onPick = {
-                size = it
-                onSave(profile.copy(color = color, textSize = it))
-            })
+        netContent?.let {
+            Section(Level.NETWORK, stringResource(R.string.settings_network), icon = { SignalIcon() }, content = it)
         },
-        netContent?.let { Section(Level.NETWORK, stringResource(R.string.settings_network), content = it) },
         server?.let {
             Section(Level.SERVER, stringResource(R.string.settings_server), icon = { AntennaIcon() }, content = it)
         },
         bridge?.let {
             Section(Level.BRIDGE, stringResource(R.string.bridge_section), icon = { NodesIcon() }, content = it)
+        },
+        Section(Level.INTERFACE, stringResource(R.string.settings_interface), summary = { SummaryText(sizeName) }) {
+            SizeRow(size, onPick = {
+                size = it
+                onSave(profile.copy(color = color, textSize = it))
+            })
         },
         shared?.let { Section(Level.SHARED, stringResource(R.string.settings_shared), content = it) },
         nearby?.let { Section(Level.NEARBY, stringResource(R.string.nearby_title), content = it) },

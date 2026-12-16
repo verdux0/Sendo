@@ -23,7 +23,7 @@
     'Tu nickname': 'Your nickname',
     // v2: compositor
     'Personas': 'People', 'Buscar personas': 'Search people', 'Personas en la sala': 'People in the room',
-    'tú': 'you', 'Escribe tu «me»…': 'Write your “me”…', 'Tu «me»': 'Your “me”', 'sin «me»': 'no “me”',
+    'tú': 'you', 'escribe lo k te de la gana :D': 'write whatever you want :D', 'Tu «me»': 'Your “me”', 'sin «me»': 'no “me”',
     'Adjuntar': 'Attach', 'Citar': 'Cite', 'Cámara': 'Camera', 'Archivo': 'File', 'Citar un archivo': 'Cite a file',
     'En esta sala no se pueden subir archivos.': 'Uploads are off in this room.', 'Emojis': 'Emojis', 'Combos': 'Combos',
     'Buscar': 'Search', 'Recientes': 'Recent', 'Enviados': 'Sent', 'Sin resultados.': 'No results.', 'No cabe en el mensaje.': 'It does not fit in the message.',

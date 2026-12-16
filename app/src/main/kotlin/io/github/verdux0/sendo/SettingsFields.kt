@@ -89,7 +89,13 @@ import io.github.verdux0.sendo.core.session.SessionState
  * Un enlace del cuadro «Enlaces»: [shown] en el campo, [copy] al portapapeles (sensible si [secret])
  * y [qr] en su código.
  */
-data class LinkItem(val label: String, val shown: String, val copy: String, val qr: String, val secret: Boolean = false)
+data class LinkItem(
+    val label: String,
+    val shown: String,
+    val copy: String,
+    val qr: String?,
+    val secret: Boolean = false,
+)
 
 /** Los enlaces del servidor en marcha: dirección local, enlace con la IP y Wi-Fi (si hay QR de red). */
 @Composable
@@ -97,12 +103,13 @@ internal fun sharingLinks(state: SessionState.Sharing): List<LinkItem> {
     val links = mutableListOf<LinkItem>()
     state.localAddress?.let { links += LinkItem(stringResource(R.string.link_local), it, it, it) }
     links += LinkItem(stringResource(R.string.link_main), state.linkQr, state.linkQr, state.linkQr)
-    val wifi = state.wifiQr
-    if (wifi != null) {
-        val ssid = state.knownWifi?.ssid ?: state.net.ssid.orEmpty()
-        val pass = state.knownWifi?.passphrase ?: state.net.passphrase
-        // En el campo, el nombre de la red; copiar da la contraseña (lo que se teclea a mano).
-        links += LinkItem(stringResource(R.string.link_wifi), ssid, pass ?: ssid, wifi, secret = pass != null)
+    // La Wi-Fi siempre que se sepa su nombre. En el campo y en el QR grande solo se ve el nombre;
+    // copiar da la contraseña (lo que se teclea a mano). Sin contraseña conocida (la Wi-Fi de un
+    // router que Sendo no guarda) no hay QR de red: se copia el nombre.
+    val ssid = state.knownWifi?.ssid ?: state.net.ssid
+    if (!ssid.isNullOrBlank()) {
+        val pass = (state.knownWifi?.passphrase ?: state.net.passphrase)?.takeIf { it.isNotEmpty() }
+        links += LinkItem(stringResource(R.string.link_wifi), ssid, pass ?: ssid, state.wifiQr, secret = pass != null)
     }
     return links
 }
@@ -226,7 +233,7 @@ internal fun LinksCard(links: List<LinkItem>) {
                                 stringResource(if (link.secret) R.string.copy_password else R.string.copy),
                                 { copyText(context, link.copy, link.secret) },
                             )
-                            FieldIcon(Glyph.QR, stringResource(R.string.qr_field), { qrOf = i })
+                            if (link.qr != null) FieldIcon(Glyph.QR, stringResource(R.string.qr_field), { qrOf = i })
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
@@ -259,7 +266,7 @@ private fun LinkQrDialog(link: LinkItem, onClose: () -> Unit) {
                     Text(stringResource(R.string.qr_close))
                 }
             }
-            FramedQr(text = link.qr, size = 260.dp)
+            link.qr?.let { FramedQr(text = it, size = 260.dp) }
             SelectionContainer {
                 Text(link.shown, style = MaterialTheme.typography.titleMedium, color = SendoColors.GreenLight)
             }
@@ -358,6 +365,40 @@ private const val PILL_MS = 160
 private const val PILL_OUT_MS = 120
 
 internal fun hexColor(hex: String): Color = Color(hex.toColorInt())
+
+/** Icono de «Usuario»: una persona (cabeza y hombros). */
+@Composable
+fun PersonIcon(color: Color = SendoColors.Green) {
+    Canvas(modifier = Modifier.size(26.dp)) {
+        val w = size.width
+        val stroke = Stroke(width = w * 0.08f, cap = StrokeCap.Round)
+        drawCircle(color, radius = w * 0.17f, center = Offset(w * 0.5f, w * 0.32f), style = stroke)
+        drawArc(color, 180f, 180f, false, Offset(w * 0.18f, w * 0.6f), Size(w * 0.64f, w * 0.64f), style = stroke)
+    }
+}
+
+/** Icono de «Red»: señal (un punto y tres arcos hacia arriba). */
+@Composable
+fun SignalIcon(color: Color = SendoColors.Green) {
+    Canvas(modifier = Modifier.size(26.dp)) {
+        val w = size.width
+        val center = Offset(w * 0.5f, w * 0.85f)
+        drawCircle(color, radius = w * 0.08f, center = center)
+        val stroke = Stroke(width = w * 0.08f, cap = StrokeCap.Round)
+        listOf(0.28f, 0.5f, 0.72f).forEach { r ->
+            val radius = w * r
+            drawArc(
+                color,
+                225f,
+                90f,
+                false,
+                Offset(center.x - radius, center.y - radius),
+                Size(radius * 2, radius * 2),
+                style = stroke,
+            )
+        }
+    }
+}
 
 /** Icono de «Servidor»: una antena (mástil con patas, punto arriba y ondas a los dos lados). */
 @Composable
