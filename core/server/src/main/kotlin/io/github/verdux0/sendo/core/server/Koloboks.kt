@@ -5,7 +5,7 @@ package io.github.verdux0.sendo.core.server
  * Permiso del autor y licencia en `web/kolobok/PERMISO.md`. Los GIF van sin modificar.
  */
 internal object Koloboks {
-    val SETS = setOf("big_standart", "big_he_and_she", "big_madhouse")
+    val SETS = setOf("big_standart", "big_he_and_she", "big_madhouse", "midi_standart")
     private val NAME = Regex("[a-z0-9_-]{1,40}\\.gif")
     private val cache = java.util.concurrent.ConcurrentHashMap<String, ByteArray>()
 

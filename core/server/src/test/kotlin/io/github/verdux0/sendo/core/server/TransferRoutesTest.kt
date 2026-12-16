@@ -107,6 +107,7 @@ class TransferRoutesTest {
         assertEquals(HttpStatusCode.OK, gif.status)
         assertEquals("image/gif", gif.headers[HttpHeaders.ContentType])
         assertEquals("GIF89a", String(gif.bodyAsBytes().copyOf(6), Charsets.US_ASCII))
+        assertEquals(HttpStatusCode.OK, client.get("/k/$t/midi_standart/acute.gif").status)
         assertEquals(HttpStatusCode.NotFound, client.get("/k/$t/big_standart/no-existe.gif").status)
         assertEquals(HttpStatusCode.NotFound, client.get("/k/$t/otra/smile.gif").status)
         assertEquals(HttpStatusCode.NotFound, client.get("/k/$t/big_standart/..%2F..%2Fsendo.html").status)

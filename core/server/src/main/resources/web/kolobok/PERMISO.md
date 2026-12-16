@@ -8,6 +8,12 @@ Paquete: «Full Big Kolobok Collection» (`kolobok_big.zip`), descargado el 16/1
 https://en.kolobok.us/content_files/downloads/archives/kolobok_big.zip. Se incluyen los GIF de
 `Aiwan_smiles/big_standart`, `big_he_and_she` y `big_madhouse` sin modificar.
 
+Además, la colección «Aiwan's Midi Koloboks - Standard emotions» (`midi_standart`, 108 GIF),
+descargada el 16/12/2026 uno a uno de su galería
+(https://en.kolobok.us/content_plugins/gallery/gallery.php?smiles.2, archivos en
+https://en.kolobok.us/smiles/standart/), sin modificar. Se dejan fuera tres plantillas
+(`SHABLON_padonak_04..06.gif`).
+
 La licencia pide permiso del autor para usarlos en programas o proyectos. El mantenedor de Sendo
 (Verdux0) lo pidió por correo y Aiwan respondió (aiwan@yandex.ru, 16/12/2026):
 

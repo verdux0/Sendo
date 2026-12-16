@@ -1239,6 +1239,8 @@ window.SENDO_EMOJIS = {
   // Koloboks de Aiwan (kolobok.us), con su permiso: ver web/kolobok/PERMISO.md. Solo los nombres;
   // los GIF los sirve el servidor en /k/<token>/<colección>/<nombre>.gif.
   koloboks: [
+    { id: 'midi_standart', es: 'Medianos', en: 'Midi',
+      items: 'acute aggressive agree air_kiss bad beee black_eye blum2 blum3 blush blush2 boast boredom censored clapping cray cray2 dance dance2 dance3 dance4 declare derisive dirol dntknw don-t_mention download drinks facepalm fool friends good good2 good3 grin heat help i-m_so_happy ireful1 ireful2 ireful3 laugh1 laugh2 laugh3 lazy lazy2 lazy3 mda meeting mosking nea negative no2 not_i offtopic ok pardon party pleasantry polling popcorm1 popcorm2 punish punish2 read resent rofl sad sarcasm scare scare2 sclerosis scratch_one-s_head search secret shout smile3 smoke snooks sorry sorry2 stink stop superstition swoon swoon2 take_example taunt thank_you thank_you2 this threaten to_clue to_take_umbrage tongue umnik umnik2 victory whistle whistle2 whistle3 wink3 yahoo yes yes2 yes3 yes4 yu' },
     { id: 'big_standart', es: 'Clásicos', en: 'Classic',
       items: 'acute aggressive bad biggrin blum1 blum2 blush bomb boredom bye bye2 clapping congratulate cool cray dance dance2 diablo drinks empathy empathy2 empathy3 flag_of_truce fool fool2 fool3 good good2 greeting help hi hmm i_am_so_happy lol mad mocking morning1 morning2 music nea negative new_russian nyam1 nyam2 ok pardon playboy pleasantry praising rofl rofl2 rolleyes rolleyes2 sad scare scare3 scratch_one-s_head secret secret2 shok shout smile sorry stop timeout unknown wink yahoo yes' },
     { id: 'big_he_and_she', es: 'Él y ella', en: 'He and she',
