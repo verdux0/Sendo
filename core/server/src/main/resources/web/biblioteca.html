@@ -98,7 +98,7 @@
   .label { font-family: var(--mono); color: var(--accent); }
   .owner b { color: var(--text); font-weight: 600; }
   .card .btn { margin-top: auto; width: 100%; min-height: 2.9rem; padding: 0.55rem; font-size: 0.95rem; }
-  /* v2: compartido por referencia y su dueño se fue: en gris hasta que vuelva. */
+  /* v2: compartido por referencia y su host se fue: en gris hasta que vuelva. */
   .card.away { opacity: 0.5; filter: grayscale(1); }
   .card .gone { margin-top: auto; font-size: 0.85rem; color: var(--muted, #8c958e); }
   .card.done .btn { background: transparent; color: var(--green-light); border: 1px solid #2d5c3f; }
@@ -404,7 +404,7 @@
     meta.appendChild(document.createTextNode(humanSize(f.size) + ' · ' + when(f.added)));
     info.appendChild(meta);
     var owner = el('div', 'owner', T(f.ref ? 'Compartido por ' : 'Subido por '));
-    owner.appendChild(el('b', '', f.owner === 'host' ? T('Dueño') : f.ownerName));
+    owner.appendChild(el('b', '', f.owner === 'host' ? T('Host') : f.ownerName));
     info.appendChild(owner);
     if (f.away) {
       // Los bytes siguen en su móvil: sin él no hay descarga.

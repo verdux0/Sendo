@@ -218,7 +218,7 @@ class TransferRoutesTest {
     fun withThePassTheUploadBelongsToThatPerson() = testApplication {
         val extras = ServerExtras(
             passOf = { key -> if (key == "clave-de-ana") PassRef("id-ana", "ana") else null },
-            hostPass = { PassRef("id-dueno", "verdu") },
+            hostPass = { PassRef("id-host", "verdu") },
         )
         val ctx = TransferContext(registry, library, freeBytes = { free }, extras = extras) { events.add(it) }
         application { transferModule(ctx) }
@@ -238,7 +238,7 @@ class TransferRoutesTest {
         val list = client.get("/api/files/$t").bodyAsText()
         assertTrue(list, list.contains("\"label\":\"foto-1\""))
         assertTrue(list, list.contains("\"byId\":\"id-ana\""))
-        assertTrue(list, list.contains("\"byId\":\"id-dueno\""))
+        assertTrue(list, list.contains("\"byId\":\"id-host\""))
     }
 
     @Test

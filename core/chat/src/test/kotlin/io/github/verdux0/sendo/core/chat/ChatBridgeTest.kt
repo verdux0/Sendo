@@ -52,7 +52,7 @@ class ChatBridgeTest {
         toB.receive(a.bridgeHello())
     }
 
-    private fun hub(name: String) = ChatHub(serverName = name).also { it.hostKey("dueño") }
+    private fun hub(name: String) = ChatHub(serverName = name).also { it.hostKey("host") }
 
     @Test
     fun bridgedRoomsShareMessagesBothWays() {
@@ -86,7 +86,7 @@ class ChatBridgeTest {
         leo.say("ayuda", "/crear #fotos")
         ana.say("fotos", "privado de momento")
         assertTrue(leo.texts("fotos").isEmpty())
-        // Hacen falta los dos dueños: cada uno decide sobre su sala.
+        // Hacen falta los dos hosts: cada uno decide sobre su sala.
         ana.say("fotos", "/puente si")
         ana.say("fotos", "aún no")
         assertTrue(leo.texts("fotos").isEmpty())
@@ -177,7 +177,7 @@ class ChatBridgeTest {
 
     /** Sin el freno de mensajes por persona: aquí una sola persona hace muchas cosas seguidas. */
     private fun busyHub(name: String) =
-        ChatHub(serverName = name, limits = ChatLimits(burst = 100)).also { it.hostKey("dueño") }
+        ChatHub(serverName = name, limits = ChatLimits(burst = 100)).also { it.hostKey("host") }
 
     private fun roomsOf(user: User) = user.inbox.last {
         it.str("t") == "rooms"

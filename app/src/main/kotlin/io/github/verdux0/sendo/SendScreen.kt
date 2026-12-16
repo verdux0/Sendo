@@ -619,7 +619,7 @@ internal fun UploadsButton(count: Int, onClick: () -> Unit) {
     }
 }
 
-/** Archivos del servidor: lo que han subido los visitantes y «Subir archivos» del dueño. */
+/** Archivos del servidor: lo que han subido los visitantes y «Subir archivos» del host. */
 @Composable
 internal fun UploadsDialog(
     state: SessionState.Sharing,

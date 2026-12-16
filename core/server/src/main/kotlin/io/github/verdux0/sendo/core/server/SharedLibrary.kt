@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.update
 
 /** Quién ha puesto un archivo en la biblioteca (B4-06). */
 sealed interface Owner {
-    /** El dueño del móvil que comparte. */
+    /** El host del móvil que comparte. */
     data object Host : Owner
 
     /**
@@ -53,8 +53,8 @@ data class UploadPolicy(
 }
 
 /**
- * Biblioteca de una sesión (B4-01): la llenan el dueño desde la app y, si lo permite, los
- * visitantes desde la página. Los archivos del dueño no se copian; las subidas sí, en [UploadPolicy.dir].
+ * Biblioteca de una sesión (B4-01): la llenan el host desde la app y, si lo permite, los
+ * visitantes desde la página. Los archivos del host no se copian; las subidas sí, en [UploadPolicy.dir].
  */
 class SharedLibrary(
     val uploadPolicy: UploadPolicy? = null,

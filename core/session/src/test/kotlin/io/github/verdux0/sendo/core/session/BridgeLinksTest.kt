@@ -54,7 +54,7 @@ class BridgeLinksTest {
     }
 
     private fun hub(name: String) = ChatHub(serverName = name).also {
-        it.hostKey("dueño")
+        it.hostKey("host")
         it.createHostRoom("general")
     }
 

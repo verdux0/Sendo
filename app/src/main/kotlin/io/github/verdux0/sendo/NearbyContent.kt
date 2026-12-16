@@ -103,7 +103,7 @@ private fun NearbyCard(server: NearbyServer, onVisit: (NearbyServer) -> Unit) {
                     Text(stringResource(R.string.nearby_visit))
                 }
 
-                // Admite visitas, pero es la Wi-Fi de un router cuya contraseña el dueño no dio.
+                // Admite visitas, pero es la Wi-Fi de un router cuya contraseña el host no dio.
                 else -> Text(
                     stringResource(R.string.nearby_manual, info.ssid ?: "?"),
                     style = MaterialTheme.typography.bodySmall,

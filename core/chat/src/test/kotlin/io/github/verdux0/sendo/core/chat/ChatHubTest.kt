@@ -301,7 +301,7 @@ class ChatHubTest {
         owner.say("ayuda", "/crear fiesta 10")
         other.join("fiesta")
         other.say("fiesta", "/topic mío")
-        assertTrue(other.last("error")!!.str("text")!!.contains("dueño"))
+        assertTrue(other.last("error")!!.str("text")!!.contains("host"))
         other.say("fiesta", "/kick ana")
         assertNotNull(other.last("error"))
         owner.say("fiesta", "/topic Bienvenidos")

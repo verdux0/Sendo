@@ -49,7 +49,7 @@ object ReceptorPage {
             append(",\"added\":").append(item.addedAtMillis)
             if (item.autoName) append(",\"auto\":true")
             (file as? RemoteFile)?.let { remote ->
-                // Por referencia (v2): «away» si su dueño se fue (la galería lo pinta en gris).
+                // Por referencia (v2): «away» si su host se fue (la galería lo pinta en gris).
                 append(",\"ref\":true")
                 if (!remote.sharer.present) append(",\"away\":true")
                 append(",\"via\":\"").append(if (remote.sharer.direct != null) "directo" else "servidor").append('"')

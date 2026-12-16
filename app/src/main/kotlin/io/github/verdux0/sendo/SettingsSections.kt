@@ -231,7 +231,7 @@ fun ColumnScope.HeirSettings(owner: String, onStop: () -> Unit) {
     }
 }
 
-/** «Red» tras un relevo: solo lectura (es la Wi-Fi de un router y el nombre es del dueño). */
+/** «Red» tras un relevo: solo lectura (es la Wi-Fi de un router y el nombre es del host). */
 @Composable
 fun ColumnScope.HeirNetwork(ssid: String?) {
     if (ssid != null) Text(stringResource(R.string.diag_ssid, ssid), style = MaterialTheme.typography.bodyMedium)

@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
 /**
- * El pase y lo que el dueño decide de su servidor (C5-01, C5-12, C5-15). Solo un nickname: ni
+ * El pase y lo que el host decide de su servidor (C5-01, C5-12, C5-15). Solo un nickname: ni
  * nombre real ni teléfono.
  *
  * Las versiones 1.x guardaban también la Wi-Fi del router («router_nombre», «router_contrasena»);

@@ -177,6 +177,7 @@
     word-break: break-word;
   }
   .line { white-space: pre-wrap; }
+  .line .combo { white-space: pre; display: inline-block; max-width: 100%; overflow-x: auto; vertical-align: bottom; scrollbar-width: none; }
   .line .ts { color: var(--dim); }
   .line .who { color: var(--green-light); }
   .line.me .who { color: var(--accent); }
@@ -1268,20 +1269,56 @@
     var m;
     CITA.lastIndex = 0;
     while ((m = CITA.exec(text)) !== null) {
-      if (m.index > last) div.appendChild(document.createTextNode(text.slice(last, m.index)));
+      if (m.index > last) plainText(div, text.slice(last, m.index));
       var node = m[1] === 'k:' ? kolobokNode(m[2])
         : /^[A-Za-z0-9_-]{4,64}$/.test(m[2]) ? (m[1] === 'f:' ? fileNode(line, find(line.files, m[2])) : mentionNode(find(line.mentions, m[2])))
         : null;
       div.appendChild(node || document.createTextNode(m[0]));
       last = CITA.lastIndex;
     }
+    if (last < text.length) plainText(div, text.slice(last));
+  }
+
+  /**
+   * Texto normal de un mensaje. Los combos conocidos y los emojis compuestos (👨‍👩‍👧) van en un
+   * bloque que no se parte: un combo con espacios, como (╯°□°)╯︵ ┻━┻, no se reparte en dos líneas.
+   */
+  function plainText(div, text) {
+    var spans = [];
+    knownCombos().forEach(function (c) {
+      var at = 0;
+      while ((at = text.indexOf(c, at)) >= 0) {
+        var end = at + c.length;
+        if (!spans.some(function (x) { return at < x.end && end > x.at; })) spans.push({ at: at, end: end });
+        at = end;
+      }
+    });
+    if (EMOJI) {
+      EMOJI.lastIndex = 0;
+      var m;
+      while ((m = EMOJI.exec(text)) !== null) {
+        var a = m.index, z = a + m[0].length;
+        if (m[0].length > 2 && !spans.some(function (x) { return a < x.end && z > x.at; })) spans.push({ at: a, end: z });
+      }
+    }
+    if (!spans.length) { div.appendChild(document.createTextNode(text)); return; }
+    spans.sort(function (x, y) { return x.at - y.at; });
+    var last = 0;
+    spans.forEach(function (x) {
+      if (x.at > last) div.appendChild(document.createTextNode(text.slice(last, x.at)));
+      div.appendChild(el('span', 'combo', text.slice(x.at, x.end)));
+      last = x.end;
+    });
     if (last < text.length) div.appendChild(document.createTextNode(text.slice(last)));
   }
+
+  /** Cómo se llama un archivo en el chat: su etiqueta (foto-3) si el nombre es genérico; si no, el suyo. */
+  function citeName(f) { return f.auto === false ? f.name : (f.label || f.name); }
 
   /** Imagen: miniatura que se carga al verse y se amplía al tocarla. Lo demás: enlace de descarga. */
   function fileNode(line, f) {
     if (!f) return null;
-    var caption = (f.label ? f.label + ' · ' : '') + (f.by || '');
+    var caption = citeName(f) + (f.by ? ' · ' + f.by : '');
     if (f.kind === 'foto') {
       var b = el('button', 'cita-img');
       b.type = 'button';
@@ -1295,7 +1332,7 @@
       img.addEventListener('error', function () {
         // Sin miniatura (formato raro o móvil sin decodificador): la imagen entera, si existe.
         if (!triedFull) { triedFull = true; img.src = fileUrl('d', line.room, f.id, '&inline=1'); return; }
-        var gone = el('span', 'cita ida', '🖼 ' + (f.label || f.name) + ' — ' + T('ya no está'));
+        var gone = el('span', 'cita ida', '🖼 ' + citeName(f) + ' — ' + T('ya no está'));
         if (b.parentNode) b.parentNode.replaceChild(gone, b);
       });
       b.appendChild(img);
@@ -1313,7 +1350,7 @@
     // (audio y vídeo) y el enlace de descarga. Otro toque la recoge.
     var icon = { video: '🎬', audio: '🎵', documento: '📄' }[f.kind] || '📎';
     var box = el('span', 'cita-caja');
-    var chip = el('button', 'cita', icon + ' ' + (f.label || f.name));
+    var chip = el('button', 'cita', icon + ' ' + citeName(f));
     chip.type = 'button';
     chip.title = f.name + (f.by ? ' — ' + T('Compartido por ') + f.by : '');
     chip.setAttribute('aria-expanded', 'false');
@@ -1402,14 +1439,23 @@
     viewerOpen = false;
     $('visor').hidden = true;
     $('visorImg').removeAttribute('src');
-    if (!fromHistory) { try { history.back(); } catch (e) {} }
+    if (!fromHistory) historyBack(1);
     focusText();
   }
   $('visorCerrar').addEventListener('click', function () { closeViewer(false); });
   $('visorImg').addEventListener('click', function () { $('visor').classList.toggle('real'); });
   $('visorLienzo').addEventListener('click', function (e) { if (e.target === this) closeViewer(false); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && viewerOpen) closeViewer(false); });
+  // Los «atrás» que provoca la propia página (al cerrar un panel o el visor con su botón) quitan
+  // su entrada del historial, pero no son un Atrás del usuario: si no se ignoran, el popstate ya
+  // no encuentra el panel abierto y saca de la sala.
+  var ownBacks = 0;
+  function historyBack(n) {
+    ownBacks++;
+    try { history.go(-n); } catch (e) { ownBacks--; }
+  }
   window.addEventListener('popstate', function () {
+    if (ownBacks > 0) { ownBacks--; return; }
     if (viewerOpen) closeViewer(true);
     else if (state.panel) openPanel(null, true);
     else if (state.roomHist) { state.roomHist = false; leaveRoom(); }
@@ -1432,7 +1478,7 @@
     return '';
   }
   function fileHay(f) {
-    return fold([f.label, f.name, f.owner === 'host' ? 'dueno ' + (f.ownerName || '') : f.ownerName,
+    return fold([f.label, f.name, f.owner === 'host' ? 'host ' + (f.ownerName || '') : f.ownerName,
       f.kind, KIND_WORDS[f.kind] || '', dayWords(f.added)].join(' '));
   }
   function matchFiles(q) {
@@ -1468,7 +1514,7 @@
     var txt = el('span', 'txt');
     txt.appendChild(el('b', '', '!' + f.label));
     txt.appendChild(document.createTextNode(' ' + f.name));
-    var who = f.owner === 'host' ? T('Dueño') : (f.ownerName || '');
+    var who = f.owner === 'host' ? T('Host') : (f.ownerName || '');
     txt.appendChild(el('small', '', who + ' · ' + hhmm(f.added)));
     b.appendChild(txt);
     return b;
@@ -1542,7 +1588,7 @@
     var n = el('b', '', p.nick);
     if (safeColor(p.color)) n.style.color = p.color;
     txt.appendChild(n);
-    var role = { owner: T('dueño de la sala'), mod: T('moderador') }[p.role];
+    var role = { owner: T('host de la sala'), mod: T('moderador') }[p.role];
     if (role) txt.appendChild(el('small', '', role));
     b.appendChild(txt);
     return b;
@@ -1664,7 +1710,7 @@
       if (TOUCH && name === 'emojis') $('texto').blur();
       if (!was) { try { history.pushState({ panel: 1 }, ''); } catch (e) {} }
     } else if (was && !fromHistory) {
-      try { history.back(); } catch (e) {}
+      historyBack(1);
     }
   }
   function inApp() { return !!(window.SendoApp && window.SendoApp.share); }
@@ -1851,14 +1897,19 @@
     EMOJI = new RegExp('\\p{Extended_Pictographic}(?:\\uFE0F|[\\u{1F3FB}-\\u{1F3FF}])*(?:\\u200D\\p{Extended_Pictographic}(?:\\uFE0F|[\\u{1F3FB}-\\u{1F3FF}])*)*', 'gu');
   } catch (e) { /* navegador antiguo: el historial solo guarda ASCII */ }
   var asciiSet = null;
-  /** Lo que hay en un mensaje enviado, en orden: primero los ASCII conocidos y luego los emojis sueltos. */
-  function sentPieces(text) {
+  /** Los combos de la colección con más de dos caracteres, los largos primero. */
+  function knownCombos() {
     var data = window.SENDO_EMOJIS;
-    if (!asciiSet && data) {
+    if (!asciiSet && data && data.combos) {
       asciiSet = [];
       data.combos.forEach(function (g) { g.items.forEach(function (c) { if (c.t.length > 2) asciiSet.push(c.t); }); });
-      asciiSet.sort(function (a, b) { return b.length - a.length; }); // los largos primero
+      asciiSet.sort(function (a, b) { return b.length - a.length; });
     }
+    return asciiSet || [];
+  }
+  /** Lo que hay en un mensaje enviado, en orden: primero los ASCII conocidos y luego los emojis sueltos. */
+  function sentPieces(text) {
+    knownCombos();
     var found = [];
     text = text.replace(/\{k:([A-Za-z0-9_\/-]{1,64})\}/g, function (all, id, at) {
       if (kolobokOk(id)) found.push({ at: at, t: all });
@@ -2071,7 +2122,7 @@
       var nick = el('span', '', mb.nick);
       if (safeColor(mb.color)) nick.style.color = mb.color;
       name.appendChild(nick);
-      var role = mine ? T('tú') : { owner: T('dueño de la sala'), mod: T('moderador') }[mb.role];
+      var role = mine ? T('tú') : { owner: T('host de la sala'), mod: T('moderador') }[mb.role];
       if (role) name.appendChild(el('span', 'rol', role));
       data.appendChild(name);
       if (mine) {
@@ -2261,7 +2312,7 @@
     if (viewerOpen) closeViewer(true);
     if (state.panel) openPanel(null, true);
     state.roomHist = false;
-    if (depth) { try { history.go(-depth); } catch (e) {} }
+    if (depth) historyBack(depth);
     leaveRoom();
   });
   function leaveRoom() {

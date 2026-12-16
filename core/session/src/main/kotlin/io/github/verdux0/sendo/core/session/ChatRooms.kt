@@ -16,7 +16,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 /** Lo que la app decide del chat al arrancar (C5-01, C5-15). */
 data class ChatOptions(
-    /** Nickname del dueño del servidor en su propio chat. */
+    /** Nickname del host del servidor en su propio chat. */
     val hostNick: String,
     val serverName: String = ChatHub.DEFAULT_SERVER_NAME,
     /** Si los visitantes pueden crear salas. */
@@ -69,7 +69,7 @@ internal class ChatRooms(
 
     private fun fileRef(item: LibraryItem): FileRef {
         val (by, byId) = when (val owner = item.owner) {
-            Owner.Host -> hub.passOf(hostKey).let { (it?.nick ?: "Dueño") to it?.id }
+            Owner.Host -> hub.passOf(hostKey).let { (it?.nick ?: "Host") to it?.id }
             is Owner.Visitor -> owner.nickname to owner.passId
         }
         return FileRef(
@@ -79,6 +79,7 @@ internal class ChatRooms(
             kind = MediaKind.of(item.file.name, item.file.mime).id,
             by = by,
             byId = byId,
+            auto = item.autoName,
         )
     }
 
@@ -86,18 +87,18 @@ internal class ChatRooms(
     val restored: Boolean = options.restore?.let { hub.restore(it) } ?: false
 
     /**
-     * Pase con el que la app entra en su propio chat (`#pase=…`): el del dueño o, tras un relevo,
-     * uno normal (v2: quien hereda no tiene los poderes del dueño).
+     * Pase con el que la app entra en su propio chat (`#pase=…`): el del host o, tras un relevo,
+     * uno normal (v2: quien hereda no tiene los poderes del host).
      */
     val hostKey: String = if (restored) hub.memberKey(options.hostNick) else hub.hostKey(options.hostNick)
 
-    /** Tras un relevo, el nickname del dueño de verdad; null si este móvil es el dueño. */
+    /** Tras un relevo, el nickname del host de verdad; null si este móvil es el host. */
     val inheritedFrom: String? = if (restored) hub.ownerNick() ?: "?" else null
 
     init {
-        // Tras un relevo mandan los ajustes del dueño, que vienen en la copia (v2).
+        // Tras un relevo mandan los ajustes del host, que vienen en la copia (v2).
         if (!restored) hub.setAllowRooms(options.allowRooms)
-        // Tras un relevo la sala principal ya viene en la copia (de su dueño de antes).
+        // Tras un relevo la sala principal ya viene en la copia (de su host de antes).
         if (!restored) hub.createHostRoom(MAIN_ROOM)
     }
 
@@ -123,7 +124,7 @@ internal class ChatRooms(
     }
 
     companion object {
-        /** La sala que crea el dueño al arrancar; su biblioteca es la de la sesión. */
+        /** La sala que crea el host al arrancar; su biblioteca es la de la sesión. */
         const val MAIN_ROOM = "general"
         private const val ROOMS_DIR = "salas"
     }

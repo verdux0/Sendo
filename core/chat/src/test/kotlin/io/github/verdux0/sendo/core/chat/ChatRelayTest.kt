@@ -37,7 +37,7 @@ class ChatRelayTest {
     @Test
     fun snapshotCarriesRoomsPassesRolesAndHistory() {
         val old = ChatHub(serverName = "Fiesta")
-        val owner = Client(old).apply { hello(null, old.hostKey("dueño")) }
+        val owner = Client(old).apply { hello(null, old.hostKey("host")) }
         val ana = Client(old).apply { hello("ana") }
         val leo = Client(old).apply { hello("leo") }
         ana.say("ayuda", "/crear fotos")
@@ -57,7 +57,7 @@ class ChatRelayTest {
         assertTrue(fresh.restore(copy))
         assertEquals(listOf("fotos"), created)
 
-        // Ana entra en el nuevo servidor con su pase de siempre: mismo nickname, sigue siendo dueña.
+        // Ana entra en el nuevo servidor con su pase de siempre: mismo nickname, sigue siendo host.
         val ana2 = Client(fresh).apply { hello(null, ana.key) }
         assertEquals("ana", ana2.last("welcome")!!.str("nick"))
         assertEquals("false", ana2.last("welcome")!!.str("serverOwner"))
@@ -72,8 +72,8 @@ class ChatRelayTest {
         assertEquals("false", leo2.last("welcome")!!.str("serverOwner"))
         assertEquals("Fiesta", leo2.last("rooms")!!.str("server"))
 
-        // El dueño vuelve con su pase y tiene sus poderes.
-        assertEquals("dueño", fresh.ownerNick())
+        // El host vuelve con su pase y tiene sus poderes.
+        assertEquals("host", fresh.ownerNick())
         val back = Client(fresh).apply { hello(null, owner.key) }
         assertEquals("true", back.last("welcome")!!.str("serverOwner"))
         // Alguien nuevo que sirve sin estar en la copia recibe un pase normal.

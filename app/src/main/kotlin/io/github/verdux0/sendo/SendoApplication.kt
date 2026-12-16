@@ -117,7 +117,7 @@ class SendoApplication : Application() {
 
     private val _profile = MutableStateFlow<Profile?>(null)
 
-    /** El pase (nickname) y lo que el dueño decide de su servidor; null hasta leerlo del móvil. */
+    /** El pase (nickname) y lo que el host decide de su servidor; null hasta leerlo del móvil. */
     val profile: StateFlow<Profile?> = _profile.asStateFlow()
 
     private val _network = MutableStateFlow(NetworkSettings())
@@ -215,7 +215,7 @@ class SendoApplication : Application() {
     private var hostNet: String? = null
 
     /**
-     * Los archivos del dueño que hay ahora en su biblioteca. Se apuntan sobre la marcha porque, al
+     * Los archivos del host que hay ahora en su biblioteca. Se apuntan sobre la marcha porque, al
      * parar, la biblioteca ya está vacía cuando hay que guardarlos en el historial.
      */
     @Volatile
@@ -260,7 +260,7 @@ class SendoApplication : Application() {
         _hostReshare.value = count
     }
 
-    /** Al parar: lo que el dueño compartía queda en el historial de esa red (con su permiso). */
+    /** Al parar: lo que el host compartía queda en el historial de esa red (con su permiso). */
     private fun rememberHosting() {
         val net = hostNet ?: return
         hostNet = null
@@ -352,7 +352,7 @@ class SendoApplication : Application() {
             // Menos lo del historial, que se puede volver a compartir (v2).
             fileAccess.releaseAllUnused()
         }
-        // Al terminar la sesión se devuelven los permisos de lectura de los archivos del dueño.
+        // Al terminar la sesión se devuelven los permisos de lectura de los archivos del host.
         appScope.launch {
             session.state.distinctUntilChangedBy { it.isActive }.collect {
                 if (!it.isActive) {

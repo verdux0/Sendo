@@ -84,8 +84,8 @@ class ChatCitesTest {
 
     @Test
     fun citesDoNotCrossTheBridge() {
-        val a = hub("Fiesta").also { it.hostKey("dueño") }
-        val b = ChatHub(serverName = "Casa").also { it.hostKey("dueño") }
+        val a = hub("Fiesta").also { it.hostKey("host") }
+        val b = ChatHub(serverName = "Casa").also { it.hostKey("host") }
         lateinit var toA: ChatLink
         lateinit var toB: ChatLink
         toA = a.attachBridge(send = {

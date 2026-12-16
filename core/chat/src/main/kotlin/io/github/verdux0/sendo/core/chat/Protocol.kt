@@ -60,7 +60,7 @@ sealed interface ClientMessage {
     }
 }
 
-/** Rol de alguien en una sala. El dueño del servidor no aparece como tal: no se delata. */
+/** Rol de alguien en una sala. El host del servidor no aparece como tal: no se delata. */
 enum class Role(val id: String) {
     OWNER("owner"),
     MOD("mod"),
@@ -95,7 +95,8 @@ data class Member(val nick: String, val role: Role, val color: String, val id: S
 /**
  * Un archivo citado en un mensaje (v2) con `{f:id}`. Se resuelve al decirlo, contra la biblioteca
  * de la sala: así todos ven lo mismo aunque el archivo cambie o desaparezca después.
- * [kind]: `foto`, `video`, `audio`, `documento` u `otro`.
+ * [kind]: `foto`, `video`, `audio`, `documento` u `otro`. [auto]: el nombre lo puso el sistema o
+ * una app (`IMG_20240612_093512.jpg`); entonces el chat enseña [label] y, si no, el nombre original.
  */
 data class FileRef(
     val id: String,
@@ -104,6 +105,7 @@ data class FileRef(
     val kind: String,
     val by: String?,
     val byId: String?,
+    val auto: Boolean = true,
 )
 
 /** Un pase visto desde fuera del chat (v2): id fijo y nickname de ahora. */
@@ -228,6 +230,7 @@ object Out {
                 put("name", f.name)
                 put("label", f.label)
                 put("kind", f.kind)
+                put("auto", f.auto)
                 f.by?.let { put("by", it) }
                 f.byId?.let { put("byId", it) }
             }

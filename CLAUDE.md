@@ -66,7 +66,7 @@ programación (`S1-01` … `S9-03`, `B4-xx`, `C5-xx`, `N6-01`, `D6-01`, en
 - Nunca fijar `192.168.43.1`: la IP sale de la interfaz (`InterfaceResolver`).
 - El servidor escucha solo en la IP de la red local, nunca en `0.0.0.0`.
 - Hotspot, servidor y notificación se cierran en `finally`.
-- Sin red externa ni analítica. Los archivos del dueño no se copian (se sirven desde `content://`);
+- Sin red externa ni analítica. Los archivos del host no se copian (se sirven desde `content://`);
   solo las subidas de visitantes se guardan, en la carpeta privada de la app y con límites.
 - Servicio en primer plano tipo `connectedDevice`, nunca `dataSync`.
 - Nada de APIs ocultas por reflexión hasta después de la 1.0.

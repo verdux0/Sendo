@@ -8,7 +8,7 @@ import io.github.verdux0.sendo.core.server.ContentUriFile
 /**
  * El único dueño de los permisos de lectura de los archivos elegidos (v2). Los archivos no se
  * copian: se sirven desde su `content://`, así que el permiso tiene que durar mientras alguien los
- * use. Los usan la sesión del dueño (su biblioteca) y el historial (lo compartido antes, como
+ * use. Los usan la sesión del host (su biblioteca) y el historial (lo compartido antes, como
  * anfitrión o por referencia); [inUse] lo dice mirando esas dos fuentes, y un permiso solo se
  * devuelve si ninguna lo necesita. Así quitar un archivo no deja sin permiso al historial, ni el
  * historial a la sesión.

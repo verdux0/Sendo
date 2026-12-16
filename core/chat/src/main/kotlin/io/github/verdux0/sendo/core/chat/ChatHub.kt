@@ -57,7 +57,7 @@ interface ChatLink {
  * - Nada se escribe en disco ni se guarda la IP de nadie: el hub ni siquiera la conoce.
  * - Historial corto en memoria: cada sala recuerda sus últimos mensajes para quien entra después.
  *   Se pierde al cerrar la sala o al detener Sendo; nunca va a disco.
- * - Cada uno es dueño de lo que crea: el dueño de una sala la administra; el dueño del servidor
+ * - Cada uno es host de lo que crea: el host de una sala la administra; el host del servidor
  *   no puede tocar las salas de otros.
  *
  * Todas las operaciones van bajo un mismo cerrojo; [ChatLink.receive] se puede llamar desde
@@ -106,7 +106,7 @@ class ChatHub(
 
         /**
          * Sala de otro servidor unido (5b): llega por el puente y se va con él. Null si es de aquí.
-         * No tiene dueño en esta red ni subidas, y no entra en la copia del relevo.
+         * No tiene host en esta red ni subidas, y no entra en la copia del relevo.
          */
         var origin: Origin? = null
     }
@@ -170,7 +170,7 @@ class ChatHub(
     private var allowRooms = true
     private var helpHidden = false
 
-    /** Ajuste general de subidas del servidor (lo pone su dueño en la app): el de las salas sin uno propio. */
+    /** Ajuste general de subidas del servidor (lo pone su host en la app): el de las salas sin uno propio. */
     private var uploadsDefault = false
 
     init {
@@ -187,7 +187,7 @@ class ChatHub(
     }
 
     /**
-     * Pase del dueño del servidor, para que la app entre en su propio chat con `#pase=…`.
+     * Pase del host del servidor, para que la app entre en su propio chat con `#pase=…`.
      * Si el nickname está cogido se le añade un número, como a cualquiera.
      */
     fun hostKey(nick: String): String = synchronized(lock) {
@@ -213,11 +213,11 @@ class ChatHub(
     fun passNamed(nick: String): PassInfo? =
         synchronized(lock) { passesByNick[Names.key(nick)]?.let { PassInfo(it.id, it.nick) } }
 
-    /** Nickname del dueño del servidor, o null si no hay (para decir de quién es lo que se sirve). */
+    /** Nickname del host del servidor, o null si no hay (para decir de quién es lo que se sirve). */
     fun ownerNick(): String? = synchronized(lock) { passesByKey.values.firstOrNull { it.serverOwner }?.nick }
 
     /**
-     * Crea una sala a nombre del dueño del servidor (la sala inicial). Devuelve su id o null si
+     * Crea una sala a nombre del host del servidor (la sala inicial). Devuelve su id o null si
      * el nombre no vale o ya existe.
      */
     fun createHostRoom(name: String): String? = synchronized(lock) {
@@ -258,7 +258,7 @@ class ChatHub(
         broadcastRooms()
     }
 
-    /** Interruptor del dueño del servidor: si los demás pueden crear salas. */
+    /** Interruptor del host del servidor: si los demás pueden crear salas. */
     fun setAllowRooms(allowed: Boolean) = synchronized(lock) {
         allowRooms = allowed
         broadcastRooms()
@@ -330,7 +330,7 @@ class ChatHub(
                         put("nick", p.nick)
                         put("color", p.color)
                         if (p.me.isNotEmpty()) put("me", p.me)
-                        // v2: el dueño viaja en la copia; quien hereda solo sirve.
+                        // v2: el host viaja en la copia; quien hereda solo sirve.
                         if (p.serverOwner) put("owner", true)
                     }
                 }
@@ -371,9 +371,9 @@ class ChatHub(
 
     /**
      * Carga una copia de [snapshot] en un hub recién creado: quien toma el relevo sigue con las
-     * mismas salas y los mismos pases, así cada página entra con su pase de siempre. El dueño del
+     * mismas salas y los mismos pases, así cada página entra con su pase de siempre. El host del
      * servidor sigue siendo el de la copia (v2: quien hereda solo hereda la función de servir; si
-     * el dueño vuelve con su pase, tiene sus poderes). False si la copia no vale.
+     * el host vuelve con su pase, tiene sus poderes). False si la copia no vale.
      */
     fun restore(json: String): Boolean = synchronized(lock) {
         val root = runCatching { Json.parseToJsonElement(json).jsonObject }.getOrNull() ?: return false
@@ -458,6 +458,7 @@ class ChatHub(
                 kind = s("kind")?.takeIf { it in KINDS } ?: "otro",
                 by = s("by")?.let { Names.cleanLine(it, Names.SERVER_MAX) },
                 byId = s("byId")?.takeIf { RESTORED_ID.matches(it) },
+                auto = s("auto") != "false",
             )
         }
 
@@ -770,7 +771,7 @@ class ChatHub(
             return conn.out(Out.error("Ya tienes ${limits.maxRoomsPerPass} salas."))
         }
         val cap = (capacity ?: limits.defaultCapacity).coerceIn(MIN_CAPACITY, limits.maxCapacity)
-        // 5b: las salas nuevas siguen el ajuste general; su dueño lo cambia con /subidas.
+        // 5b: las salas nuevas siguen el ajuste general; su host lo cambia con /subidas.
         val room = Room(id, "", pass.id, cap, help = false)
         rooms[id] = room
         listener.roomCreated(id)
@@ -1111,7 +1112,7 @@ class ChatHub(
 
     private fun canCreate(pass: Pass) = allowRooms || pass.serverOwner
 
-    /** Una sala privada solo la ven su dueño, sus moderadores y quien ya entró con invitación. */
+    /** Una sala privada solo la ven su host, sus moderadores y quien ya entró con invitación. */
     private fun canSee(room: Room, pass: Pass): Boolean =
         !room.private || pass.id == room.ownerPassId || pass.id in room.mods || pass.id in room.admitted
 
@@ -1219,8 +1220,8 @@ class ChatHub(
         private val RESTORED_ID = Regex("^[A-Za-z0-9_-]{4,64}$")
         private val BRIDGE_ID = Regex("^[A-Za-z0-9_-]{8,64}$")
 
-        private const val ONLY_OWNER = "Solo el dueño de la sala puede hacer eso."
-        private const val ONLY_MODS = "Solo el dueño de la sala y sus moderadores pueden hacer eso."
+        private const val ONLY_OWNER = "Solo el host de la sala puede hacer eso."
+        private const val ONLY_MODS = "Solo el host de la sala y sus moderadores pueden hacer eso."
 
         private val OWNER_COMMANDS =
             setOf(

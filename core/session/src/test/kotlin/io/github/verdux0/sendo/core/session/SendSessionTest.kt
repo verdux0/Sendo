@@ -125,7 +125,7 @@ class SendSessionTest {
         // La sala principal usa la biblioteca de la sesión.
         assertEquals(servedLibrary, extras.roomLibrary("general"))
         assertNull(extras.roomLibrary("no-existe"))
-        // El dueño entra con su pase, que va en el fragmento del enlace.
+        // El host entra con su pase, que va en el fragmento del enlace.
         val url = (session.state.value as SessionState.Sharing).hostChatUrl!!
         assertTrue(url, url.startsWith("http://192.168.1.20:8080/s/tok#pase="))
         val sent = mutableListOf<String>()
@@ -446,7 +446,7 @@ class SendSessionTest {
         val sharing = session.state.value as SessionState.Sharing
         assertEquals("http://192.168.1.57:8080/s/tok", sharing.linkQr)
         assertEquals("192.168.1.57", sharing.net.ipv4.hostAddress)
-        // El dueño sigue con el mismo pase en la nueva dirección.
+        // El host sigue con el mismo pase en la nueva dirección.
         assertEquals("http://192.168.1.57:8080/s/tok#pase=$pass", sharing.hostChatUrl)
         assertFalse(netClosed)
         session.stop()

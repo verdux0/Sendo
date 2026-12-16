@@ -60,7 +60,7 @@ interface NearbyTransport {
 /**
  * Las balizas van como datos de servicio con un UUID propio, distinto del puente. Los detalles
  * viajan por un canal L2CAP sin emparejar y sin cifrar: el nombre y la gente son públicos y la
- * Wi-Fi solo se da si el dueño admite visitantes (es la misma que enseña su QR).
+ * Wi-Fi solo se da si el host admite visitantes (es la misma que enseña su QR).
  */
 class BleNearbyTransport(context: Context) : NearbyTransport {
     private val app = context.applicationContext

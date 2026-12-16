@@ -138,7 +138,7 @@ class MainActivity : ComponentActivity() {
         app.fileAccess.open(uris)
     }
 
-    /** Guarda una copia de un archivo subido por un visitante donde elija el dueño. */
+    /** Guarda una copia de un archivo subido por un visitante donde elija el host. */
     private suspend fun export(item: LibraryItem, target: Uri): Boolean = withContext(Dispatchers.IO) {
         runCatching {
             contentResolver.openOutputStream(target)?.use { out ->
@@ -328,7 +328,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        // v2, fase 4: historial. Lo que el dueño compartía antes en esta Wi-Fi y lo que ya no existe.
+        // v2, fase 4: historial. Lo que el host compartía antes en esta Wi-Fi y lo que ya no existe.
         val hostReshare by app.hostReshare.collectAsState()
         if (hostReshare > 0 && state is SessionState.Sharing) {
             ConfirmDialog(
@@ -823,7 +823,7 @@ class MainActivity : ComponentActivity() {
                     server = {
                         val owner = inheritedFrom
                         if (owner != null) {
-                            // Relevo (v2): este móvil solo sirve; los ajustes son del dueño.
+                            // Relevo (v2): este móvil solo sirve; los ajustes son del host.
                             HeirSettings(owner) {
                                 onCloseSettings()
                                 actions.onStop()
@@ -867,7 +867,7 @@ class MainActivity : ComponentActivity() {
                             if (others > 0) wifiChange = wanted to others else applyWifi(wanted)
                         }
                     },
-                    // Puente entre redes: solo el dueño, con chat y si el móvil puede.
+                    // Puente entre redes: solo el host, con chat y si el móvil puede.
                     bridge = if (inheritedFrom == null && sharing.hostChatUrl != null && bridgeUi.supported) {
                         { BridgeSection(bridgeUi.state, actions) }
                     } else {

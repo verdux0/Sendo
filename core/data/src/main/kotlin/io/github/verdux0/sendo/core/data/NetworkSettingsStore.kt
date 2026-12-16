@@ -6,7 +6,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-/** Lo que el dueño escribió para su red propia, tal cual. Vacío significa «al azar». */
+/** Lo que el host escribió para su red propia, tal cual. Vacío significa «al azar». */
 data class NetworkSettings(val name: String = "", val password: String = "")
 
 /**

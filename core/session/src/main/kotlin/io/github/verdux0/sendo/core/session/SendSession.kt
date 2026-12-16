@@ -113,7 +113,7 @@ class SendSession(
         .flatMapLatest { it?.uploadsAllowed ?: flowOf(false) }
         .stateIn(scope, SharingStarted.Eagerly, false)
 
-    /** Lo que hace el dueño en la app también cuenta como actividad para el apagado automático. */
+    /** Lo que hace el host en la app también cuenta como actividad para el apagado automático. */
     private val ownerActivity = MutableSharedFlow<Unit>(
         extraBufferCapacity = 1,
         onBufferOverflow = BufferOverflow.DROP_OLDEST,
@@ -135,7 +135,7 @@ class SendSession(
 
     /** En la red del local se ignora: allí todos pueden crear salas (R7-08). */
     fun setAllowRooms(allowed: Boolean) {
-        // v2: quien hereda el servidor no cambia los ajustes del dueño.
+        // v2: quien hereda el servidor no cambia los ajustes del host.
         val rooms = currentChat.value?.takeIf { !it.restored } ?: return
         rooms.hub.setAllowRooms(allowed || onLocalNetwork())
     }
@@ -161,7 +161,7 @@ class SendSession(
     private fun nearbyInfo(name: String, visitors: Boolean): NearbyInfo {
         val sharing = _state.value as? SessionState.Sharing
         val rooms = currentChat.value
-        // Quien hereda un servidor no abre la puerta: eso lo decide el dueño (v2, fase 4).
+        // Quien hereda un servidor no abre la puerta: eso lo decide el host (v2, fase 4).
         val open = visitors && rooms?.restored != true
         return NearbyInfo(
             name = name,
@@ -552,7 +552,7 @@ class SendSession(
     }
 
     /**
-     * Añade archivos del dueño a la sesión en curso, sin copiarlos; con [room], a la biblioteca de
+     * Añade archivos del host a la sesión en curso, sin copiarlos; con [room], a la biblioteca de
      * esa sala (v2: «Subir archivos» de su galería). Devuelve false si no hay sesión o sala.
      */
     fun addFiles(files: List<ServedFile>, room: String = ""): Boolean {
@@ -651,7 +651,7 @@ class SendSession(
     /**
      * Sigue los eventos del servidor hasta que caduca el enlace o pasan [idleMillis] sin actividad.
      * Cuenta como actividad cualquier evento (abrir la galería, bytes enviados, subidas) y lo que
-     * hace el dueño en la app.
+     * hace el host en la app.
      */
     private suspend fun follow(events: Flow<ServerEvent>, ends: Flow<EndReason>): EndReason = coroutineScope {
         val ticks = merge(events, ownerActivity, ends).produceIn(this)

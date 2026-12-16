@@ -77,7 +77,7 @@ class TransferContext(
  * - `GET /d/{token}/{id}`: un archivo, con rangos HTTP; `?inline=1` para verlo en la página, sin contar.
  * - `GET /t/{token}/{id}`: miniatura JPEG de una foto o un vídeo (v2); 404 si no tiene.
  * - `GET /zip/{token}`: todo en un ZIP al vuelo (B4-04).
- * - `POST /u/{token}?name=…&nick=…`: subida de un visitante, si el dueño lo permite (B4-05).
+ * - `POST /u/{token}?name=…&nick=…`: subida de un visitante, si el host lo permite (B4-05).
  * - `/ref/{token}/…`: archivos de otros móviles por referencia (v2), en [referenceRoutes].
  * Todo lo demás responde 404; un enlace caducado, 410.
  */
@@ -223,7 +223,7 @@ fun Application.transferModule(context: TransferContext) {
             val inline = call.request.queryParameters["inline"] == "1"
             val remote = item.file as? RemoteFile
             if (remote != null) {
-                // Por referencia (v2): si su dueño se fue, no está; si puede, directo a su móvil.
+                // Por referencia (v2): si su host se fue, no está; si puede, directo a su móvil.
                 if (!remote.sharer.present) {
                     call.respondText(
                         remote.sharer.nick + " se ha ido",
@@ -345,7 +345,7 @@ private suspend fun ApplicationCall.receiveUpload(context: TransferContext, libr
     } catch (e: UploadTooLargeException) {
         return reject(UploadRejection.TOO_LARGE)
     }
-    // Si el dueño apagó las subidas mientras llegaba el archivo, no se publica.
+    // Si el host apagó las subidas mientras llegaba el archivo, no se publica.
     if (!library.uploadsAllowed.value) {
         withContext(Dispatchers.IO) { target.delete() }
         return reject(UploadRejection.DISABLED)
