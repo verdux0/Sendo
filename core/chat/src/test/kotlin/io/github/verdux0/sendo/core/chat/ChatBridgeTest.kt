@@ -6,6 +6,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -51,7 +52,7 @@ class ChatBridgeTest {
         toB.receive(a.bridgeHello())
     }
 
-    private fun hub(name: String) = ChatHub(serverName = name).also { it.hostKey("dueño") }
+    private fun hub(name: String) = ChatHub(serverName = name).also { it.hostKey("host") }
 
     @Test
     fun bridgedRoomsShareMessagesBothWays() {
@@ -85,7 +86,7 @@ class ChatBridgeTest {
         leo.say("ayuda", "/crear #fotos")
         ana.say("fotos", "privado de momento")
         assertTrue(leo.texts("fotos").isEmpty())
-        // Hacen falta los dos dueños: cada uno decide sobre su sala.
+        // Hacen falta los dos hosts: cada uno decide sobre su sala.
         ana.say("fotos", "/puente si")
         ana.say("fotos", "aún no")
         assertTrue(leo.texts("fotos").isEmpty())
@@ -138,5 +139,104 @@ class ChatBridgeTest {
         assertTrue(leo.texts("secreta").isEmpty())
         ana.say("secreta", "/puente si")
         assertTrue(ana.inbox.last { it.str("t") == "error" }.str("text")!!.contains("privada"))
+    }
+
+    /**
+     * Como el puente de verdad: cada lado manda primero su saludo y todo llega en orden. Devuelve
+     * el corte de la unión (los dos lados se enteran).
+     */
+    private fun join(a: ChatHub, b: ChatHub): () -> Unit {
+        val queue = ArrayDeque<() -> Unit>()
+        var draining = false
+
+        // Cola en orden, como un flujo de bytes: lo que se manda al recibir va detrás.
+        fun deliver(step: () -> Unit) {
+            queue.addLast(step)
+            if (draining) return
+            draining = true
+            while (queue.isNotEmpty()) queue.removeFirst()()
+            draining = false
+        }
+        lateinit var toA: ChatLink
+        lateinit var toB: ChatLink
+        toA = a.attachBridge(send = {
+            deliver { toB.receive(it) }
+            true
+        }, close = {})
+        toB = b.attachBridge(send = {
+            deliver { toA.receive(it) }
+            true
+        }, close = {})
+        deliver { toB.receive(a.bridgeHello()) }
+        deliver { toA.receive(b.bridgeHello()) }
+        return {
+            toA.closed()
+            toB.closed()
+        }
+    }
+
+    /** Sin el freno de mensajes por persona: aquí una sola persona hace muchas cosas seguidas. */
+    private fun busyHub(name: String) =
+        ChatHub(serverName = name, limits = ChatLimits(burst = 100)).also { it.hostKey("host") }
+
+    private fun roomsOf(user: User) = user.inbox.last {
+        it.str("t") == "rooms"
+    }["list"]!!.jsonArray.map { it.jsonObject }
+
+    @Test
+    fun sharedRoomsOfTheOtherServerAppearAndLeaveWithTheUnion() {
+        val fiesta = busyHub("Fiesta")
+        val casa = busyHub("Casa")
+        fiesta.createHostRoom("general")
+        casa.createHostRoom("general")
+        val ana = User(fiesta, "ana")
+        ana.say("ayuda", "/crear juegos")
+        ana.say("juegos", "/puente si")
+        ana.say("ayuda", "/crear secreta")
+        val separate = join(fiesta, casa)
+        val leo = User(casa, "leo")
+        // En Casa sale #juegos, de Fiesta y de ana; #secreta no cruza.
+        val juegos = roomsOf(leo).firstOrNull { it.str("id") == "juegos" }
+        assertEquals("Fiesta", juegos?.str("origin"))
+        assertEquals("ana@Fiesta", juegos?.str("owner"))
+        assertTrue(roomsOf(leo).none { it.str("id") == "secreta" })
+        assertTrue("#general es de cada uno", roomsOf(leo).first { it.str("id") == "general" }.str("origin") == null)
+        // Lo que se dice en la copia llega a la sala de verdad, y al revés.
+        leo.join("juegos")
+        ana.join("juegos")
+        leo.say("juegos", "hola desde casa")
+        ana.say("juegos", "hola desde la fiesta")
+        assertEquals(listOf("leo@Casa> hola desde casa", "ana> hola desde la fiesta"), ana.texts("juegos"))
+        assertEquals(listOf("leo> hola desde casa", "ana@Fiesta> hola desde la fiesta"), leo.texts("juegos"))
+        // Una sala que deja de cruzar el puente se va del otro lado.
+        ana.say("ayuda", "/crear musica")
+        ana.say("musica", "/puente si")
+        assertTrue(roomsOf(leo).any { it.str("id") == "musica" })
+        ana.say("musica", "/puente no")
+        assertTrue(roomsOf(leo).none { it.str("id") == "musica" })
+        // Separarse: #juegos se va de Casa; lo que Fiesta dijo en #general de Casa se queda.
+        leo.join("general")
+        ana.join("general")
+        ana.say("general", "adios")
+        separate()
+        assertTrue(roomsOf(leo).none { it.str("id") == "juegos" })
+        assertEquals("closed", leo.inbox.last { it.str("t") == "left" }.str("reason"))
+        assertTrue(casa.snapshot().contains("ana@Fiesta"))
+        assertTrue(fiesta.roomIds().contains("juegos"))
+    }
+
+    @Test
+    fun roomsOfTheOtherServerNeverGoIntoTheRelayCopy() {
+        val fiesta = busyHub("Fiesta")
+        val casa = busyHub("Casa")
+        User(fiesta, "ana").apply {
+            say("ayuda", "/crear juegos")
+            say("juegos", "/puente si")
+        }
+        join(fiesta, casa)
+        assertTrue(casa.roomIds().contains("juegos"))
+        assertFalse(casa.uploadsAllowed("juegos"))
+        val copy = ChatHub().also { assertTrue(it.restore(casa.snapshot())) }
+        assertFalse(copy.roomIds().contains("juegos"))
     }
 }

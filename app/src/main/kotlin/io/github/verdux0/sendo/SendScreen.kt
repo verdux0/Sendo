@@ -1,15 +1,20 @@
 package io.github.verdux0.sendo
 
+import android.graphics.BitmapFactory
 import android.widget.Toast
 import androidx.activity.compose.LocalActivity
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,11 +24,15 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
@@ -40,22 +49,29 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -80,19 +96,32 @@ import io.github.verdux0.sendo.core.server.LibraryItem
 import io.github.verdux0.sendo.core.server.Owner
 import io.github.verdux0.sendo.core.server.ReceptorPage
 import io.github.verdux0.sendo.core.server.ServedFile
+import io.github.verdux0.sendo.core.server.Thumbnails
 import io.github.verdux0.sendo.core.session.BridgeState
 import io.github.verdux0.sendo.core.session.EndReason
+import io.github.verdux0.sendo.core.session.Resume
 import io.github.verdux0.sendo.core.session.SessionError
 import io.github.verdux0.sendo.core.session.SessionState
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withContext
 
 /** Lo que la pantalla puede pedir; lo resuelve [MainActivity]. */
 class SendActions(
     val onChoose: (SendMode) -> Unit,
     val onRetry: (List<ServedFile>, SendMode) -> Unit,
+    /** Reactivar el último servidor parado ([SendSession.resumable]) en la red [SendMode] (v2). */
+    val onResume: (SendMode) -> Unit,
+    /** Empezar de cero: se olvida el servidor parado. */
+    val onForgetResume: () -> Unit,
     val onCancelOffer: () -> Unit,
     val onNetworkChange: (NetworkSettings) -> Unit,
     val onAddFiles: () -> Unit,
+    /**
+     * «Subir archivos» desde la galería de una sala: el selector (o la cámara, según [ShareKind])
+     * y, sin copiarlos, a esa sala (v2).
+     */
+    val onAddFilesToRoom: (room: String, kind: ShareKind) -> Unit,
     val onRemove: (LibraryItem) -> Unit,
     val onSave: (LibraryItem) -> Unit,
     val onUploadsAllowed: (Boolean) -> Unit,
@@ -103,6 +132,8 @@ class SendActions(
     val onSettings: () -> Unit,
     val onBridge: (BridgeAction) -> Unit,
     val onBridgeStop: () -> Unit,
+    /** Volver a mirar la Wi-Fi actual (al entrar en «¿Dónde crearlo?»). */
+    val onCheckNetwork: () -> Unit,
 )
 
 /** Qué pide la tarjeta del puente: enseñar el QR, o leer el del otro con foto o de la galería. */
@@ -118,9 +149,11 @@ fun SendScreen(
     offer: SharedOffer?,
     network: NetworkSettings,
     profile: Profile,
-    chatReady: Boolean,
     version: String,
     notice: Int?,
+    here: Boolean,
+    checking: Boolean,
+    resumable: Resume?,
     actions: SendActions,
 ) {
     Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -131,9 +164,11 @@ fun SendScreen(
             offer,
             network,
             profile,
-            chatReady,
             version,
             notice,
+            here,
+            checking,
+            resumable,
             actions,
         )
     }
@@ -146,9 +181,11 @@ private fun ScreenContent(
     offer: SharedOffer?,
     network: NetworkSettings,
     profile: Profile,
-    chatReady: Boolean,
     version: String,
     notice: Int?,
+    here: Boolean,
+    checking: Boolean,
+    resumable: Resume?,
     actions: SendActions,
 ) {
     Column(
@@ -182,10 +219,10 @@ private fun ScreenContent(
             }
         }
         when (state) {
-            SessionState.Idle -> IdleContent(offer, network, profile, actions)
+            SessionState.Idle -> IdleContent(offer, network, profile, here, checking, resumable, actions)
             SessionState.StartingNetwork -> Text(stringResource(R.string.starting_network))
-            is SessionState.Sharing -> SharingContent(state, items, chatReady, actions)
-            is SessionState.Finished -> FinishedContent(state, actions)
+            is SessionState.Sharing -> SharingContent(state, items, actions)
+            is SessionState.Finished -> FinishedContent(state, resumable, actions)
             is SessionState.Failed -> FailedContent(state, actions)
         }
         Text(
@@ -197,10 +234,41 @@ private fun ScreenContent(
     }
 }
 
-/** Crear un servidor por pasos (C5-21): 1, el nombre; 2, en qué red. Luego, directo al panel. */
+/**
+ * Crear un servidor por pasos (v2, fase 1). 1: el nombre que ve la gente. 2: dónde. «En la red actual» solo si esta Wi-Fi no tiene servidor ([here]);
+ * «Crear mi red propia», siempre. Nombre y contraseña de la Wi-Fi propia solo se piden si Android
+ * deja elegirlos (17 o superior); si no, los pone el sistema y se ven al crearla.
+ */
 @Composable
-private fun IdleContent(offer: SharedOffer?, network: NetworkSettings, profile: Profile, actions: SendActions) {
+private fun IdleContent(
+    offer: SharedOffer?,
+    network: NetworkSettings,
+    profile: Profile,
+    here: Boolean,
+    checking: Boolean,
+    resumable: Resume?,
+    actions: SendActions,
+) {
     var step by rememberSaveable { mutableIntStateOf(1) }
+    // v2: al crear, si hay un servidor parado se pregunta antes si se quiere reactivar.
+    var resumeAsked by rememberSaveable { mutableStateOf(false) }
+    if (resumable != null && !resumeAsked) {
+        ResumeDialog(
+            resumable,
+            onResume = {
+                resumeAsked = true
+                actions.onResume(SendMode.of(resumable.mode))
+            },
+            onFresh = {
+                resumeAsked = true
+                actions.onForgetResume()
+            },
+            onDismiss = { resumeAsked = true },
+        )
+    }
+    // v2: cada vez que se entra en «¿Dónde crearlo?» se vuelve a mirar la red (y mientras se está
+    // aquí, la app sigue los cambios de Wi-Fi).
+    LaunchedEffect(step) { if (step == 2) actions.onCheckNetwork() }
     if (offer != null) {
         Text(
             pluralStringResource(R.plurals.shared_title, offer.files.size, offer.files.size),
@@ -212,6 +280,12 @@ private fun IdleContent(offer: SharedOffer?, network: NetworkSettings, profile: 
         }
     }
     if (step == 1) {
+        // El nombre que ve la gente, libre («server 1»); no es una dirección. Los enlaces y el QR van
+        // siempre por IP; `nombre.local` llegará como dirección opcional (fase 3).
+        val next = {
+            actions.onProfileChange(profile.copy(serverName = Names.cleanLine(profile.serverName, Names.SERVER_MAX)))
+            step = 2
+        }
         Text(stringResource(R.string.create_step1), style = MaterialTheme.typography.headlineSmall)
         OutlinedTextField(
             value = profile.serverName,
@@ -219,9 +293,11 @@ private fun IdleContent(offer: SharedOffer?, network: NetworkSettings, profile: 
             label = { Text(stringResource(R.string.server_name)) },
             placeholder = { Text(stringResource(R.string.server_name_placeholder)) },
             singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+            keyboardActions = KeyboardActions(onNext = { next() }),
             modifier = Modifier.fillMaxWidth(),
         )
-        Button(onClick = { step = 2 }, modifier = Modifier.fillMaxWidth().heightIn(min = BigButton)) {
+        Button(onClick = next, modifier = Modifier.fillMaxWidth().heightIn(min = BigButton)) {
             Text(stringResource(R.string.create_next))
         }
         if (offer == null) {
@@ -230,26 +306,48 @@ private fun IdleContent(offer: SharedOffer?, network: NetworkSettings, profile: 
             }
         }
     } else {
+        var ownOpen by rememberSaveable { mutableStateOf(false) }
         Text(stringResource(R.string.create_step2), style = MaterialTheme.typography.headlineSmall)
+        AnimatedVisibility(visible = checking && !here, enter = Appear, exit = Disappear) {
+            Text(
+                stringResource(R.string.create_checking_wifi),
+                style = MaterialTheme.typography.bodySmall,
+                color = SendoColors.Grey,
+            )
+        }
+        if (here) {
+            OutlinedButton(onClick = {
+                actions.onChoose(SendMode.SAME_WIFI)
+            }, modifier = Modifier.fillMaxWidth().heightIn(min = BigButton)) {
+                Text(stringResource(R.string.send_same_wifi))
+            }
+            Text(stringResource(R.string.send_same_wifi_hint), style = MaterialTheme.typography.bodySmall)
+        }
         Button(onClick = {
-            actions.onChoose(SendMode.OWN_NETWORK)
+            if (LocalOnlyHotspotSource.customSupported) ownOpen = !ownOpen else actions.onChoose(SendMode.OWN_NETWORK)
         }, modifier = Modifier.fillMaxWidth().heightIn(min = BigButton)) {
-            Text(stringResource(R.string.send_own_network))
+            Text(stringResource(R.string.create_own))
         }
         Text(stringResource(R.string.send_own_network_hint), style = MaterialTheme.typography.bodySmall)
-        OutlinedButton(onClick = {
-            actions.onChoose(SendMode.SAME_WIFI)
-        }, modifier = Modifier.fillMaxWidth().heightIn(min = BigButton)) {
-            Text(stringResource(R.string.send_same_wifi))
-        }
-        Text(stringResource(R.string.send_same_wifi_hint), style = MaterialTheme.typography.bodySmall)
-        var options by rememberSaveable { mutableStateOf(false) }
-        TextButton(onClick = { options = !options }, modifier = Modifier.heightIn(min = BigButton)) {
-            Text(stringResource(R.string.create_options) + if (options) " ▴" else " ▾")
-        }
-        if (options) {
-            NetworkCard(network, actions.onNetworkChange)
-            RouterCard(profile, actions.onProfileChange)
+        if (!LocalOnlyHotspotSource.customSupported) {
+            Text(stringResource(R.string.network_system_chooses), style = MaterialTheme.typography.bodySmall)
+        } else {
+            // Nombre y contraseña de la Wi-Fi propia: se despliegan bajo el botón.
+            AnimatedVisibility(visible = ownOpen, enter = Appear, exit = Disappear) {
+                Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                    val ok = remember(network) {
+                        HotspotCredentialRules.problems(network.name, network.password).isEmpty()
+                    }
+                    NetworkCard(network, actions.onNetworkChange)
+                    Button(
+                        onClick = { actions.onChoose(SendMode.OWN_NETWORK) },
+                        enabled = ok,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = BigButton),
+                    ) {
+                        Text(stringResource(R.string.create_own_go))
+                    }
+                }
+            }
         }
         TextButton(onClick = { step = 1 }, modifier = Modifier.heightIn(min = BigButton)) {
             Text(stringResource(R.string.create_back))
@@ -268,19 +366,7 @@ internal fun QrButton(onClick: () -> Unit) {
     val label = stringResource(R.string.qr_show)
     TextButton(onClick = onClick, modifier = Modifier.size(BigButton).semantics { contentDescription = label }) {
         val color = MaterialTheme.colorScheme.onBackground
-        Canvas(modifier = Modifier.size(24.dp)) {
-            val cell = size.width / 7f
-            fun finder(x: Float, y: Float) {
-                drawRect(color, Offset(x, y), Size(cell * 3, cell * 3), style = Stroke(cell * 0.8f))
-                drawRect(color, Offset(x + cell, y + cell), Size(cell, cell))
-            }
-            finder(0f, 0f)
-            finder(cell * 4, 0f)
-            finder(0f, cell * 4)
-            drawRect(color, Offset(cell * 4, cell * 4), Size(cell, cell))
-            drawRect(color, Offset(cell * 6, cell * 5), Size(cell, cell))
-            drawRect(color, Offset(cell * 5, cell * 6), Size(cell, cell))
-        }
+        Canvas(modifier = Modifier.size(24.dp)) { drawQrGlyph(color) }
     }
 }
 
@@ -308,6 +394,39 @@ internal fun QrDialog(state: SessionState.Sharing, onClose: () -> Unit) {
                 }
             }
             QrSection(state)
+        }
+    }
+}
+
+/**
+ * QR para que otro se una al servidor en el que estás de visita: el mismo enlace que abriste.
+ * La contraseña de la Wi-Fi no la sabe la app aquí; la página «¿Quieres que otro se una?» la da.
+ */
+@Composable
+internal fun VisitorQrDialog(link: String, onClose: () -> Unit) {
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .safeDrawingPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(R.string.qr_title),
+                    style = MaterialTheme.typography.headlineSmall,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = onClose, modifier = Modifier.heightIn(min = BigButton)) {
+                    Text(stringResource(R.string.qr_close))
+                }
+            }
+            FramedQr(text = link, size = 260.dp)
+            Text(stringResource(R.string.visitor_qr_hint), style = MaterialTheme.typography.bodyMedium)
         }
     }
 }
@@ -372,7 +491,7 @@ private fun NetworkFields(settings: NetworkSettings, onChange: (NetworkSettings)
 }
 
 @Composable
-private fun passwordProblemText(problem: CredentialProblem): String = when (problem) {
+internal fun passwordProblemText(problem: CredentialProblem): String = when (problem) {
     CredentialProblem.PASS_TOO_SHORT -> stringResource(R.string.network_password_short, HotspotCredentialRules.MIN_PASS)
     CredentialProblem.PASS_TOO_LONG -> stringResource(R.string.network_password_long, HotspotCredentialRules.MAX_PASS)
     CredentialProblem.PASS_WEAK -> stringResource(R.string.network_password_weak)
@@ -382,48 +501,12 @@ private fun passwordProblemText(problem: CredentialProblem): String = when (prob
 @Composable
 internal fun AllowRoomsRow(profile: Profile, onChange: (Profile) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(stringResource(R.string.allow_rooms), style = MaterialTheme.typography.titleSmall)
-            Text(stringResource(R.string.allow_rooms_hint), style = MaterialTheme.typography.bodySmall)
-        }
+        Text(
+            stringResource(R.string.allow_rooms),
+            style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier.weight(1f),
+        )
         Switch(checked = profile.allowRooms, onCheckedChange = { onChange(profile.copy(allowRooms = it)) })
-    }
-}
-
-/**
- * Wi-Fi del router (C5-12): con un router la red no la crea Sendo, así que no sabe su nombre ni su
- * contraseña. Si el dueño los escribe, la app y la página de ayuda enseñan su QR. Se guardan solo
- * en este móvil.
- */
-@Composable
-private fun RouterCard(profile: Profile, onChange: (Profile) -> Unit) {
-    var visible by rememberSaveable { mutableStateOf(false) }
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SectionTitle(stringResource(R.string.router_title))
-            Text(stringResource(R.string.router_explain), style = MaterialTheme.typography.bodySmall)
-            OutlinedTextField(
-                value = profile.routerSsid,
-                onValueChange = { onChange(profile.copy(routerSsid = it.take(HotspotCredentialRules.MAX_SSID_BYTES))) },
-                label = { Text(stringResource(R.string.router_ssid)) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedTextField(
-                value = profile.routerPassword,
-                onValueChange = { onChange(profile.copy(routerPassword = it.take(HotspotCredentialRules.MAX_PASS))) },
-                label = { Text(stringResource(R.string.router_password)) },
-                singleLine = true,
-                visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                trailingIcon = {
-                    TextButton(onClick = { visible = !visible }) {
-                        Text(stringResource(if (visible) R.string.hide else R.string.show))
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
     }
 }
 
@@ -440,45 +523,51 @@ private fun SecurityLine(security: WifiSecurity) {
 }
 
 @Composable
-private fun ColumnScope.SharingContent(
-    state: SessionState.Sharing,
-    items: List<LibraryItem>,
-    chatReady: Boolean,
-    actions: SendActions,
-) {
+private fun ColumnScope.SharingContent(state: SessionState.Sharing, items: List<LibraryItem>, actions: SendActions) {
     KeepScreenOn()
     state.fallbackFrom?.let {
         Text(stringResource(R.string.fallback_notice, networkErrorText(it)), color = MaterialTheme.colorScheme.error)
     }
     // Normalmente aquí ya se ven las salas (HostRooms); esto solo sale mientras arrancan.
-    if (!chatReady) Text(stringResource(R.string.starting_network))
+    if (state.hostChatUrl == null) Text(stringResource(R.string.starting_network))
     StatusLine(state, items)
 }
 
 /**
  * Bloque «Servidor» de Ajustes con el servidor en marcha (C5-22): quién crea salas, subidas de
- * visitantes, puente entre redes y «Detener».
+ * visitantes, modo estación y «Detener». El puente entre redes tiene su propia sección.
  */
 @Composable
 fun ColumnScope.ServerSettings(
     profile: Profile,
     uploadsAllowed: Boolean,
-    chatReady: Boolean,
-    bridge: BridgeUi,
     actions: SendActions,
+    /** Red del local (router y repetidores): todos crean salas, sin interruptor (R7-08). */
+    local: Boolean,
     onStop: () -> Unit,
 ) {
-    AllowRoomsRow(profile, actions.onProfileChange)
+    if (!local) AllowRoomsRow(profile, actions.onProfileChange)
+    // Modo estación (R7-09): un móvil fijo junto al router.
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(stringResource(R.string.allow_uploads), style = MaterialTheme.typography.titleSmall)
-            Text(stringResource(R.string.allow_uploads_hint), style = MaterialTheme.typography.bodySmall)
-        }
-        Switch(checked = uploadsAllowed, onCheckedChange = actions.onUploadsAllowed)
+        Text(
+            stringResource(R.string.station),
+            style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier.weight(1f),
+        )
+        Switch(
+            checked = profile.station,
+            onCheckedChange = { actions.onProfileChange(profile.copy(station = it)) },
+        )
     }
-    if (chatReady && bridge.supported) {
-        HorizontalDivider()
-        BridgeSection(bridge.state, actions)
+    if (profile.station) StationBattery()
+    VisitorsRow(profile.allowVisitors) { actions.onProfileChange(profile.copy(allowVisitors = it)) }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+            stringResource(R.string.allow_uploads),
+            style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier.weight(1f),
+        )
+        Switch(checked = uploadsAllowed, onCheckedChange = actions.onUploadsAllowed)
     }
     HorizontalDivider()
     OutlinedButton(
@@ -502,7 +591,8 @@ fun HostRooms(
     profile: Profile,
     actions: SendActions,
 ) {
-    KeepScreenOn()
+    // En modo estación la pantalla se puede apagar: el servicio mantiene el servidor (R7-09).
+    if (!profile.station) KeepScreenOn()
     var showQr by rememberSaveable { mutableStateOf(false) }
     var showUploads by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
@@ -514,6 +604,7 @@ fun HostRooms(
         url = url,
         onClose = null,
         title = profile.serverName.ifBlank { ChatHub.DEFAULT_SERVER_NAME },
+        onShareFiles = { _, room, _, kind -> actions.onAddFilesToRoom(room, kind) },
     ) {
         UploadsButton(state.uploadsReceived, onClick = { showUploads = true })
         QrButton(onClick = { showQr = true })
@@ -554,7 +645,7 @@ internal fun UploadsButton(count: Int, onClick: () -> Unit) {
     }
 }
 
-/** Archivos del servidor: lo que han subido los visitantes y «Subir archivos» del dueño. */
+/** Archivos del servidor: lo que han subido los visitantes y «Subir archivos» del host. */
 @Composable
 internal fun UploadsDialog(
     state: SessionState.Sharing,
@@ -563,50 +654,53 @@ internal fun UploadsDialog(
     onClose: () -> Unit,
 ) {
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(
+        // v2: lista perezosa: con muchos archivos solo se dibujan (y piden miniatura) los que se ven.
+        LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
-                .safeDrawingPadding()
-                .verticalScroll(rememberScrollState())
-                .padding(24.dp),
+                .safeDrawingPadding(),
+            contentPadding = PaddingValues(24.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    stringResource(R.string.uploads_title),
-                    style = MaterialTheme.typography.headlineSmall,
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(onClick = onClose, modifier = Modifier.heightIn(min = BigButton)) {
-                    Text(stringResource(R.string.qr_close))
-                }
-            }
-            Text(
-                pluralStringResource(R.plurals.uploads_by_visitors, state.uploadsReceived, state.uploadsReceived),
-                style = MaterialTheme.typography.titleMedium,
-            )
-            Button(onClick = actions.onAddFiles, modifier = Modifier.fillMaxWidth().heightIn(min = BigButton)) {
-                Text(stringResource(R.string.add_files))
-            }
-            SectionTitle(pluralStringResource(R.plurals.library_title, items.size, items.size))
+            item { UploadsHeader(state, items.size, actions, onClose) }
             if (items.isEmpty()) {
-                Text(stringResource(R.string.library_empty), style = MaterialTheme.typography.bodyMedium)
+                item { Text(stringResource(R.string.library_empty), style = MaterialTheme.typography.bodyMedium) }
             }
-            items.forEach { LibraryRow(it, actions) }
+            items(items, key = { it.id }) { LibraryRow(it, actions) }
         }
     }
 }
 
-/** C5-09: une este chat con el de otro Sendo cercano por Bluetooth. */
+@Composable
+private fun UploadsHeader(state: SessionState.Sharing, count: Int, actions: SendActions, onClose: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(R.string.uploads_title),
+                style = MaterialTheme.typography.headlineSmall,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onClose, modifier = Modifier.heightIn(min = BigButton)) {
+                Text(stringResource(R.string.qr_close))
+            }
+        }
+        Text(
+            pluralStringResource(R.plurals.uploads_by_visitors, state.uploadsReceived, state.uploadsReceived),
+            style = MaterialTheme.typography.titleMedium,
+        )
+        Button(onClick = actions.onAddFiles, modifier = Modifier.fillMaxWidth().heightIn(min = BigButton)) {
+            Text(stringResource(R.string.add_files))
+        }
+        SectionTitle(pluralStringResource(R.plurals.library_title, count, count))
+    }
+}
+
+/** C5-09: une este chat con el de otro Sendo cercano por Bluetooth (Ajustes › Puente entre redes). */
 @Composable
 internal fun ColumnScope.BridgeSection(state: BridgeState, actions: SendActions) {
-    SectionTitle(stringResource(R.string.bridge_section))
     when (state) {
-        BridgeState.Off -> {
-            Text(stringResource(R.string.bridge_explain), style = MaterialTheme.typography.bodyMedium)
-            BridgeButtons(actions)
-        }
+        BridgeState.Off -> BridgeButtons(actions)
 
         is BridgeState.Hosting -> {
             Text(stringResource(R.string.bridge_hosting), style = MaterialTheme.typography.bodyMedium)
@@ -697,25 +791,69 @@ private fun StatusLine(state: SessionState.Sharing, items: List<LibraryItem>) {
 @Composable
 private fun LibraryRow(item: LibraryItem, actions: SendActions) {
     Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                item.file.name,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            val owner = when (val o = item.owner) {
-                Owner.Host -> stringResource(R.string.owner_you)
-                is Owner.Visitor -> stringResource(R.string.owner_visitor, o.nickname)
+        Row(modifier = Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Thumbnail(item)
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                FileName(item, MaterialTheme.typography.titleMedium)
+                LibraryDetails(item, actions)
             }
-            val size = item.file.size?.let(ReceptorPage::humanSize) ?: stringResource(R.string.size_unknown)
-            Text("$size · $owner", style = MaterialTheme.typography.bodySmall)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (item.owner is Owner.Visitor) {
-                    TextButton(onClick = { actions.onSave(item) }) { Text(stringResource(R.string.save)) }
-                }
-                TextButton(onClick = { actions.onRemove(item) }) { Text(stringResource(R.string.remove)) }
+        }
+    }
+}
+
+/**
+ * Nombre en una línea (v2): si lo puso el sistema (IMG_2026…), recortado con «…»; si lo escribió
+ * alguien, entero y se desliza con el dedo.
+ */
+@Composable
+private fun FileName(item: LibraryItem, style: TextStyle) {
+    if (item.autoName) {
+        Text(item.file.name, style = style, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+    } else {
+        Text(
+            item.file.name,
+            style = style,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+        )
+    }
+}
+
+/** Miniatura cuadrada de fotos y vídeos (como en la galería); el resto, sin imagen. */
+@Composable
+private fun Thumbnail(item: LibraryItem) {
+    val image by produceState<ImageBitmap?>(null, item.id) {
+        value = AppThumbnails.of(item)?.let { bytes ->
+            withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }
+        }
+    }
+    val shown = image ?: return
+    Image(
+        bitmap = shown,
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        modifier = Modifier.size(64.dp).clip(RoundedCornerShape(10.dp)),
+    )
+}
+
+/** Miniaturas de la lista de la app: las mismas reglas y caché que las de la galería. */
+private val AppThumbnails = Thumbnails()
+
+@Composable
+private fun LibraryDetails(item: LibraryItem, actions: SendActions) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        val owner = when (val o = item.owner) {
+            Owner.Host -> stringResource(R.string.owner_you)
+            is Owner.Visitor -> stringResource(R.string.owner_visitor, o.nickname)
+        }
+        val size = item.file.size?.let(ReceptorPage::humanSize) ?: stringResource(R.string.size_unknown)
+        Text("$size · $owner", style = MaterialTheme.typography.bodySmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (item.owner is Owner.Visitor) {
+                TextButton(onClick = { actions.onSave(item) }) { Text(stringResource(R.string.save)) }
             }
+            TextButton(onClick = { actions.onRemove(item) }) { Text(stringResource(R.string.remove)) }
         }
     }
 }
@@ -756,28 +894,69 @@ private fun ColumnScope.QrSection(state: SessionState.Sharing) {
     }
 }
 
+/** «¿Reactivar el servidor anterior?» al crear uno (v2): qué vuelve y qué no. */
 @Composable
-private fun FinishedContent(state: SessionState.Finished, actions: SendActions) {
-    val text = if (state.reason == EndReason.IDLE) R.string.finished_idle else R.string.error_expired
+private fun ResumeDialog(resumable: Resume, onResume: () -> Unit, onFresh: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.resume_title, resumable.name)) },
+        text = { Text(resumeSummary(resumable)) },
+        confirmButton = { Button(onClick = onResume) { Text(stringResource(R.string.resume_yes)) } },
+        dismissButton = { TextButton(onClick = onFresh) { Text(stringResource(R.string.resume_fresh)) } },
+    )
+}
+
+/** Lo que vuelve al reactivar: salas, archivos y el mismo enlace; las subidas de otros no. */
+@Composable
+private fun resumeSummary(resumable: Resume): String = listOfNotNull(
+    resumable.rooms.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.resume_rooms, it, it) },
+    resumable.files.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.resume_files, it, it) },
+    stringResource(R.string.resume_hint),
+).joinToString("\n")
+
+@Composable
+private fun FinishedContent(state: SessionState.Finished, resumable: Resume?, actions: SendActions) {
+    val text = when (state.reason) {
+        EndReason.IDLE -> R.string.finished_idle
+        EndReason.NETWORK_LOST -> R.string.finished_network_lost
+        EndReason.YIELDED -> R.string.local_yielded
+        EndReason.EXPIRED -> R.string.error_expired
+    }
     Text(stringResource(text))
     if (state.completedDownloads > 0) {
         Text(pluralStringResource(R.plurals.downloads_count, state.completedDownloads, state.completedDownloads))
     }
-    Button(onClick = actions.onStop, modifier = Modifier.fillMaxWidth().heightIn(min = BigButton)) {
-        Text(stringResource(R.string.start_again))
+    // v2: el servidor parado se puede reactivar tal como estaba.
+    if (resumable != null) {
+        Text(resumeSummary(resumable), style = MaterialTheme.typography.bodySmall)
+        Button(
+            onClick = { actions.onResume(SendMode.of(resumable.mode)) },
+            modifier = Modifier.fillMaxWidth().heightIn(min = BigButton),
+        ) {
+            Text(stringResource(R.string.resume_yes))
+        }
+        OutlinedButton(onClick = actions.onStop, modifier = Modifier.fillMaxWidth().heightIn(min = BigButton)) {
+            Text(stringResource(R.string.start_again))
+        }
+    } else {
+        Button(onClick = actions.onStop, modifier = Modifier.fillMaxWidth().heightIn(min = BigButton)) {
+            Text(stringResource(R.string.start_again))
+        }
     }
 }
 
 @Composable
 private fun FailedContent(state: SessionState.Failed, actions: SendActions) {
     Text(failureText(state.reason))
+    // Si se intentaba reactivar, el reintento también reactiva (lo guardado sigue ahí).
+    val retry = { mode: SendMode -> if (state.resuming) actions.onResume(mode) else actions.onRetry(state.files, mode) }
     Button(onClick = {
-        actions.onRetry(state.files, SendMode.SAME_WIFI)
+        retry(SendMode.SAME_WIFI)
     }, modifier = Modifier.fillMaxWidth().heightIn(min = BigButton)) {
         Text(stringResource(R.string.retry_same_wifi))
     }
     OutlinedButton(
-        onClick = { actions.onRetry(state.files, SendMode.OWN_NETWORK) },
+        onClick = { retry(SendMode.OWN_NETWORK) },
         modifier = Modifier.fillMaxWidth().heightIn(min = BigButton),
     ) {
         Text(stringResource(R.string.retry_own_network))
@@ -808,7 +987,7 @@ private fun networkErrorText(cause: Throwable?): String = when (cause) {
 
 /** Título de sección con el rombo verde. */
 @Composable
-private fun SectionTitle(text: String) {
+internal fun SectionTitle(text: String) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         SectionMark()
         Text(text, style = MaterialTheme.typography.titleMedium)
@@ -820,7 +999,7 @@ private fun SectionTitle(text: String) {
  * muchas cámaras leen mal los códigos claros sobre fondo oscuro.
  */
 @Composable
-private fun FramedQr(text: String, size: Dp, modifier: Modifier = Modifier) {
+internal fun FramedQr(text: String, size: Dp, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .border(1.dp, SendoColors.GreenDark, RoundedCornerShape(22.dp))
@@ -860,7 +1039,7 @@ internal fun KeepScreenOn() {
 
 /** Sube el brillo de esta ventana al máximo mientras se muestran los códigos (S4-02). */
 @Composable
-private fun MaxBrightness() {
+internal fun MaxBrightness() {
     val activity = LocalActivity.current
     DisposableEffect(activity) {
         val window = activity?.window

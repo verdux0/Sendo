@@ -1,8 +1,13 @@
 package io.github.verdux0.sendo.core.server
 
+import android.annotation.TargetApi
 import android.content.ContentResolver
+import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Build
+import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
+import android.util.Size
 import java.io.FileInputStream
 import java.io.IOException
 import java.io.InputStream
@@ -18,6 +23,13 @@ class ContentUriFile(
     override val size: Long?,
     override val mime: String,
 ) : ServedFile {
+
+    /** Miniatura que ya tiene el sistema (fotos y vídeos, girada como toca), Android 10 o superior. */
+    @TargetApi(Build.VERSION_CODES.Q)
+    fun systemThumbnail(px: Int): Bitmap = resolver.loadThumbnail(uri, Size(px, px), null)
+
+    /** Descriptor del archivo, para quien lo lee a saltos (la portada de un audio). Quien llama lo cierra. */
+    fun openDescriptor(): ParcelFileDescriptor? = resolver.openFileDescriptor(uri, "r")
 
     override fun openAt(offset: Long): InputStream {
         val afd = resolver.openAssetFileDescriptor(uri, "r")

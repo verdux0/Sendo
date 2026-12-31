@@ -1,12 +1,17 @@
 package io.github.verdux0.sendo.core.session
 
 import io.github.verdux0.sendo.core.network.Announcement
+import io.github.verdux0.sendo.core.network.DiscoveryRules
 import io.github.verdux0.sendo.core.network.FoundServer
+import io.github.verdux0.sendo.core.network.InterfaceAddress
 import io.github.verdux0.sendo.core.network.LocalNetwork
 import io.github.verdux0.sendo.core.network.NetError
 import io.github.verdux0.sendo.core.network.NetMode
+import io.github.verdux0.sendo.core.network.NetWatch
 import io.github.verdux0.sendo.core.network.NetworkSource
+import io.github.verdux0.sendo.core.network.SendoBeacon
 import io.github.verdux0.sendo.core.network.ServerDiscovery
+import io.github.verdux0.sendo.core.server.Beacon
 import io.github.verdux0.sendo.core.server.Owner
 import io.github.verdux0.sendo.core.server.ServedFile
 import io.github.verdux0.sendo.core.server.ServerEvent
@@ -64,11 +69,19 @@ class SendSessionTest {
             library: SharedLibrary,
             ttlMillis: Long?,
             extras: ServerExtras,
+            token: String?,
         ): ServerHandle {
             servedLibrary = library
             servedExtras = extras
             return ServerHandle("http://192.168.1.20:8080/s/tok", "tok", events, stop = { serverStopped = true })
         }
+    }
+
+    private val hotspotNet = object : NetworkSource {
+        override val mode = NetMode.HOTSPOT_LOCAL
+
+        override suspend fun acquire() =
+            LocalNetwork(NetMode.HOTSPOT_LOCAL, "Sendo-1", "clave", ip, close = { netClosed = true })
     }
 
     private fun failing(mode: NetMode, error: () -> Throwable) = object : NetworkSource {
@@ -112,8 +125,8 @@ class SendSessionTest {
         // La sala principal usa la biblioteca de la sesión.
         assertEquals(servedLibrary, extras.roomLibrary("general"))
         assertNull(extras.roomLibrary("no-existe"))
-        // El dueño entra con su pase, que va en el fragmento del enlace.
-        val url = session.hostChatUrl.value!!
+        // El host entra con su pase, que va en el fragmento del enlace.
+        val url = (session.state.value as SessionState.Sharing).hostChatUrl!!
         assertTrue(url, url.startsWith("http://192.168.1.20:8080/s/tok#pase="))
         val sent = mutableListOf<String>()
         val visitor = chat.open(send = {
@@ -133,7 +146,7 @@ class SendSessionTest {
         assertTrue(join.linkQrSvg.startsWith("<svg"))
 
         session.stop()
-        assertNull(session.hostChatUrl.value)
+        assertEquals(SessionState.Idle, session.state.value)
         assertNull(extras.roomLibrary("fotos"))
     }
 
@@ -150,10 +163,21 @@ class SendSessionTest {
 
             override fun browse() = found
         }
-        val session = SendSession(backgroundScope, network, server, uploadDir, discovery = discovery, clock = { 500 })
+        // En un punto Wi-Fi propio no se cede el sitio: solo se pasa la #ayuda al más antiguo.
+        val session =
+            SendSession(
+                backgroundScope,
+                hotspotNet,
+                server,
+                uploadDir,
+                discovery = discovery,
+                finder = finderOf(discovery) { found.value },
+                clock = { 500 },
+            )
         session.start(emptyList(), chat = ChatOptions(hostNick = "verdu", serverName = "Fiesta"))
         runCurrent()
         assertEquals(Announcement("Fiesta", "192.168.1.20", 8080, "/s/tok", 500), announced.single())
+        assertEquals(Beacon("Fiesta", "/s/tok", 500), servedExtras!!.beacon())
         val extras = servedExtras!!
         assertNull(extras.directory().helpAt)
         found.value = listOf(FoundServer("Casa", "http://192.168.1.30:8080/s/otro", 100))
@@ -207,6 +231,127 @@ class SendSessionTest {
     }
 
     @Test
+    fun restartingWaitsForTheOldSessionToCloseFirst() = runTest {
+        val steps = mutableListOf<String>()
+        val ordered = object : TransferServer {
+            override suspend fun start(
+                host: Inet4Address,
+                library: SharedLibrary,
+                ttlMillis: Long?,
+                extras: ServerExtras,
+                token: String?,
+            ): ServerHandle {
+                steps += "start"
+                return ServerHandle("http://192.168.1.20:8080/s/tok", "tok", events, stop = { steps += "stop" })
+            }
+        }
+        val session = SendSession(backgroundScope, network, ordered, uploadDir, ttlMillis = 60_000)
+        session.start(chat = ChatOptions(hostNick = "verdu", serverName = "Fiesta"))
+        runCurrent()
+        session.start(chat = ChatOptions(hostNick = "verdu", serverName = "Fiesta"))
+        advanceTimeBy(5_000)
+        runCurrent()
+        assertEquals(listOf("start", "stop", "start"), steps)
+        assertTrue((session.state.value as SessionState.Sharing).hostChatUrl != null)
+    }
+
+    @Test
+    fun stoppedServerCanBeResumedWithSameLinkChatAndHostFiles() = runTest {
+        val tokens = mutableListOf<String?>()
+        val remembering = object : TransferServer {
+            override suspend fun start(
+                host: Inet4Address,
+                library: SharedLibrary,
+                ttlMillis: Long?,
+                extras: ServerExtras,
+                token: String?,
+            ): ServerHandle {
+                tokens += token
+                servedLibrary = library
+                servedExtras = extras
+                val t = token ?: "tok"
+                return ServerHandle("http://192.168.1.20:8080/s/$t", t, events, stop = {})
+            }
+        }
+        val session = SendSession(backgroundScope, network, remembering, uploadDir, ttlMillis = 60_000)
+        session.start(listOf(foto), chat = ChatOptions(hostNick = "verdu", serverName = "Fiesta"))
+        runCurrent()
+        val hostUrl = (session.state.value as SessionState.Sharing).hostChatUrl!!
+        val chat = servedExtras!!.chat!!
+        val visitor = chat.open(send = { true }, close = {})
+        visitor.receive("{\"t\":\"hello\",\"nick\":\"ana\"}")
+        visitor.receive("{\"t\":\"say\",\"room\":\"ayuda\",\"text\":\"/crear fotos\"}")
+        visitor.receive("{\"t\":\"say\",\"room\":\"fotos\",\"text\":\"hola a todos\"}")
+        assertTrue(session.addFiles(listOf(file("sala.jpg")), room = "fotos"))
+        // Una subida de un visitante no vuelve al reactivar.
+        servedLibrary!!.add(UploadedFile(uploadDir.resolve("x"), "subida.jpg", "image/jpeg"), Owner.Visitor("ana"))
+        assertNull(session.resumable.value)
+
+        session.stop()
+        val saved = session.resumable.value!!
+        assertEquals("Fiesta", saved.name)
+        assertEquals(NetMode.SAME_WIFI, saved.mode)
+        assertEquals(2, saved.rooms)
+        assertEquals(2, saved.files)
+
+        session.start(
+            chat = ChatOptions(hostNick = "verdu", serverName = "Fiesta"),
+            resume = saved,
+        )
+        runCurrent()
+        // Se usa una vez: ya no queda nada guardado.
+        assertNull(session.resumable.value)
+        assertEquals(listOf(null, "tok"), tokens)
+        val sharing = session.state.value as SessionState.Sharing
+        // Mismo enlace y mismo pase de host; sigue siendo el host, no un heredero.
+        assertEquals(hostUrl, sharing.hostChatUrl)
+        assertNull(sharing.inheritedFrom)
+        assertEquals(listOf("foto.jpg"), session.items.value.map { it.file.name })
+        val extras = servedExtras!!
+        assertEquals(listOf("sala.jpg"), extras.roomLibrary("fotos")!!.items.value.map { it.file.name })
+        val sent = mutableListOf<String>()
+        val back = extras.chat!!.open(send = {
+            sent += it
+            true
+        }, close = {})
+        back.receive("{\"t\":\"hello\",\"nick\":\"luis\"}")
+        back.receive("{\"t\":\"join\",\"room\":\"fotos\"}")
+        assertTrue(sent.joinToString().contains("hola a todos"))
+        session.stop()
+    }
+
+    @Test
+    fun startingFromScratchForgetsTheStoppedServer() = runTest {
+        val session = SendSession(backgroundScope, network, server, uploadDir, ttlMillis = 60_000)
+        session.start(chat = ChatOptions(hostNick = "verdu"))
+        runCurrent()
+        session.stop()
+        assertTrue(session.resumable.value != null)
+        session.start(chat = ChatOptions(hostNick = "verdu"))
+        runCurrent()
+        session.stop()
+        // Se guarda solo el último: el de cero ha sustituido al anterior.
+        val saved = session.resumable.value!!
+        session.forgetResumable()
+        assertNull(session.resumable.value)
+        assertTrue(saved.files == 0)
+    }
+
+    @Test
+    fun failedResumeKeepsTheSavedServerToRetry() = runTest {
+        val session = SendSession(backgroundScope, network, server, uploadDir, ttlMillis = 60_000)
+        session.start(listOf(foto))
+        runCurrent()
+        session.stop()
+        val saved = session.resumable.value!!
+        session.start(sources = listOf(failing(NetMode.SAME_WIFI) { NetError.NoNetwork() }), resume = saved)
+        runCurrent()
+        val failed = session.state.value as SessionState.Failed
+        assertTrue(failed.resuming)
+        assertEquals(saved, session.resumable.value)
+    }
+
+    @Test
     fun uploadsCannotBeAllowedWithoutFolder() = runTest {
         val session = SendSession(backgroundScope, network, server, uploadDir = null)
         session.start()
@@ -237,6 +382,7 @@ class SendSessionTest {
                 library: SharedLibrary,
                 ttlMillis: Long?,
                 extras: ServerExtras,
+                token: String?,
             ): ServerHandle = kotlinx.coroutines.awaitCancellation()
         }
         val session = SendSession(backgroundScope, network, stuck)
@@ -351,5 +497,198 @@ class SendSessionTest {
         advanceTimeBy(10 * 60_000L + 1)
         runCurrent()
         assertEquals(SessionState.Finished(EndReason.IDLE, 0), session.state.value)
+    }
+
+    // ---------------------------------------------------------------- R7-01: vigilar la red
+
+    private class MovingServer : TransferServer {
+        val started = mutableListOf<Pair<String, String?>>()
+        var stopped = 0
+
+        override suspend fun start(
+            host: Inet4Address,
+            library: SharedLibrary,
+            ttlMillis: Long?,
+            extras: ServerExtras,
+            token: String?,
+        ): ServerHandle {
+            started += host.hostAddress!! to token
+            val t = token ?: "tok"
+            return ServerHandle("http://${host.hostAddress}:8080/s/$t", t, MutableSharedFlow(), stop = { stopped++ })
+        }
+    }
+
+    private fun wlan(address: String) = InterfaceAddress("wlan0", InetAddress.getByName(address) as Inet4Address)
+
+    @Test
+    fun newAddressRestartsTheServerWithTheSameToken() = runTest {
+        var seen = listOf(wlan("192.168.1.20"))
+        val moving = MovingServer()
+        val session = SendSession(backgroundScope, network, moving, uploadDir, interfaces = { seen })
+        session.start(chat = ChatOptions(hostNick = "ana", serverName = "Bar"))
+        runCurrent()
+        val pass = (session.state.value as SessionState.Sharing).hostChatUrl!!.substringAfter("#pase=")
+
+        seen = listOf(wlan("192.168.1.57"))
+        // Un solo vistazo raro no basta: hacen falta dos seguidos.
+        advanceTimeBy(NetWatch.INTERVAL_MILLIS + 1)
+        runCurrent()
+        assertEquals(1, moving.started.size)
+        advanceTimeBy(NetWatch.INTERVAL_MILLIS)
+        runCurrent()
+
+        assertEquals(listOf("192.168.1.20" to null, "192.168.1.57" to "tok"), moving.started)
+        assertEquals(1, moving.stopped)
+        val sharing = session.state.value as SessionState.Sharing
+        assertEquals("http://192.168.1.57:8080/s/tok", sharing.linkQr)
+        assertEquals("192.168.1.57", sharing.net.ipv4.hostAddress)
+        // El host sigue con el mismo pase en la nueva dirección.
+        assertEquals("http://192.168.1.57:8080/s/tok#pase=$pass", sharing.hostChatUrl)
+        assertFalse(netClosed)
+        session.stop()
+    }
+
+    @Test
+    fun lostNetworkEndsTheSessionInsteadOfHanging() = runTest {
+        var seen = listOf(wlan("192.168.1.20"))
+        val session = SendSession(backgroundScope, network, server, uploadDir, interfaces = { seen })
+        session.start(listOf(foto))
+        runCurrent()
+        seen = emptyList()
+        advanceTimeBy(2 * NetWatch.INTERVAL_MILLIS + 1)
+        runCurrent()
+        assertEquals(SessionState.Finished(EndReason.NETWORK_LOST, 0), session.state.value)
+        assertTrue(serverStopped)
+        assertTrue(netClosed)
+    }
+
+    @Test
+    fun hotspotStoppedBySystemEndsTheSession() = runTest {
+        val stopped = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+        val hotspot = object : NetworkSource {
+            override val mode = NetMode.HOTSPOT_LOCAL
+
+            override suspend fun acquire() = LocalNetwork(NetMode.HOTSPOT_LOCAL, "Sendo-1", "clave", ip, close = {
+                netClosed = true
+            }, stopped = stopped)
+        }
+        val session = SendSession(backgroundScope, hotspot, server, uploadDir)
+        session.start(listOf(foto))
+        runCurrent()
+        assertTrue(session.state.value is SessionState.Sharing)
+        stopped.tryEmit(Unit)
+        runCurrent()
+        assertEquals(SessionState.Finished(EndReason.NETWORK_LOST, 0), session.state.value)
+        assertTrue(netClosed)
+    }
+
+    // ---------------------------------------------------------------- R7-07: un servidor por red del local
+
+    private fun discoveryOf(found: MutableStateFlow<List<FoundServer>>) = object : ServerDiscovery {
+        override fun announce(announcement: Announcement) = AutoCloseable {}
+
+        override fun browse() = found
+    }
+
+    /** Un buscador con [found] por mDNS, y cuyo `/sendo` de mentira contesta por cada uno de [answering]. */
+    private fun finderOf(discovery: ServerDiscovery, answering: () -> List<FoundServer>) =
+        ServerFinder(discovery) { url ->
+            answering().firstOrNull {
+                SendoBeacon.url(DiscoveryRules.serverLink(it.link)!!.host, DiscoveryRules.serverLink(it.link)!!.port) ==
+                    url
+            }
+                ?.let {
+                    "{\"n\":\"${it.name}\",\"p\":\"/s/${DiscoveryRules.serverLink(
+                        it.link,
+                    )!!.token}\",\"t\":${it.since}}"
+                }
+        }
+
+    @Test
+    fun aNewLocalServerYieldsEvenWhenTheRouterBlocksMdns() = runTest {
+        // Nadie se anuncia por mDNS, pero el barrido de la subred encuentra al más antiguo.
+        val older = FoundServer("Carlos", "http://192.168.1.30:8080/s/carlos", 900)
+        var now = 1_000L
+        val session = SendSession(
+            backgroundScope,
+            network,
+            server,
+            uploadDir,
+            finder = finderOf(ServerDiscovery.None) { listOf(older) },
+            clock = { now },
+        )
+        session.start(chat = ChatOptions(hostNick = "bruno", serverName = "Bruno"))
+        now += 5_000
+        runCurrent()
+        assertEquals(SessionState.Finished(EndReason.YIELDED, 0, older.link), session.state.value)
+    }
+
+    @Test
+    fun aNewLocalServerYieldsToAnOlderOne() = runTest {
+        val found = MutableStateFlow<List<FoundServer>>(emptyList())
+        var now = 1_000L
+        val session =
+            SendSession(
+                backgroundScope,
+                network,
+                server,
+                uploadDir,
+                discovery = discoveryOf(found),
+                finder = finderOf(discoveryOf(found)) { found.value },
+                clock = { now },
+            )
+        session.start(chat = ChatOptions(hostNick = "bruno", serverName = "Bruno"))
+        runCurrent()
+        now += 5_000
+        found.value = listOf(FoundServer("Carlos", "http://192.168.1.30:8080/s/carlos", 900))
+        runCurrent()
+        assertEquals(
+            SessionState.Finished(EndReason.YIELDED, 0, "http://192.168.1.30:8080/s/carlos"),
+            session.state.value,
+        )
+        // Antes de apagar, las páginas reciben el aviso de cierre (R7-12).
+        advanceTimeBy(1_000)
+        assertTrue(serverStopped)
+    }
+
+    @Test
+    fun aLocalServerThatHasBeenRunningForAWhileDoesNotYield() = runTest {
+        val found = MutableStateFlow<List<FoundServer>>(emptyList())
+        var now = 1_000L
+        val session =
+            SendSession(
+                backgroundScope,
+                network,
+                server,
+                uploadDir,
+                discovery = discoveryOf(found),
+                finder = finderOf(discoveryOf(found)) { found.value },
+                clock = { now },
+            )
+        session.start(chat = ChatOptions(hostNick = "bruno", serverName = "Bruno"))
+        runCurrent()
+        now += SendSession.YIELD_WINDOW_MILLIS
+        found.value = listOf(FoundServer("Carlos", "http://192.168.1.30:8080/s/carlos", 900))
+        runCurrent()
+        assertTrue(session.state.value is SessionState.Sharing)
+        session.stop()
+    }
+
+    @Test
+    fun anHeirSeesWhoseServerItIsAndCannotChangeTheOwnersSettings() = runTest {
+        val owner = io.github.verdux0.sendo.core.chat.ChatHub()
+        owner.hostKey("ana")
+        val session = SendSession(backgroundScope, network, server, uploadDir)
+        session.start(
+            chat = ChatOptions(hostNick = "leo", serverName = "Bar", restore = owner.snapshot()),
+            takeover = Takeover("tok", null, "Bar", 100, emptyList()),
+        )
+        runCurrent()
+        val sharing = session.state.value as SessionState.Sharing
+        assertEquals("ana", sharing.inheritedFrom)
+        assertTrue(sharing.hostChatUrl!!.startsWith("http://192.168.1.20:8080/s/tok#pase="))
+        session.setUploadsAllowed(true)
+        assertFalse(session.uploadsAllowed.value)
+        session.stop()
     }
 }

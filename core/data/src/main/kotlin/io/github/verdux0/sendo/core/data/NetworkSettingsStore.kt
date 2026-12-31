@@ -6,7 +6,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-/** Lo que el dueño escribió para su red propia, tal cual. Vacío significa «al azar». */
+/** Lo que el host escribió para su red propia, tal cual. Vacío significa «al azar». */
 data class NetworkSettings(val name: String = "", val password: String = "")
 
 /**
@@ -27,7 +27,15 @@ class NetworkSettingsStore(context: Context) {
         }
     }
 
+    /** Dirección del último servidor encontrado (v2): se pregunta primero la próxima vez. */
+    val lastServerHost: Flow<String> = store.data.map { it[LAST_SERVER].orEmpty() }
+
+    suspend fun saveLastServerHost(host: String) {
+        store.edit { it[LAST_SERVER] = host }
+    }
+
     private companion object {
+        val LAST_SERVER = stringPreferencesKey("ultimo_servidor")
         val NAME = stringPreferencesKey("red_nombre")
         val PASSWORD = stringPreferencesKey("red_contrasena")
     }

@@ -2,10 +2,10 @@ package io.github.verdux0.sendo.core.network
 
 import java.security.SecureRandom
 
-/** Nombre y contraseña que el dueño quiere para su red propia (modo A). */
+/** Nombre y contraseña que el host quiere para su red propia (modo A). */
 data class HotspotCredentials(val ssid: String, val passphrase: String)
 
-/** Problemas de lo escrito por el dueño, para explicarlos en la pantalla. */
+/** Problemas de lo escrito por el host, para explicarlos en la pantalla. */
 enum class CredentialProblem {
     /** El nombre de una Wi-Fi admite como mucho 32 bytes (las tildes ocupan dos). */
     SSID_TOO_LONG,
@@ -30,7 +30,7 @@ object HotspotCredentialRules {
     const val MAX_SSID_BYTES = 32
 
     /**
-     * Mínimo para una contraseña escrita por el dueño (C5-06). Con WPA2 quien capture la conexión
+     * Mínimo para una contraseña escrita por el host (C5-06). Con WPA2 quien capture la conexión
      * puede probar contraseñas sin estar conectado; una corta o escrita por una persona cae pronto.
      */
     const val MIN_PASS = 16

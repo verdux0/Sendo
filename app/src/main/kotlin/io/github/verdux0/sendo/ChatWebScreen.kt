@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.view.ViewGroup
+import android.webkit.JavascriptInterface
 import android.webkit.URLUtil
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -39,6 +40,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,11 +49,35 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import io.github.verdux0.sendo.core.network.DiscoveryRules
+
+/**
+ * El selector de archivos del sistema, directo y con selección múltiple si la página la pide (v2).
+ * `params.createIntent()` abría antes el menú genérico de «elegir contenido».
+ */
+internal fun openDocuments(params: WebChromeClient.FileChooserParams): Intent =
+    Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+        addCategory(Intent.CATEGORY_OPENABLE)
+        type = "*/*"
+        val mimes = params.acceptTypes.orEmpty().map { it.trim() }.filter { '/' in it }
+        if (mimes.isNotEmpty()) putExtra(Intent.EXTRA_MIME_TYPES, mimes.toTypedArray())
+        putExtra(Intent.EXTRA_ALLOW_MULTIPLE, params.mode == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE)
+    }
+
+/** Todos los archivos que devuelve un selector: uno en `data` o varios en `clipData`. */
+internal fun pickedUris(data: Intent?): Array<Uri>? {
+    if (data == null) return null
+    val clip = data.clipData
+    val many = if (clip == null) emptyList() else (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
+    val all = (many + listOfNotNull(data.data)).distinct()
+    return all.takeIf { it.isNotEmpty() }?.toTypedArray()
+}
 
 /**
  * El chat dentro de la app (C5-05): la misma página web que ve quien entra con el navegador, para
- * que la app sea su reflejo. Solo navega dentro del servidor de [url]; cualquier otro enlace se
- * ignora, así la app no abre nunca internet.
+ * que la app sea su reflejo. Navega dentro del servidor de [url] y, desde la 1.6 (R7-03), a la
+ * entrada de otros servidores Sendo de la red local; cualquier otro enlace se ignora, así la app
+ * no abre nunca internet.
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -61,6 +87,13 @@ fun ChatWebScreen(
     title: String,
     /** La página no carga (servidor apagado o fuera de la red). */
     onLoadFailed: (() -> Unit)? = null,
+    /**
+     * «Subir archivos» de la galería dentro de la app (v2): la página llama a `SendoApp.share(sala)`
+     * y la app comparte por referencia (o, en el servidor, sin copiar). Recibe la página principal
+     * que se está viendo, la sala, el pase y qué elegir (fotos, audio, cámara o cualquiera).
+     * Null: la página sube como en el navegador.
+     */
+    onShareFiles: ((pageUrl: String, room: String, pass: String?, kind: ShareKind) -> Unit)? = null,
     tools: @Composable RowScope.() -> Unit,
 ) {
     val activity = LocalActivity.current
@@ -68,10 +101,13 @@ fun ChatWebScreen(
     val origin = remember(url) { originOf(url) }
     var web by remember { mutableStateOf<WebView?>(null) }
     var pendingFiles by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
+    val shareFiles by rememberUpdatedState(onShareFiles)
 
     val chooser = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val picked = WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data)
-        pendingFiles?.onReceiveValue(if (result.resultCode == Activity.RESULT_OK) picked else null)
+        // FileChooserParams.parseResult solo lee un archivo: con varios, Android los manda en
+        // ClipData y parseResult devolvía null, así que la página no recibía ninguno (v2).
+        val picked = if (result.resultCode == Activity.RESULT_OK) pickedUris(result.data) else null
+        pendingFiles?.onReceiveValue(picked)
         pendingFiles = null
     }
 
@@ -129,8 +165,11 @@ fun ChatWebScreen(
                     settings.setGeolocationEnabled(false)
                     settings.setSupportMultipleWindows(false)
                     webViewClient = object : WebViewClient() {
-                        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
-                            originOf(request.url.toString()) != origin
+                        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                            val target = request.url.toString()
+                            val here = view.url?.let(::originOf) ?: origin
+                            return originOf(target) != here && !DiscoveryRules.isServerLink(target)
+                        }
 
                         // En vez de la página de error de Android, se avisa y se vuelve atrás.
                         override fun onReceivedError(
@@ -149,15 +188,46 @@ fun ChatWebScreen(
                         ): Boolean {
                             pendingFiles?.onReceiveValue(null)
                             pendingFiles = callback
-                            return runCatching { chooser.launch(params.createIntent()) }
+                            return runCatching { chooser.launch(openDocuments(params)) }
                                 .onFailure {
                                     pendingFiles = null
                                     callback.onReceiveValue(null)
                                 }.isSuccess
                         }
                     }
+                    if (onShareFiles != null) {
+                        addJavascriptInterface(
+                            object {
+                                /** Páginas de antes de la v2.0: sin pase. */
+                                @JavascriptInterface
+                                fun share(room: String?) = share(room, null)
+
+                                /** Con la clave del pase del chat, para que lo compartido sea de ese pase. */
+                                @JavascriptInterface
+                                fun share(room: String?, pass: String?) = share(room, pass, null)
+
+                                /**
+                                 * Menú de adjuntar: [kind] es "image", "audio", "camera" o "any"
+                                 * (lo demás cuenta como "any").
+                                 */
+                                @JavascriptInterface
+                                fun share(room: String?, pass: String?, kind: String?) {
+                                    val what = ShareKind.parse(kind)
+                                    // Llega en otro hilo: la página y la app se tocan en el principal.
+                                    post {
+                                        val page = this@apply.url ?: return@post
+                                        val key = pass?.takeIf { it.length in 4..128 }
+                                        shareFiles?.invoke(page, room.orEmpty(), key, what)
+                                    }
+                                }
+                            },
+                            "SendoApp",
+                        )
+                    }
                     setDownloadListener { link, _, disposition, mime, _ ->
-                        if (originOf(link) == origin) download(ctx, link, disposition, mime)
+                        // Solo del servidor que se está viendo (puede ser otro de la red, R7-03).
+                        val here = this@apply.url?.let(::originOf) ?: origin
+                        if (originOf(link) == here) download(ctx, link, disposition, mime)
                     }
                     loadUrl(url)
                     web = this

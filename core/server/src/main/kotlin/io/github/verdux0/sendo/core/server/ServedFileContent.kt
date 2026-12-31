@@ -26,8 +26,6 @@ class TransferProgress(
     var completed: Boolean = false
         private set
 
-    val sent: Long get() = furthest.get()
-
     internal fun reached(position: Long) {
         val now = furthest.updateAndGet { maxOf(it, position) }
         val last = lastReported.get()
@@ -65,7 +63,12 @@ class ServedFileContent(
         runCatching { ContentType.parse(file.mime) }.getOrDefault(ContentType.Application.OctetStream)
 
     override val headers: Headers = Headers.build {
-        append(HttpHeaders.ContentDisposition, ReceptorPage.contentDisposition(file.name, inline))
+        append(
+            HttpHeaders.ContentDisposition,
+            ReceptorPage.contentDisposition(file.name, inline && showable(file.mime)),
+        )
+        // Que el navegador no adivine el tipo: un «.jpg» con HTML dentro no se ejecuta.
+        append(NOSNIFF_HEADER, "nosniff")
     }
 
     override fun readFrom(): ByteReadChannel = open(0, file.size)
@@ -76,6 +79,19 @@ class ServedFileContent(
         val stream = CountingStream(file.openAt(start), start, length, file.size, progress)
         return stream.toByteReadChannel()
     }
+}
+
+internal const val NOSNIFF_HEADER = "X-Content-Type-Options"
+
+/**
+ * Lo que se puede abrir dentro de la página (`?inline=1`): imagen, vídeo o audio. El tipo lo
+ * declara quien sube o comparte, así que HTML, SVG o cualquier otro van siempre como descarga;
+ * si no, su código se ejecutaría en el origen del servidor, con el pase de quien lo abre.
+ */
+internal fun showable(mime: String): Boolean {
+    val type = mime.substringBefore(';').trim().lowercase()
+    if (type == "image/svg+xml") return false
+    return type.startsWith("image/") || type.startsWith("video/") || type.startsWith("audio/")
 }
 
 /** Limita la lectura a [length] bytes e informa de la posición alcanzada. */

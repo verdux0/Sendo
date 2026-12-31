@@ -10,12 +10,19 @@ import android.net.wifi.WifiInfo
 import android.net.wifi.WifiManager
 import android.os.Build
 import androidx.core.content.ContextCompat
+import io.github.verdux0.sendo.core.network.InterfaceResolver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /** Cómo llega la Wi-Fi a este móvil (C5-17). [level] va de 0 (nada) a 4 (excelente). */
 data class SignalInfo(val rssi: Int, val level: Int)
+
+/**
+ * Lo demás de la Wi-Fi para el diagnóstico (v2, fase 3). Cada dato es null si no se sabe: el nombre
+ * de la red, por ejemplo, Android solo lo da con el permiso de ubicación.
+ */
+data class WifiDetails(val ssid: String?, val ip: String?, val linkMbps: Int?, val bandGhz: String?)
 
 /** Una antena de la misma red que se oye mejor que la actual. */
 data class BetterAntenna(val rssi: Int, val current: Int)
@@ -32,6 +39,27 @@ object WifiSignal {
         val rssi = info.rssi
         if (rssi <= MIN_RSSI) return null
         return SignalInfo(rssi, level(context, rssi))
+    }
+
+    /** Nombre, IP, velocidad del enlace y banda de la Wi-Fi; null si no hay Wi-Fi. */
+    fun details(context: Context): WifiDetails? {
+        val info = wifiInfo(context) ?: return null
+
+        @Suppress("DEPRECATION")
+        val ssid = info.ssid?.trim('"')?.takeIf { it.isNotEmpty() && it != WifiManager.UNKNOWN_SSID }
+        val ip = runCatching {
+            InterfaceResolver.pick(
+                InterfaceResolver.systemCandidates().filter { it.name in InterfaceResolver.WIFI_NAMES },
+                InterfaceResolver.WIFI_NAMES,
+            )?.hostAddress
+        }.getOrNull()
+        val band = when (info.frequency) {
+            in 2_400..2_500 -> "2,4"
+            in 4_900..5_900 -> "5"
+            in 5_925..7_125 -> "6"
+            else -> null
+        }
+        return WifiDetails(ssid, ip, info.linkSpeed.takeIf { it > 0 }, band)
     }
 
     fun locationPermissions(): Array<String> =
@@ -67,9 +95,17 @@ object WifiSignal {
     private fun wifiInfo(context: Context): WifiInfo? {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val cm = context.getSystemService(ConnectivityManager::class.java) ?: return null
-            val caps = runCatching { cm.getNetworkCapabilities(cm.activeNetwork) }.getOrNull() ?: return null
-            if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) return null
-            return caps.transportInfo as? WifiInfo
+
+            // La Wi-Fi aunque no sea la red principal (la de un móvil no tiene internet y Android
+            // puede usar los datos para lo demás).
+            @Suppress("DEPRECATION")
+            val networks =
+                listOfNotNull(cm.activeNetwork) + runCatching { cm.allNetworks.toList() }.getOrDefault(emptyList())
+            return networks.firstNotNullOfOrNull { n ->
+                runCatching { cm.getNetworkCapabilities(n) }.getOrNull()
+                    ?.takeIf { it.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) }
+                    ?.transportInfo as? WifiInfo
+            }
         }
         val wifi = context.applicationContext.getSystemService(WifiManager::class.java) ?: return null
         return runCatching { wifi.connectionInfo }.getOrNull()?.takeIf { it.networkId != -1 }

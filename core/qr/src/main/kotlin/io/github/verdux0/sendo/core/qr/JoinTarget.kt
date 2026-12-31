@@ -11,8 +11,15 @@ sealed interface JoinTarget {
      */
     data class Link(val url: String, val room: String? = null, val invite: String? = null) : JoinTarget
 
-    /** QR de la red: primero hay que conectarse a ella y después leer el del enlace. */
-    data class Wifi(val ssid: String) : JoinTarget
+    /**
+     * QR de la red (`WIFI:`). Con Android 10 o superior la app se conecta sola con [password] y
+     * busca el servidor; antes hay que conectarse a mano y leer el QR del enlace.
+     */
+    data class Wifi(val ssid: String, val password: String? = null, val security: WifiSecurity = WifiSecurity.WPA2) :
+        JoinTarget
+
+    /** Seguridad que dice el campo `T:` del QR. */
+    enum class WifiSecurity { OPEN, WPA2, WPA3 }
 
     /** Ni una cosa ni otra: no se abre nada. */
     data object Unknown : JoinTarget
@@ -25,7 +32,7 @@ sealed interface JoinTarget {
         fun parse(raw: String): JoinTarget {
             val text = raw.trim()
             if (text.startsWith("WIFI:", ignoreCase = true)) {
-                return wifiSsid(text)?.let { Wifi(it) } ?: Unknown
+                return wifi(text) ?: Unknown
             }
             val uri = runCatching { URI(text) }.getOrNull() ?: return Unknown
             if (!uri.scheme.equals("http", ignoreCase = true)) return Unknown
@@ -63,23 +70,38 @@ sealed interface JoinTarget {
             }
         }
 
-        private fun wifiSsid(text: String): String? {
-            // WIFI:S:<ssid>;T:WPA;P:<pass>;; con \ escapando ; , : " y \.
-            var i = text.indexOf("S:", ignoreCase = false).takeIf { it >= 0 } ?: return null
-            i += 2
-            val out = StringBuilder()
-            while (i < text.length) {
-                val c = text[i]
-                if (c == '\\' && i + 1 < text.length) {
-                    out.append(text[i + 1])
-                    i += 2
-                    continue
-                }
-                if (c == ';') break
-                out.append(c)
-                i++
+        private fun wifi(text: String): Wifi? {
+            val fields = wifiFields(text.substring(WIFI_PREFIX))
+            val ssid = fields["S"]?.takeIf { it.isNotEmpty() } ?: return null
+            val pass = fields["P"]?.takeIf { it.isNotEmpty() }
+            val security = when (fields["T"]?.uppercase()) {
+                "SAE", "WPA3" -> WifiSecurity.WPA3
+                "NOPASS", "", null -> if (pass == null) WifiSecurity.OPEN else WifiSecurity.WPA2
+                else -> WifiSecurity.WPA2
             }
-            return out.toString().takeIf { it.isNotEmpty() }
+            return Wifi(ssid, if (security == WifiSecurity.OPEN) null else pass, security)
         }
+
+        /** `S:<ssid>;T:WPA;P:<pass>;;` en cualquier orden, con \ escapando ; , : " y \. */
+        private fun wifiFields(body: String): Map<String, String> {
+            val out = mutableMapOf<String, String>()
+            var i = 0
+            while (i < body.length && body[i] != ';') {
+                val colon = body.indexOf(':', i).takeIf { it >= 0 } ?: break
+                val key = body.substring(i, colon).uppercase()
+                val value = StringBuilder()
+                var j = colon + 1
+                while (j < body.length && body[j] != ';') {
+                    if (body[j] == '\\' && j + 1 < body.length) j++
+                    value.append(body[j])
+                    j++
+                }
+                out.putIfAbsent(key, value.toString())
+                i = j + 1
+            }
+            return out
+        }
+
+        private const val WIFI_PREFIX = 5
     }
 }

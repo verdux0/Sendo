@@ -2,10 +2,12 @@ package io.github.verdux0.sendo.core.chat
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -223,6 +225,29 @@ class ChatHubTest {
         assertTrue(eva.of("joined").isEmpty())
         eva.say("ayuda", "/join #secreta ${ana.last("invite")!!.str("code")}")
         assertEquals(1, eva.of("joined").size)
+        // Expulsar quita la entrada: para volver hace falta otra invitación y deja de ver la sala.
+        ana.say("secreta", "/kick leo")
+        assertFalse("secreta" in listed(leo))
+        leo.clear()
+        leo.join("secreta")
+        assertNull(leo.last("joined"))
+    }
+
+    @Test
+    fun oneConnectionCannotFloodEntriesOrPasses() {
+        val ana = registered("ana")
+        ana.say("ayuda", "/crear sala")
+        repeat(40) { ana.join("sala") }
+        assertTrue(ana.of("error").any { it.str("text")!!.contains("rápido") })
+        val bot = Client()
+        listOf("uno", "dos", "tres", "cuatro").forEach { bot.hello(it) }
+        assertEquals(3, bot.of("welcome").size)
+        assertTrue(bot.last("error")!!.str("text")!!.contains("rápido"))
+        // Con el tiempo se recupera.
+        now += 30_000
+        ana.clear()
+        ana.join("sala")
+        assertNotNull(ana.last("joined"))
     }
 
     @Test
@@ -276,7 +301,7 @@ class ChatHubTest {
         owner.say("ayuda", "/crear fiesta 10")
         other.join("fiesta")
         other.say("fiesta", "/topic mío")
-        assertTrue(other.last("error")!!.str("text")!!.contains("dueño"))
+        assertTrue(other.last("error")!!.str("text")!!.contains("host"))
         other.say("fiesta", "/kick ana")
         assertNotNull(other.last("error"))
         owner.say("fiesta", "/topic Bienvenidos")
@@ -368,12 +393,48 @@ class ChatHubTest {
     fun uploadsToggleIsReported() {
         val owner = registered("ana")
         owner.say("ayuda", "/crear fotos")
-        // Las salas nuevas nacen con subidas (1.5): el formulario ya no pregunta.
-        assertEquals(true, uploads["fotos"])
+        // 5b: las salas nuevas siguen el ajuste general del servidor (cerrado al empezar).
+        assertFalse(hub.uploadsAllowed("fotos"))
+        owner.say("fotos", "/subidas si")
         assertTrue(hub.uploadsAllowed("fotos"))
+        assertEquals(true, uploads["fotos"])
         owner.say("fotos", "/subidas no")
         assertFalse(hub.uploadsAllowed("fotos"))
         assertEquals(false, uploads["fotos"])
+    }
+
+    @Test
+    fun theRoomSettingBeatsTheServerDefaultBothWays() {
+        val owner = registered("ana")
+        owner.say("ayuda", "/crear abierta")
+        owner.say("ayuda", "/crear cerrada")
+        owner.say("ayuda", "/crear normal")
+        owner.say("abierta", "/subidas si")
+        owner.say("cerrada", "/subidas no")
+        hub.setUploadsDefault(true)
+        assertTrue(hub.uploadsAllowed("normal"))
+        assertEquals(true, uploads["normal"])
+        assertFalse("el propio cierra aunque el general abra", hub.uploadsAllowed("cerrada"))
+        hub.setUploadsDefault(false)
+        assertFalse(hub.uploadsAllowed("normal"))
+        assertTrue("el propio abre aunque el general cierre", hub.uploadsAllowed("abierta"))
+        assertFalse("#ayuda nunca admite subidas", hub.uploadsAllowed("ayuda"))
+        // La lista dice si el ajuste es propio o el general; /subidas general lo devuelve.
+        fun listed(id: String) = owner.last("rooms")!!["list"]!!.jsonArray
+            .map { it.jsonObject }.first { it.str("id") == id }
+        assertEquals("true", listed("abierta").str("uploadsOwn"))
+        assertEquals("false", listed("normal").str("uploadsOwn"))
+        owner.say("abierta", "/subidas general")
+        assertFalse(hub.uploadsAllowed("abierta"))
+        assertEquals("false", listed("abierta").str("uploadsOwn"))
+        assertTrue(owner.of("notice").any { "ajuste general del servidor" in it.str("text").orEmpty() })
+        // El relevo se lleva el general y los propios.
+        hub.setUploadsDefault(true)
+        val fresh = ChatHub().also { assertTrue(it.restore(hub.snapshot())) }
+        assertTrue(fresh.uploadsDefault())
+        assertTrue(fresh.uploadsAllowed("abierta"))
+        assertFalse(fresh.uploadsAllowed("cerrada"))
+        assertTrue(fresh.uploadsAllowed("normal"))
     }
 
     @Test
@@ -412,13 +473,25 @@ class ChatHubTest {
     }
 
     @Test
+    fun privateMessagesCanTargetAnIdAndCarryBothIds() {
+        val a = registered("ana")
+        val b = registered("leo")
+        val leoId = b.last("welcome")!!.str("id")!!
+        a.say("ayuda", "/msg {@$leoId} hola")
+        val pm = b.last("pm")!!
+        assertEquals("hola", pm.str("text"))
+        assertEquals(leoId, pm.str("toId"))
+        assertEquals(a.last("welcome")!!.str("id"), pm.str("fromId"))
+    }
+
+    @Test
     fun meActionsAndControlCharacters() {
         val a = registered("ana")
         a.say("ayuda", "/crear sala")
         a.say("sala", "/me baila")
         assertEquals("me", a.last("msg")?.str("kind"))
         a.say("sala", "linea\\nsegunda\\u202e")
-        assertEquals("linea segunda", a.last("msg")?.str("text"))
+        assertEquals("linea\nsegunda", a.last("msg")?.str("text"))
     }
 
     @Test
@@ -463,5 +536,134 @@ class ChatHubTest {
         assertTrue(a.closedByServer)
         assertEquals(listOf("sala"), closed)
         assertEquals(0, hub.onlineCount())
+    }
+
+    @Test
+    fun aReconnectedPageIsStillInItsRoomWhenItSpeaks() {
+        val ana = registered("ana")
+        ana.say("ayuda", "/crear #fiesta")
+        val id = ana.last("welcome")!!.str("id")!!
+        assertTrue(hub.isPresent(id, "fiesta"))
+        // Conexión nueva de la misma persona (la vieja aún no se ha dado por caída): habla sin
+        // haber vuelto a entrar y el mensaje llega.
+        val again = Client()
+        again.hello(null, ana.key)
+        again.say("fiesta", "sigo aqui")
+        assertTrue(again.of("error").isEmpty())
+        assertEquals(listOf("ana> sigo aqui"), again.texts("fiesta"))
+        ana.link.closed()
+        assertTrue(hub.isPresent(id, "fiesta"))
+        assertFalse(hub.isPresent("otro-id", "fiesta"))
+    }
+
+    /** Un `say` con [ref], escrito con el JSON de verdad para que los saltos de línea viajen escapados. */
+    private fun Client.sayWith(room: String, text: String, ref: String? = null) = link.receive(
+        buildJsonObject {
+            put("t", "say")
+            put("room", room)
+            put("text", text)
+            if (ref != null) put("ref", ref)
+        }.toString(),
+    )
+
+    @Test
+    fun rejectedMessageCarriesItsRef() {
+        val a = registered("ana")
+        a.say("ayuda", "/crear sala")
+        a.clear()
+        repeat(10) { a.sayWith("sala", "spam $it", ref = "m$it") }
+        val errors = a.of("error")
+        assertTrue(errors.isNotEmpty())
+        assertTrue(errors.all { it.str("text")!!.contains("rápido") && it.str("ref")!!.startsWith("m") })
+        assertEquals("m9", errors.last().str("ref"))
+        // Una referencia que no cumple se ignora; sin ella el error sale como siempre.
+        a.clear()
+        a.sayWith("sala", "otra", ref = "no vale")
+        assertNull(a.last("error")!!["ref"])
+        a.clear()
+        a.sayWith("sala", "x".repeat(1_000), ref = "largo")
+        assertEquals("largo", a.last("error")!!.str("ref"))
+    }
+
+    @Test
+    fun commandWithLineBreakIsOneLine() {
+        val a = registered("ana")
+        a.sayWith("ayuda", "/crear\nsegunda")
+        assertEquals(listOf("segunda"), created)
+    }
+
+    @Test
+    fun twoLineMessageKeepsItsLineBreak() {
+        val a = registered("ana")
+        a.say("ayuda", "/crear sala")
+        a.sayWith("sala", "hola\r\nque tal")
+        assertEquals(listOf("ana> hola\nque tal"), a.texts("sala"))
+        val b = registered("leo")
+        b.join("sala")
+        val history = b.last("joined")!!["history"]!!.jsonArray.map { it.jsonObject }
+        assertEquals(listOf("hola\nque tal"), history.map { it.str("text") })
+    }
+
+    /** El «me» de cada persona en la lista de una sala; null si no lo tiene. */
+    private fun Client.meOf(nick: String): String? = last("members")!!["list"]!!.jsonArray
+        .map { it.jsonObject }.first { it.str("nick") == nick }.str("me")
+
+    private fun Client.me(text: String) = link.receive(
+        buildJsonObject {
+            put("t", "me")
+            put("text", text)
+        }.toString(),
+    )
+
+    @Test
+    fun meIsSharedWithTheRoomCleanedAndClearedWhenEmpty() {
+        val ana = registered("ana")
+        ana.say("ayuda", "/crear #sala")
+        val leo = registered("leo").also { it.join("sala") }
+        ana.me("me gustan los gatos")
+        assertEquals("me gustan los gatos", leo.meOf("ana"))
+        assertEquals("me gustan los gatos", ana.meOf("ana"))
+        assertNull(leo.meOf("leo"))
+        // Sin saltos ni caracteres de control, y como mucho 80.
+        ana.me("  hola\nque\u0007tal  ")
+        assertEquals("hola que tal", leo.meOf("ana"))
+        ana.me("x".repeat(200))
+        assertEquals("x".repeat(Names.ME_MAX), leo.meOf("ana"))
+        // Vacío lo borra: la clave ni aparece.
+        ana.me("")
+        val anaEntry = leo.last("members")!!["list"]!!.jsonArray.map { it.jsonObject }.first { it.str("nick") == "ana" }
+        assertFalse(anaEntry.containsKey("me"))
+        // Sin pase no se hace nada.
+        val nobody = Client()
+        nobody.me("hola")
+        assertEquals("missing", nobody.last("need_nick")?.str("reason"))
+    }
+
+    @Test
+    fun meTravelsInWelcomeHelloAndRelay() {
+        val ana = Client()
+        ana.link.receive("{\"t\":\"hello\",\"nick\":\"ana\",\"me\":\"hola\\nsoy ana\"}")
+        assertEquals("hola soy ana", ana.last("welcome")?.str("me"))
+        // Un hello sin «me» conserva el que había; con «me» lo cambia.
+        ana.hello(null, ana.key)
+        assertEquals("hola soy ana", ana.last("welcome")?.str("me"))
+        ana.link.receive("{\"t\":\"hello\",\"key\":\"${ana.key}\",\"me\":\"otra cosa\"}")
+        assertEquals("otra cosa", ana.last("welcome")?.str("me"))
+        ana.say("ayuda", "/crear #sala")
+        assertEquals("otra cosa", ana.meOf("ana"))
+        // Sin «me», la bienvenida no trae la clave.
+        val leo = registered("leo")
+        assertFalse(leo.last("welcome")!!.containsKey("me"))
+        // El relevo se lo lleva; las copias sin «me» siguen valiendo.
+        val fresh = ChatHub().also { assertTrue(it.restore(hub.snapshot())) }
+        val back = mutableListOf<JsonObject>()
+        val link = fresh.open(send = {
+            back += Json.parseToJsonElement(it).jsonObject
+            true
+        }, close = {})
+        link.receive("{\"t\":\"hello\",\"key\":\"${ana.key}\"}")
+        assertEquals("otra cosa", back.last { it.str("t") == "welcome" }.str("me"))
+        link.receive("{\"t\":\"hello\",\"key\":\"${leo.key}\"}")
+        assertFalse(back.last { it.str("t") == "welcome" }.containsKey("me"))
     }
 }

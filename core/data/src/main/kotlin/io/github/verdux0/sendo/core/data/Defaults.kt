@@ -7,6 +7,4 @@ object Defaults {
      * Ya no hay caducidad fija de 15 minutos: con una biblioteca se quedaba corta.
      */
     const val IDLE_SHUTDOWN_MINUTES = 10
-
-    const val PORT = 8080
 }

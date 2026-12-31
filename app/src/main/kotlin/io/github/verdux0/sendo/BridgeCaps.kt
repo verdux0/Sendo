@@ -17,6 +17,8 @@ data class BridgeCaps(
     /** Wi-Fi cliente y punto de acceso a la vez: el puente por Wi-Fi, si algún día compensa. */
     val staAp: Boolean?,
     val wifiAware: Boolean,
+    /** Wi-Fi Direct (v2, fase 3: solo se informa). */
+    val wifiDirect: Boolean = false,
 ) {
     val canBridge: Boolean get() = l2cap
 
@@ -35,6 +37,7 @@ data class BridgeCaps(
                 l2cap = ble && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q,
                 staAp = staAp,
                 wifiAware = pm.hasSystemFeature(PackageManager.FEATURE_WIFI_AWARE),
+                wifiDirect = pm.hasSystemFeature(PackageManager.FEATURE_WIFI_DIRECT),
             )
         }
     }

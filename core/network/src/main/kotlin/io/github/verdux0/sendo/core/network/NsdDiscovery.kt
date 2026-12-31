@@ -3,8 +3,10 @@ package io.github.verdux0.sendo.core.network
 import android.content.Context
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
+import android.net.wifi.WifiManager
 import java.net.Inet4Address
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.concurrent.thread
 import kotlin.coroutines.resume
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
@@ -21,6 +23,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  */
 class NsdDiscovery(context: Context) : ServerDiscovery {
     private val nsd: NsdManager? = context.applicationContext.getSystemService(NsdManager::class.java)
+    private val wifi: WifiManager? = context.applicationContext.getSystemService(WifiManager::class.java)
 
     override fun announce(announcement: Announcement): AutoCloseable {
         val manager = nsd ?: return AutoCloseable {}
@@ -31,6 +34,7 @@ class NsdDiscovery(context: Context) : ServerDiscovery {
             setAttribute(DiscoveryRules.KEY_NAME, announcement.name)
             setAttribute(DiscoveryRules.KEY_PATH, announcement.path)
             setAttribute(DiscoveryRules.KEY_SINCE, announcement.since.toString())
+            setAttribute(DiscoveryRules.KEY_ADDR, announcement.ipv4)
         }
         val listener = object : NsdManager.RegistrationListener {
             override fun onServiceRegistered(info: NsdServiceInfo) = Unit
@@ -43,6 +47,25 @@ class NsdDiscovery(context: Context) : ServerDiscovery {
         }
         val registered = runCatching { manager.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener) }.isSuccess
         return AutoCloseable { if (registered) runCatching { manager.unregisterService(listener) } }
+    }
+
+    override fun announceHost(host: String, ip: Inet4Address): AutoCloseable {
+        val responder = LocalNameResponder(host, ip)
+        // Sin el permiso de multidifusión, muchos móviles no dejan pasar las preguntas mDNS.
+        val lock = runCatching {
+            wifi?.createMulticastLock("sendo-local")?.apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+        }.getOrNull()
+        val starting = thread(name = "sendo-local-inicio", isDaemon = true) { responder.start() }
+        return AutoCloseable {
+            thread(name = "sendo-local-fin", isDaemon = true) {
+                runCatching { starting.join(START_JOIN_MILLIS) }
+                responder.close()
+                runCatching { lock?.release() }
+            }
+        }
     }
 
     override fun browse(): Flow<List<FoundServer>> = callbackFlow {
@@ -83,12 +106,21 @@ class NsdDiscovery(context: Context) : ServerDiscovery {
             }
         }
         publish()
+        // v2: sin este candado, muchos móviles anteriores al NSD actualizable tiran las respuestas
+        // mDNS (multidifusión) y el descubrimiento tarda o no llega. Solo mientras se busca.
+        val lock = runCatching {
+            wifi?.createMulticastLock("sendo-mdns")?.apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+        }.getOrNull()
         val started = runCatching {
             manager.discoverServices(DiscoveryRules.SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, listener)
         }.isSuccess
         awaitClose {
             pending.close()
             if (started) runCatching { manager.stopServiceDiscovery(listener) }
+            runCatching { lock?.release() }
         }
     }
 
@@ -116,16 +148,21 @@ class NsdDiscovery(context: Context) : ServerDiscovery {
 
     @Suppress("DEPRECATION")
     private fun toServer(info: NsdServiceInfo): FoundServer? {
-        val host = info.host as? Inet4Address ?: return null
         val attrs = info.attributes
         fun attr(key: String) = attrs[key]?.toString(Charsets.UTF_8)
-        val link =
-            DiscoveryRules.link(host.hostAddress.orEmpty(), info.port, attr(DiscoveryRules.KEY_PATH)) ?: return null
+        val path = attr(DiscoveryRules.KEY_PATH)
+        // Primero la IP que dice el propio servidor (R7-04); si no vale, la que resolvió mDNS.
+        val announced = attr(DiscoveryRules.KEY_ADDR)?.let { DiscoveryRules.link(it, info.port, path) }
+        val resolved = (info.host as? Inet4Address)?.let {
+            DiscoveryRules.link(it.hostAddress.orEmpty(), info.port, path)
+        }
+        val link = announced ?: resolved ?: return null
         val since = attr(DiscoveryRules.KEY_SINCE)?.toLongOrNull() ?: Long.MAX_VALUE
         return FoundServer(DiscoveryRules.name(attr(DiscoveryRules.KEY_NAME)), link, since)
     }
 
     private companion object {
+        private const val START_JOIN_MILLIS = 2_000L
         const val RADIX = 36
         const val SUFFIX = 6
         const val RESOLVE_TIMEOUT_MILLIS = 5_000L

@@ -2,11 +2,7 @@ package io.github.verdux0.sendo.core.server
 
 /** Páginas del chat (C5-04) y de ayuda (C5-16). Los datos variables se escapan; el resto es fijo. */
 object ChatPages {
-    private fun resource(name: String): String = ChatPages::class.java.getResourceAsStream("/web/$name")
-        ?.bufferedReader(Charsets.UTF_8)
-        ?.use { it.readText() }
-        ?.let(WebI18n::inline)
-        ?: error("Falta el recurso web/$name")
+    private fun resource(name: String): String = WebIcons.inline(WebEmojis.inline(WebI18n.inline(webResource(name))))
 
     private val appTemplate by lazy { resource("sendo.html") }
     private val slowTemplate by lazy { resource("ayuda-lento.html") }
@@ -14,7 +10,9 @@ object ChatPages {
     private val roomsTemplate by lazy { resource("ayuda-salas.html") }
 
     /** La aplicación web: registro, salas y chat. Los mensajes llegan por WebSocket y se pintan con textContent. */
-    fun app(share: Share): String = appTemplate.replace("{{TOKEN}}", share.token)
+    fun app(share: Share, ports: List<Int> = emptyList()): String = appTemplate
+        .replace("{{TOKEN}}", share.token)
+        .replace("{{PORTS}}", ports.joinToString(","))
 
     /** Página de ayuda; null si no existe. */
     fun help(share: Share, page: String?, join: JoinInfo?): String? = when (page) {

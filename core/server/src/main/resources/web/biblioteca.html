@@ -19,6 +19,7 @@
   body {
     margin: 0; background: var(--bg); color: var(--text); position: relative; min-height: 100vh;
   }
+  html[data-texto="0"] { font-size: 88%; }
   html[data-texto="2"] { font-size: 115%; }
   html[data-texto="3"] { font-size: 130%; }
   html[data-texto="4"] { font-size: 150%; }
@@ -60,37 +61,78 @@
   }
   .btn.ghost { background: rgba(22, 26, 23, 0.6); color: var(--text); border: 1px solid var(--line); }
   .btn[hidden] { display: none; }
+  /* v2: archivos al estilo de Google Drive. En cuadros, la vista previa arriba y debajo una fila
+     con el icono del tipo, el nombre y ⋮. En lista, una fila fina por archivo. Las acciones van en
+     el menú ⋮; tocar una foto la abre. */
   .grid { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); }
   .card {
-    background: rgba(15, 17, 15, 0.92); border: 1px solid var(--line); border-radius: 1rem; overflow: hidden;
-    display: flex; flex-direction: column;
+    background: rgba(15, 17, 15, 0.92); border: 1px solid var(--line); border-radius: 0.9rem; overflow: hidden;
+    display: flex; flex-direction: column; padding: 0.45rem; gap: 0.35rem; position: relative;
   }
+  .card:focus-within { border-color: #2d5c3f; }
   .thumb {
-    aspect-ratio: 4 / 3; background: #0c0f0d; border-bottom: 1px solid var(--line); display: flex;
-    align-items: center; justify-content: center; position: relative;
+    aspect-ratio: 1 / 1; background: #0c0f0d; border-radius: 0.6rem; display: flex; align-items: center;
+    justify-content: center; position: relative; overflow: hidden; width: 100%; padding: 0; border: 0;
+    font: inherit; color: inherit;
   }
+  button.thumb { cursor: zoom-in; }
   .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .thumb svg { width: 2.6rem; height: 2.6rem; }
-  .badge {
-    position: absolute; top: 0.5rem; left: 0.5rem; background: var(--green-dark); color: var(--green-light);
-    font-size: 0.75rem; font-weight: 600; padding: 0.15rem 0.5rem; border-radius: 999px;
+  .thumb .ficon { width: 3.2rem; height: 3.2rem; }
+  .play {
+    position: absolute; bottom: 0.45rem; right: 0.45rem; width: 1.9rem; height: 1.9rem; border-radius: 50%;
+    background: rgba(7, 8, 7, 0.75); color: var(--text); display: flex; align-items: center; justify-content: center; font-size: 0.8rem;
   }
-  .info { padding: 0.6rem 0.75rem 0.75rem; display: flex; flex-direction: column; gap: 0.2rem; flex: 1; }
-  .name { font-weight: 600; word-break: break-word; font-size: 0.95rem; }
-  .meta { color: var(--muted); font-size: 0.8rem; }
-  .owner { color: var(--muted); font-size: 0.8rem; }
-  .owner b { color: var(--text); font-weight: 600; }
-  .card .btn { margin-top: auto; width: 100%; min-height: 2.9rem; padding: 0.55rem; font-size: 0.95rem; }
-  .card.done .btn { background: transparent; color: var(--green-light); border: 1px solid #2d5c3f; }
-  /* Vista en lista: una fila por archivo con miniatura pequeña. */
-  .grid.list { grid-template-columns: 1fr; gap: 0.6rem; }
-  .grid.list .card { flex-direction: row; align-items: stretch; }
-  .grid.list .thumb { aspect-ratio: auto; width: 5rem; min-height: 5rem; flex: none; border-bottom: 0; border-right: 1px solid var(--line); }
-  .grid.list .thumb svg { width: 1.8rem; height: 1.8rem; }
-  .grid.list .badge { font-size: 0.65rem; top: 0.3rem; left: 0.3rem; }
-  .grid.list .info { flex-direction: row; flex-wrap: wrap; align-items: center; column-gap: 0.75rem; }
-  .grid.list .info > :not(.btn) { flex: 1 1 60%; }
-  .grid.list .card .btn { width: auto; margin-top: 0; flex: none; }
+  .row { display: flex; align-items: center; gap: 0.5rem; min-width: 0; padding-left: 0.2rem; }
+  .row > .ficon { width: 1.35rem; height: 1.35rem; flex: none; }
+  .titles { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  /* v2: el nombre en una sola línea. Los automáticos (IMG_2026…) se recortan con «…»; los que
+     escribió alguien se ven enteros deslizando el dedo. */
+  .name { font-weight: 500; font-size: 0.92rem; white-space: nowrap; min-width: 0; }
+  .name.cut { overflow: hidden; text-overflow: ellipsis; }
+  .name.scroll { overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .name.scroll::-webkit-scrollbar { display: none; }
+  .meta { color: var(--muted); font-size: 0.78rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .meta .ok { color: var(--green-light); }
+  .more {
+    flex: none; width: 2.5rem; height: 2.5rem; border-radius: 50%; border: 0; background: transparent;
+    color: var(--muted); font-size: 1.3rem; line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center;
+  }
+  .more:hover, .more:focus-visible, .more[aria-expanded=true] { background: var(--card2); color: var(--text); outline: none; }
+  /* v2: archivos de una persona (desde su menú en el chat) y «Enviar al chat» */
+  .de { display: flex; align-items: center; gap: 0.5rem; margin: 0.5rem 0; padding: 0.5rem 0.75rem; border: 1px solid var(--line); border-radius: 0.75rem; color: var(--green-light); }
+  .de[hidden] { display: none; }
+  .de span { flex: 1; }
+  .label { font-family: var(--mono); color: var(--accent); }
+  /* v2: compartido por referencia y su host se fue: en gris hasta que vuelva. */
+  .card.away .thumb, .card.away .row > .ficon, .card.away .titles { opacity: 0.5; filter: grayscale(1); }
+  /* Vista en lista: una fila por archivo, separadas por una línea, como en Drive. */
+  .grid.list { grid-template-columns: 1fr; gap: 0; }
+  .grid.list .card {
+    flex-direction: row; align-items: center; gap: 0.75rem; background: transparent; border: 0;
+    border-bottom: 1px solid var(--line); border-radius: 0; padding: 0.5rem 0.15rem; min-height: 3.75rem;
+  }
+  .grid.list .card:focus-within { background: rgba(29, 58, 40, 0.18); }
+  .grid.list .thumb { aspect-ratio: auto; width: 2.6rem; height: 2.6rem; flex: none; border-radius: 0.5rem; background: transparent; }
+  .grid.list .thumb:has(img) { background: #0c0f0d; }
+  .grid.list .thumb .ficon { width: 2rem; height: 2rem; }
+  .grid.list .play { width: 1.1rem; height: 1.1rem; font-size: 0.5rem; bottom: 0.15rem; right: 0.15rem; }
+  .grid.list .row { flex: 1; padding-left: 0; }
+  .grid.list .row > .ficon { display: none; }
+  /* Menú ⋮ de un archivo. */
+  .fmenu {
+    position: fixed; z-index: 40; min-width: 14rem; max-width: calc(100vw - 1rem); background: var(--card);
+    border: 1px solid var(--line); border-radius: 0.75rem; padding: 0.35rem; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  }
+  .fmenu .head { padding: 0.45rem 0.6rem 0.5rem; border-bottom: 1px solid var(--line); margin-bottom: 0.3rem; }
+  .fmenu .head b { display: block; font-weight: 600; overflow-wrap: anywhere; }
+  .fmenu .head span { display: block; color: var(--muted); font-size: 0.8rem; }
+  .fmenu .item {
+    display: flex; align-items: center; gap: 0.6rem; width: 100%; min-height: 2.75rem; padding: 0.5rem 0.6rem;
+    background: none; border: 0; border-radius: 0.5rem; color: var(--text); font: inherit; text-align: left;
+    cursor: pointer; text-decoration: none;
+  }
+  .fmenu .item:hover, .fmenu .item:focus { background: var(--green-dark); outline: none; }
+  .fmenu .gone { padding: 0.5rem 0.6rem; color: var(--muted); font-size: 0.85rem; }
   .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; flex: none; }
   .seg button { font: inherit; font-size: 0.95rem; background: transparent; color: var(--muted); border: 0; padding: 0.55rem 1rem; min-height: 2.75rem; cursor: pointer; }
   .seg button[aria-pressed=true] { background: var(--green-dark); color: var(--green-light); }
@@ -104,9 +146,21 @@
   .panel label.btn { display: inline-flex; font-size: 1rem; color: var(--accent-text); margin: 0; }
   .uploads { list-style: none; padding: 0; margin: 0.75rem 0 0; display: grid; gap: 0.5rem; }
   .uploads li { font-size: 0.9rem; }
+  /* v2: la cola de subidas plegada muestra solo el resumen («Subiendo 3 de 7, 45 %»). */
+  .queue { margin-top: 0.75rem; }
+  .queue summary { cursor: pointer; min-height: 2.75rem; display: flex; align-items: center; gap: 0.5rem; font-weight: 600; }
+  .queue summary progress { flex: 1; }
   progress { width: 100%; height: 0.5rem; accent-color: var(--accent); }
   .err { color: var(--danger); }
   .okmsg { color: var(--green-light); }
+  /* Visor a pantalla completa (v2): pellizcar o doble toque para el zoom, arrastrar para moverse. */
+  .lightbox { position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, 0.94); display: flex; flex-direction: column; }
+  .lightbox[hidden] { display: none; }
+  .lbbar { display: flex; align-items: center; gap: 0.5rem; padding: calc(env(safe-area-inset-top) + 0.5rem) 0.75rem 0.5rem; }
+  .lbbar .name { flex: 1; }
+  .lbstage { flex: 1; overflow: hidden; touch-action: none; display: flex; align-items: center; justify-content: center; }
+  .lbstage img { max-width: 100%; max-height: 100%; transform-origin: center center; user-select: none; -webkit-user-drag: none; will-change: transform; }
+  .lbhint { color: var(--muted); font-size: 0.8rem; text-align: center; padding: 0.4rem 0 calc(env(safe-area-inset-bottom) + 0.6rem); }
   body.embed header, body.embed .hint, body.embed .art { display: none; }
   body.embed { background-image: none; }
 </style>
@@ -143,29 +197,44 @@
       <button type="button" id="vistaLista" aria-pressed="false">Lista</button>
     </div>
   </div>
+  <div class="de" id="dePersona" hidden><span id="deTexto"></span><button class="btn ghost small" id="deQuitar" type="button">Ver todos</button></div>
   <div class="chips" id="filtros" role="toolbar" aria-label="Filtrar por tipo"></div>
   <div class="bar">
     <a class="btn" id="todo" href="/zip/{{TOKEN}}" hidden>Descargar todo</a>
     <button class="btn ghost" id="abrirSubida" type="button" hidden>Subir archivos</button>
   </div>
   <section class="panel" id="subida" hidden>
-    <label for="nick">Tu nickname (se verá junto a lo que subas)</label>
+    <label for="nick" id="nickLabel">Tu nickname (se verá junto a lo que subas)</label>
+    <p class="meta" id="comoNick" hidden></p>
     <div class="bar">
       <input type="text" id="nick" maxlength="24" autocomplete="nickname" placeholder="Por ejemplo: neo">
       <label class="btn" for="ficheros">Elegir archivos</label>
       <input type="file" id="ficheros" multiple hidden>
     </div>
     <p class="meta" id="limite"></p>
-    <ul class="uploads" id="colaSubidas"></ul>
+    <details class="queue" id="cola" hidden>
+      <summary id="colaResumen"></summary>
+      <ul class="uploads" id="colaSubidas"></ul>
+    </details>
   </section>
   <div class="grid" id="lista"></div>
   <p class="empty" id="vacio" hidden></p>
 </main>
+<div class="lightbox" id="visor" role="dialog" aria-modal="true" aria-label="Foto" hidden>
+  <div class="lbbar">
+    <div class="name scroll" id="visorNombre"></div>
+    <a class="btn ghost" id="visorBajar">Descargar</a>
+    <button class="btn ghost" id="visorCerrar" type="button" aria-label="Cerrar">✕</button>
+  </div>
+  <div class="lbstage" id="visorEscena"><img id="visorImg" alt=""></div>
+  <p class="lbhint">Pellizca o toca dos veces para ampliar.</p>
+</div>
 <!--{{I18N}}-->
+<!--{{ICONOS}}-->
 <script>
   // Tamaño de letra de Ajustes (lo guarda la página del chat en el mismo navegador).
   window.sendoText = function (t) {
-    if (/^[1-4]$/.test(t || '')) document.documentElement.setAttribute('data-texto', t);
+    if (/^[0-4]$/.test(t || '')) document.documentElement.setAttribute('data-texto', t);
   };
   try { window.sendoText(localStorage.getItem('sendo:texto')); } catch (e) {}
 (function () {
@@ -180,13 +249,25 @@
   var Q = SALA ? '?sala=' + encodeURIComponent(SALA) : '';
   var AMP = SALA ? '&sala=' + encodeURIComponent(SALA) : '';
   var EMBED = PARAMS.get('embed') === '1';
+  // v2: «Ver archivos» desde el menú de una persona en el chat: solo los suyos (por su id; sin id,
+  // por su nickname).
+  var BY = { id: PARAMS.get('de') || '', nick: PARAMS.get('deNombre') || '' };
+  function byPerson(f) {
+    if (!BY.id && !BY.nick) return true;
+    if (f.byId) return f.byId === BY.id;
+    return !!BY.nick && f.ownerName === BY.nick;
+  }
+  /** Dentro del chat, la cita de un archivo se puede mandar a la conversación. */
+  function canCite() {
+    try { return EMBED && typeof window.parent.sendoCite === 'function'; } catch (e) { return false; }
+  }
   if (EMBED) {
     document.body.classList.add('embed');
     // Dentro del chat (1.5): deslizar el dedo vuelve al chat. Las filas que se desplazan solas no cuentan.
     var x0 = null, y0 = 0, t0 = 0;
     document.addEventListener('touchstart', function (e) {
       var t = e.target;
-      if (e.touches.length !== 1 || (t.closest && t.closest('.chips, input, select'))) { x0 = null; return; }
+      if (e.touches.length !== 1 || (t.closest && t.closest('.chips, input, select, .name.scroll, .lightbox'))) { x0 = null; return; }
       x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; t0 = Date.now();
     }, { passive: true });
     document.addEventListener('touchend', function (e) {
@@ -203,31 +284,10 @@
     ['todo', 'Todo'], ['foto', 'Fotos'], ['video', 'Vídeos'], ['audio', 'Audio'],
     ['documento', 'Documentos'], ['otro', 'Otros']
   ];
-  // Iconos de línea (constantes, no datos del usuario): blanco con un punto verde.
-  var ICONS = {
-    foto: 'M6 10h28v22H6z M6 28l9-9 7 7 4-4 8 8 M27 16a2 2 0 1 0 0.1 0',
-    video: 'M6 12h24v18H6z M30 17l6-4v14l-6-4',
-    audio: 'M16 10v16 M16 26a4 4 0 1 1-4-4 M16 10l14-4v16 M30 22a4 4 0 1 1-4-4',
-    documento: 'M10 6h14l6 6v22H10z M24 6v6h6 M14 18h12 M14 23h12 M14 28h8',
-    otro: 'M6 14l14-7 14 7v14l-14 7-14-7z M6 14l14 7 14-7 M20 21v14'
-  };
-  var SVG = 'http://www.w3.org/2000/svg';
-  function icon(kind) {
-    var svg = document.createElementNS(SVG, 'svg');
-    svg.setAttribute('viewBox', '0 0 40 40');
-    svg.setAttribute('aria-hidden', 'true');
-    var p = document.createElementNS(SVG, 'path');
-    p.setAttribute('d', ICONS[kind] || ICONS.otro);
-    p.setAttribute('fill', 'none');
-    p.setAttribute('stroke', '#eef2ee');
-    p.setAttribute('stroke-width', '1.3');
-    p.setAttribute('stroke-linejoin', 'round');
-    svg.appendChild(p);
-    var dot = document.createElementNS(SVG, 'circle');
-    dot.setAttribute('cx', '35'); dot.setAttribute('cy', '6'); dot.setAttribute('r', '2.5');
-    dot.setAttribute('fill', '#4fe08a');
-    svg.appendChild(dot);
-    return svg;
+  /** Icono del tipo de archivo (iconos.js); si faltara, un cuadro vacío. */
+  function icon(f, cls) {
+    if (window.SendoIcons) return window.SendoIcons.make(f.name, f.kind, cls);
+    return el('span', 'ficon' + (cls ? ' ' + cls : ''));
   }
   var state = { files: [], uploadsAllowed: false, maxUploadBytes: 0, kind: 'todo', query: '', sort: 'recientes' };
   var lastJson = '';
@@ -277,7 +337,8 @@
   function visibleFiles() {
     var q = state.query.trim().toLowerCase();
     var list = state.files.filter(function (f) {
-      return (state.kind === 'todo' || f.kind === state.kind) && (!q || f.name.toLowerCase().indexOf(q) >= 0);
+      return byPerson(f) && (state.kind === 'todo' || f.kind === state.kind) &&
+        (!q || f.name.toLowerCase().indexOf(q) >= 0 || (f.label || '').indexOf(q) >= 0);
     });
     var byName = function (a, b) { return a.name.localeCompare(b.name, I18N.en ? 'en' : 'es', { numeric: true, sensitivity: 'base' }); };
     var size = function (f) { return f.size === null ? -1 : f.size; };
@@ -295,7 +356,8 @@
     var box = $('filtros');
     box.textContent = '';
     KINDS.forEach(function (k) {
-      var count = k[0] === 'todo' ? state.files.length : state.files.filter(function (f) { return f.kind === k[0]; }).length;
+      var mine = state.files.filter(byPerson);
+      var count = k[0] === 'todo' ? mine.length : mine.filter(function (f) { return f.kind === k[0]; }).length;
       if (k[0] !== 'todo' && count === 0) return;
       var b = el('button', 'chip', T(k[1]));
       b.type = 'button';
@@ -306,38 +368,230 @@
     });
   }
 
+  function fileUrl(f) { return '/d/' + TOKEN + '/' + encodeURIComponent(f.id); }
+
   function card(f) {
-    var c = el('article', 'card' + (downloaded[f.id] ? ' done' : ''));
-    var thumb = el('div', 'thumb');
-    if (f.kind === 'foto') {
+    var c = el('article', 'card' + (downloaded[f.id] ? ' done' : '') + (f.away ? ' away' : ''));
+    // Fotos y vídeos con su miniatura; los audios, con su portada si la traen.
+    var media = f.kind === 'foto' || f.kind === 'video' || f.kind === 'audio';
+    // Tocar una foto la abre en el visor; lo demás abre su menú (descargar, enviar al chat…).
+    var viewable = f.kind === 'foto' && !f.away;
+    var thumb = el('button', 'thumb');
+    thumb.type = 'button';
+    thumb.setAttribute('aria-label', (viewable ? T('Ver') : T('Opciones de')) + ' ' + f.name);
+    if (media) {
+      // v2: miniatura pequeña hecha por el móvil (/t/…), pedida solo al acercarse a la vista.
       var img = document.createElement('img');
       img.loading = 'lazy';
+      img.decoding = 'async';
       img.alt = '';
-      img.src = '/d/' + TOKEN + '/' + encodeURIComponent(f.id) + '?inline=1' + AMP;
-      img.onerror = function () { thumb.textContent = ''; thumb.appendChild(icon('foto')); };
+      img.src = '/t/' + TOKEN + '/' + encodeURIComponent(f.id) + Q;
+      img.onerror = function () { img.remove(); thumb.insertBefore(icon(f), thumb.firstChild); };
       thumb.appendChild(img);
+      if (f.kind === 'video') thumb.appendChild(el('span', 'play', '▶'));
     } else {
-      thumb.appendChild(icon(f.kind));
+      thumb.appendChild(icon(f));
     }
-    if (downloaded[f.id]) thumb.appendChild(el('span', 'badge', T('✓ Descargado')));
     c.appendChild(thumb);
-    var info = el('div', 'info');
-    info.appendChild(el('div', 'name', f.name));
-    info.appendChild(el('div', 'meta', humanSize(f.size)));
-    var owner = el('div', 'owner', T('Subido por '));
-    owner.appendChild(el('b', '', f.owner === 'host' ? T('Dueño') : f.ownerName));
-    info.appendChild(owner);
-    var a = el('a', 'btn', T(downloaded[f.id] ? 'Descargar otra vez' : 'Descargar'));
-    a.href = '/d/' + TOKEN + '/' + encodeURIComponent(f.id) + Q;
-    a.setAttribute('download', f.name);
-    a.addEventListener('click', function () { setTimeout(function () { markDownloaded([f.id]); }, 300); });
-    info.appendChild(a);
-    c.appendChild(info);
+    var row = el('div', 'row');
+    row.appendChild(icon(f));
+    var titles = el('div', 'titles');
+    var nm = el('div', 'name ' + (f.auto ? 'cut' : 'scroll'), f.name);
+    nm.title = f.name;
+    titles.appendChild(nm);
+    var meta = el('div', 'meta');
+    if (downloaded[f.id]) meta.appendChild(el('span', 'ok', T('✓ Descargado') + ' · '));
+    meta.appendChild(document.createTextNode(whoOf(f) + ' · ' + humanSize(f.size)));
+    titles.appendChild(meta);
+    row.appendChild(titles);
+    var more = el('button', 'more', '⋮');
+    more.type = 'button';
+    more.setAttribute('aria-label', T('Opciones de') + ' ' + f.name);
+    more.setAttribute('aria-haspopup', 'menu');
+    more.setAttribute('aria-expanded', 'false');
+    more.addEventListener('click', function () { fileMenu(more, f); });
+    row.appendChild(more);
+    c.appendChild(row);
+    thumb.addEventListener('click', function () { if (viewable) openViewer(f); else fileMenu(more, f); });
     return c;
   }
 
+  function whoOf(f) { return f.owner === 'host' ? T('Host') : (f.ownerName || ''); }
+
+  // ---------------------------------------------------------------- Menú ⋮ (v2)
+  var menuFor = null;
+  function closeMenu() {
+    var m = $('menuArchivo');
+    if (m) m.remove();
+    if (menuFor) { menuFor.setAttribute('aria-expanded', 'false'); menuFor = null; }
+  }
+  function fileMenu(anchor, f) {
+    var again = menuFor === anchor;
+    closeMenu();
+    if (again) return;
+    menuFor = anchor;
+    anchor.setAttribute('aria-expanded', 'true');
+    var menu = el('div', 'fmenu');
+    menu.id = 'menuArchivo';
+    menu.setAttribute('role', 'menu');
+    var head = el('div', 'head');
+    head.appendChild(el('b', '', f.name));
+    head.appendChild(el('span', '', T(f.ref ? 'Compartido por ' : 'Subido por ') + whoOf(f)));
+    head.appendChild(el('span', '', humanSize(f.size) + ' · ' + when(f.added)));
+    if (f.label) head.appendChild(el('span', 'label', '!' + f.label));
+    menu.appendChild(head);
+    function item(tag, text) {
+      var b = el(tag, 'item', text);
+      b.setAttribute('role', 'menuitem');
+      if (tag === 'button') b.type = 'button';
+      menu.appendChild(b);
+      return b;
+    }
+    if (f.away) {
+      // Los bytes siguen en su móvil: sin él no hay descarga.
+      menu.appendChild(el('div', 'gone', f.ownerName + ' ' + T('se fue. Hasta que no vuelva, no estará disponible.')));
+    } else {
+      if (f.kind === 'foto') item('button', '⤢ ' + T('Ver')).addEventListener('click', function () { closeMenu(); openViewer(f); });
+      var a = item('a', '↓ ' + T(downloaded[f.id] ? 'Descargar otra vez' : 'Descargar'));
+      a.href = fileUrl(f) + Q;
+      a.setAttribute('download', f.name);
+      a.addEventListener('click', function () { closeMenu(); setTimeout(function () { markDownloaded([f.id]); }, 300); });
+      if (canCite() && f.label) {
+        // La cita apunta al archivo original: nada se descarga ni se vuelve a subir.
+        item('button', '↗ ' + T('Enviar al chat')).addEventListener('click', function () {
+          closeMenu();
+          try { window.parent.sendoCite(SALA, f.label); } catch (e) {}
+        });
+      }
+    }
+    document.body.appendChild(menu);
+    var r = anchor.getBoundingClientRect();
+    var top = r.bottom + 4;
+    if (top + menu.offsetHeight > window.innerHeight - 8) top = r.top - menu.offsetHeight - 4;
+    menu.style.top = Math.max(8, top) + 'px';
+    menu.style.left = Math.max(8, Math.min(r.right - menu.offsetWidth, window.innerWidth - menu.offsetWidth - 8)) + 'px';
+    var first = menu.querySelector('.item');
+    if (first) first.focus();
+  }
+  document.addEventListener('pointerdown', function (e) {
+    var m = $('menuArchivo');
+    if (m && !m.contains(e.target) && e.target !== menuFor) closeMenu();
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && $('menuArchivo')) { var a = menuFor; closeMenu(); if (a) a.focus(); }
+  });
+  window.addEventListener('scroll', closeMenu, { passive: true });
+
+  // ---------------------------------------------------------------- Visor (v2)
+  var view = { s: 1, x: 0, y: 0 }, pointers = {}, pinch = null, lastTap = 0, viewing = null, gesture = false;
+  var vImg = $('visorImg'), stage = $('visorEscena');
+  function applyZoom() {
+    if (view.s <= 1) { view.s = 1; view.x = 0; view.y = 0; }
+    vImg.style.transform = 'translate(' + view.x + 'px,' + view.y + 'px) scale(' + view.s + ')';
+  }
+  function openViewer(f) {
+    viewing = f;
+    view = { s: 1, x: 0, y: 0 };
+    applyZoom();
+    vImg.src = fileUrl(f) + '?inline=1' + AMP;
+    vImg.alt = f.name;
+    $('visorNombre').textContent = f.name;
+    $('visorNombre').className = 'name ' + (f.auto ? 'cut' : 'scroll');
+    $('visorBajar').href = fileUrl(f) + Q;
+    $('visorBajar').setAttribute('download', f.name);
+    $('visor').hidden = false;
+    $('visorCerrar').focus();
+  }
+  function closeViewer() {
+    $('visor').hidden = true;
+    vImg.removeAttribute('src');
+    viewing = null;
+  }
+  function zoomAt(scale, cx, cy) {
+    // Amplía alrededor del punto (cx, cy) de la pantalla, no del centro de la foto.
+    var r = stage.getBoundingClientRect();
+    var px = cx - (r.left + r.width / 2), py = cy - (r.top + r.height / 2);
+    var next = Math.max(1, Math.min(6, scale));
+    view.x = px - (px - view.x) * next / view.s;
+    view.y = py - (py - view.y) * next / view.s;
+    view.s = next;
+    applyZoom();
+  }
+  function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
+  stage.addEventListener('pointerdown', function (e) {
+    stage.setPointerCapture(e.pointerId);
+    pointers[e.pointerId] = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY };
+    var ids = Object.keys(pointers);
+    if (ids.length === 1) gesture = false;
+    if (ids.length === 2) {
+      gesture = true;
+      var a = pointers[ids[0]], b = pointers[ids[1]];
+      pinch = { d: dist(a, b), s: view.s };
+    }
+  });
+  stage.addEventListener('pointermove', function (e) {
+    var p = pointers[e.pointerId];
+    if (!p) return;
+    var ids = Object.keys(pointers);
+    if (ids.length === 2 && pinch) {
+      p.x = e.clientX; p.y = e.clientY;
+      var a = pointers[ids[0]], b = pointers[ids[1]];
+      zoomAt(pinch.s * dist(a, b) / pinch.d, (a.x + b.x) / 2, (a.y + b.y) / 2);
+    } else if (ids.length === 1 && view.s > 1) {
+      view.x += e.clientX - p.x;
+      view.y += e.clientY - p.y;
+      p.x = e.clientX; p.y = e.clientY;
+      applyZoom();
+    }
+  });
+  function pointerEnd(e) {
+    var was = pointers[e.pointerId];
+    delete pointers[e.pointerId];
+    if (Object.keys(pointers).length < 2) pinch = null;
+    // Solo cuenta como toque si no se pellizcó ni se arrastró.
+    if (!was || e.type !== 'pointerup' || gesture || Math.hypot(e.clientX - was.x0, e.clientY - was.y0) > 12) return;
+    var now = Date.now();
+    if (now - lastTap < 300) {
+      lastTap = 0;
+      if (view.s > 1) { view.s = 1; applyZoom(); } else zoomAt(2.5, e.clientX, e.clientY);
+    } else {
+      lastTap = now;
+    }
+  }
+  stage.addEventListener('pointerup', pointerEnd);
+  stage.addEventListener('pointercancel', pointerEnd);
+  stage.addEventListener('wheel', function (e) {
+    e.preventDefault();
+    zoomAt(view.s * (e.deltaY < 0 ? 1.2 : 1 / 1.2), e.clientX, e.clientY);
+  }, { passive: false });
+  $('visorCerrar').addEventListener('click', closeViewer);
+  $('visorBajar').addEventListener('click', function () {
+    var f = viewing;
+    if (f) setTimeout(function () { markDownloaded([f.id]); }, 300);
+  });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('visor').hidden) closeViewer(); });
+
+  /** Hora si es de hoy; si no, día y hora. */
+  function when(ms) {
+    if (!ms) return '';
+    var d = new Date(ms);
+    var hm = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+    return d.toDateString() === new Date().toDateString() ? hm : d.getDate() + '/' + (d.getMonth() + 1) + ' ' + hm;
+  }
+
+  function renderPerson() {
+    var box = $('dePersona');
+    box.hidden = !BY.id && !BY.nick;
+    if (box.hidden) return;
+    var n = state.files.filter(byPerson).length;
+    $('deTexto').textContent = T('Archivos de') + ' ' + (BY.nick || '?') + ' · ' + n;
+  }
+  $('deQuitar').addEventListener('click', function () { BY = { id: '', nick: '' }; render(); });
+
   function render() {
+    closeMenu();
     if (expired) return;
+    renderPerson();
     renderFilters();
     var files = visibleFiles();
     var list = $('lista');
@@ -371,6 +625,7 @@
     document.querySelector('main').appendChild(p);
   }
 
+  var pollTimer = 0;
   function refresh() {
     fetch('/api/files/' + TOKEN + Q, { cache: 'no-store' })
       .then(function (r) {
@@ -388,55 +643,163 @@
         if (EMBED) { try { window.parent.sendoFiles(SALA, state.files.length); } catch (e) {} }
       })
       .catch(function () { /* sin red un momento: se reintenta */ })
-      .then(function () { if (!expired) setTimeout(refresh, 3000); });
+      .then(function () {
+        // Un solo temporizador aunque se llame a refresh() fuera de su turno (al acabar las subidas).
+        clearTimeout(pollTimer);
+        if (!expired) pollTimer = setTimeout(refresh, 3000);
+      });
   }
 
-  // Subidas de visitantes (B4-05): una a una, con barra de progreso.
+  // Subidas de visitantes (B4-05; v2): cada archivo es una petición aparte, de dos en dos. Un fallo
+  // no para a los demás y se puede reintentar; cada uno tiene su barra de progreso.
+  var PARALLEL_UPLOADS = 2, waiting = [], jobs = [], active = 0;
   function upload(files) {
     var nick = $('nick').value.trim();
     if (!nick) { $('nick').focus(); $('nick').placeholder = T('Escribe primero tu nickname'); return; }
     storageSet('sendo:nick', nick);
-    var queue = Array.prototype.slice.call(files);
-    var ul = $('colaSubidas');
-    function next() {
-      var f = queue.shift();
-      if (!f) { refresh(); return; }
-      var li = el('li');
-      li.appendChild(el('div', '', f.name + ' · ' + humanSize(f.size)));
-      var bar = document.createElement('progress');
-      bar.max = 100; bar.value = 0;
-      li.appendChild(bar);
-      var msg = el('div', 'meta', T('Subiendo…'));
-      li.appendChild(msg);
-      ul.insertBefore(li, ul.firstChild);
-      if (state.maxUploadBytes && f.size > state.maxUploadBytes) {
-        msg.className = 'err'; msg.textContent = T('Demasiado grande.'); bar.remove(); next(); return;
+    // Una tanda nueva con la anterior ya terminada: se empieza la lista de cero.
+    if (!active && !waiting.length) { jobs = []; $('colaSubidas').textContent = ''; }
+    $('cola').hidden = false;
+    Array.prototype.forEach.call(files, function (f) {
+      var job = { file: f, nick: nick, state: 'waiting', pct: 0, loaded: 0 };
+      job.li = el('li');
+      job.li.appendChild(el('div', '', f.name + ' · ' + humanSize(f.size)));
+      job.bar = document.createElement('progress');
+      job.bar.max = 100; job.bar.value = 0;
+      job.li.appendChild(job.bar);
+      job.msg = el('div', 'meta', T('En cola…'));
+      job.li.appendChild(job.msg);
+      $('colaSubidas').appendChild(job.li);
+      jobs.push(job);
+      if (state.maxUploadBytes && f.size > state.maxUploadBytes) { finish(job, false, T('Demasiado grande.')); return; }
+      waiting.push(job);
+    });
+    pump();
+  }
+  function pump() {
+    while (active < PARALLEL_UPLOADS && waiting.length) send(waiting.shift());
+    uploadsChanged();
+  }
+  function send(job) {
+    active++;
+    job.state = 'up';
+    job.msg.className = 'meta';
+    job.msg.textContent = T('Subiendo…');
+    var xhr = new XMLHttpRequest();
+    xhr.open('POST', '/u/' + TOKEN + '?name=' + encodeURIComponent(job.file.name) + '&nick=' + encodeURIComponent(job.nick) + AMP);
+    // v2: con el pase del chat (misma página, mismo almacenamiento), la subida queda a tu nombre.
+    var pase = storageGet('sendo:pase:' + TOKEN, '');
+    if (pase) xhr.setRequestHeader('X-Sendo-Pase', pase);
+    xhr.setRequestHeader('Content-Type', job.file.type || 'application/octet-stream');
+    xhr.upload.onprogress = function (e) {
+      if (!e.lengthComputable) return;
+      job.pct = Math.floor(100 * e.loaded / e.total);
+      job.loaded = e.loaded;
+      job.bar.value = job.pct;
+      uploadsChanged();
+    };
+    xhr.onload = function () {
+      active--;
+      if (xhr.status === 201) {
+        finish(job, true, T('Subido.'));
+        try { markDownloaded([JSON.parse(xhr.responseText).id]); } catch (e) {}
+      } else {
+        finish(job, false, T(xhr.responseText) || ('Error ' + xhr.status));
       }
-      var xhr = new XMLHttpRequest();
-      xhr.open('POST', '/u/' + TOKEN + '?name=' + encodeURIComponent(f.name) + '&nick=' + encodeURIComponent(nick) + AMP);
-      xhr.setRequestHeader('Content-Type', f.type || 'application/octet-stream');
-      xhr.upload.onprogress = function (e) { if (e.lengthComputable) bar.value = Math.floor(100 * e.loaded / e.total); };
-      xhr.onload = function () {
-        if (xhr.status === 201) {
-          bar.value = 100; msg.className = 'okmsg'; msg.textContent = T('Subido.');
-          try { markDownloaded([JSON.parse(xhr.responseText).id]); } catch (e) {}
-        } else {
-          msg.className = 'err'; msg.textContent = T(xhr.responseText) || ('Error ' + xhr.status);
-        }
-        next();
-      };
-      xhr.onerror = function () { msg.className = 'err'; msg.textContent = T('Se cortó la conexión.'); next(); };
-      xhr.send(f);
-    }
-    next();
+      pump();
+    };
+    xhr.onerror = function () { active--; finish(job, false, T('Se cortó la conexión.')); pump(); };
+    xhr.send(job.file);
+  }
+  function finish(job, ok, text) {
+    job.state = ok ? 'ok' : 'err';
+    job.msg.className = ok ? 'okmsg' : 'err';
+    job.msg.textContent = text;
+    if (ok) { job.pct = 100; job.loaded = job.file.size; job.bar.value = 100; uploadsChanged(); return; }
+    job.bar.remove();
+    if (state.maxUploadBytes && job.file.size > state.maxUploadBytes) return;
+    var again = el('button', 'btn ghost', T('Reintentar'));
+    again.type = 'button';
+    again.style.minHeight = '2.5rem';
+    again.addEventListener('click', function () {
+      again.remove();
+      job.li.insertBefore(job.bar, job.msg);
+      job.bar.value = 0; job.pct = 0; job.loaded = 0;
+      job.state = 'waiting';
+      job.msg.className = 'meta'; job.msg.textContent = T('En cola…');
+      waiting.push(job);
+      pump();
+    });
+    job.li.appendChild(again);
+    uploadsChanged();
+  }
+  var wasBusy = false;
+  function uploadsChanged() {
+    summarize();
+    var busy = active > 0 || waiting.length > 0;
+    if (wasBusy && !busy) refresh();
+    wasBusy = busy;
   }
 
-  $('nick').value = storageGet('sendo:nick', '');
+  function summarize() {
+    var total = jobs.length;
+    if (!total) return;
+    var ok = 0, err = 0, bytes = 0, sent = 0;
+    jobs.forEach(function (j) {
+      if (j.state === 'ok') ok++;
+      if (j.state === 'err') err++;
+      bytes += j.file.size || 0;
+      sent += j.state === 'ok' ? (j.file.size || 0) : (j.state === 'err' ? 0 : j.loaded);
+    });
+    var pct = bytes ? Math.floor(100 * sent / bytes) : 0;
+    var box = $('colaResumen');
+    box.textContent = '';
+    var text;
+    if (active || waiting.length) {
+      text = T('Subiendo') + ' ' + Math.min(total, ok + err + 1) + ' ' + T('de') + ' ' + total + ', ' + pct + ' %';
+    } else {
+      text = ok + ' ' + T('de') + ' ' + total + ' ' + T('subidos');
+      if (err) text += ', ' + err + ' ' + T('con error');
+    }
+    box.appendChild(el('span', err ? 'err' : '', text));
+    if (active || waiting.length) {
+      var bar = document.createElement('progress');
+      bar.max = 100; bar.value = pct;
+      box.appendChild(bar);
+    }
+  }
+
+  // Si ya hay nickname (el del chat, mismo pase), no se vuelve a pedir: se sube con él.
+  function applyNick() {
+    var known = storageGet('sendo:nick', '');
+    if (known) $('nick').value = known;
+    var hide = !!known;
+    $('nick').hidden = hide;
+    $('nickLabel').hidden = hide;
+    $('comoNick').hidden = !hide;
+    $('comoNick').textContent = hide ? T('Subes como') + ' ' + known : '';
+  }
+  applyNick();
+  window.addEventListener('storage', function (e) { if (e.key === 'sendo:nick') applyNick(); });
   $('buscar').addEventListener('input', function (e) { state.query = e.target.value; render(); });
   $('orden').addEventListener('change', function (e) { state.sort = e.target.value; render(); });
+  // v2: con nickname ya conocido, «Subir archivos» abre directamente el selector; el panel solo
+  // aparece para pedir el nickname la primera vez (y para ver la cola de subidas).
   $('abrirSubida').addEventListener('click', function () {
+    // v2: dentro de la app no se sube nada: la app comparte una referencia y el archivo sigue en
+    // el móvil hasta que alguien lo descarga.
+    if (window.SendoApp && window.SendoApp.share) {
+      // Con el pase del chat, lo compartido es de ese pase. Una app de antes solo admite la sala.
+      try { window.SendoApp.share(SALA, storageGet('sendo:pase:' + TOKEN, '')); } catch (e) { window.SendoApp.share(SALA); }
+      return;
+    }
+    if ($('nick').value.trim()) {
+      $('subida').hidden = false;
+      $('ficheros').click();
+      return;
+    }
     $('subida').hidden = !$('subida').hidden;
-    if (!$('subida').hidden && !$('nick').value) $('nick').focus();
+    if (!$('subida').hidden) $('nick').focus();
   });
   // Sin nickname no se abre el selector: se pide primero.
   document.querySelector('label[for=ficheros]').addEventListener('click', function (e) {

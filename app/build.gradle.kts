@@ -1,3 +1,5 @@
+import com.android.build.api.artifact.SingleArtifact
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -11,8 +13,8 @@ android {
         applicationId = "io.github.verdux0.sendo"
         minSdk = 26
         targetSdk = 36
-        versionCode = 13
-        versionName = "1.5.2"
+        versionCode = 14
+        versionName = "2.0.0"
     }
 
     // Clave de desarrollo compartida (keystore/README.md): permite instalar cada APK
@@ -66,6 +68,26 @@ android {
                 "/META-INF/io.netty.versions.properties",
             )
         }
+    }
+}
+
+// APK de depuración también en debug-apks/<versión>/, con el commit en el nombre, para no
+// confundir unas pruebas con otras. Esa carpeta no va a Git.
+androidComponents {
+    onVariants(selector().withBuildType("debug")) { variant ->
+        val version = variant.outputs.first().versionName.orElse("dev")
+        val commit = providers.exec {
+            commandLine("git", "rev-parse", "--short", "HEAD")
+            isIgnoreExitValue = true
+        }.standardOutput.asText.map { it.trim().ifEmpty { "sin-git" } }
+        val copy = tasks.register<Copy>("copyDebugApkByVersion") {
+            // Sin esto Gradle no vería que el commit ha cambiado y se saltaría la copia.
+            inputs.property("commit", commit)
+            from(variant.artifacts.get(SingleArtifact.APK)) { include("*.apk") }
+            into(rootProject.layout.projectDirectory.dir("debug-apks").dir(version))
+            rename { "sendo-${version.get()}-${commit.get()}-debug.apk" }
+        }
+        tasks.matching { it.name == "assembleDebug" }.configureEach { finalizedBy(copy) }
     }
 }
 

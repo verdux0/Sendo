@@ -1,13 +1,10 @@
 package io.github.verdux0.sendo
 
-import android.app.Notification
-import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
-import android.content.pm.ServiceInfo
+import android.net.wifi.WifiManager
 import android.os.IBinder
-import androidx.core.app.NotificationCompat
-import androidx.core.app.ServiceCompat
+import android.os.PowerManager
 import io.github.verdux0.sendo.core.server.LibraryItem
 import io.github.verdux0.sendo.core.session.SessionState
 import io.github.verdux0.sendo.core.session.isActive
@@ -28,6 +25,8 @@ import kotlinx.coroutines.launch
 class TransferService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var observer: Job? = null
+    private var wifiLock: WifiManager.WifiLock? = null
+    private var wakeLock: PowerManager.WakeLock? = null
     private val app: SendoApplication get() = application as SendoApplication
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -43,7 +42,7 @@ class TransferService : Service() {
             return START_NOT_STICKY
         }
         if (intent?.action == ACTION_STOP) {
-            app.appScope.launch { app.session.stop() }
+            app.stopSession()
         }
         if (observer == null) {
             observer = scope.launch {
@@ -53,56 +52,70 @@ class TransferService : Service() {
                     .distinctUntilChanged()
                     .collect { model -> if (model == null) finish() else showForeground(model) }
             }
+            // Con el servidor en marcha, el Wi-Fi no se duerme; en modo estación tampoco la CPU (R7-09).
+            scope.launch {
+                combine(session.state, app.profile) { state, profile -> state.isActive to (profile?.station == true) }
+                    .distinctUntilChanged()
+                    .collect { (active, station) -> if (active) holdLocks(station) else releaseLocks() }
+            }
         }
         return START_NOT_STICKY
     }
 
     private fun showForeground(model: NotificationModel) {
-        ServiceCompat.startForeground(
+        val notification = Foreground.notification(
             this,
-            NOTIFICATION_ID,
-            build(model),
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE,
+            ACTION_STOP,
+            getString(R.string.stop),
+            model.title,
+            model.text,
+            model.percent,
         )
+        Foreground.show(this, NOTIFICATION_ID, notification)
     }
 
-    private fun build(model: NotificationModel): Notification {
-        val open = PendingIntent.getActivity(
-            this,
-            0,
-            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-        val stop = PendingIntent.getService(
-            this,
-            1,
-            Intent(this, TransferService::class.java).setAction(ACTION_STOP),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-        return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_stat_sendo)
-            .setContentTitle(model.title)
-            .setContentText(model.text)
-            .setContentIntent(open)
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .setSilent(true)
-            .setCategory(NotificationCompat.CATEGORY_SERVICE)
-            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            .apply { model.percent?.let { setProgress(100, it, false) } }
-            .addAction(0, getString(R.string.stop), stop)
-            .build()
+    /**
+     * Wi-Fi siempre activa y, en modo estación, la CPU despierta con la pantalla apagada. Consumo
+     * del modo estación: pendiente de medir (prueba prevista: batería de 22.000 mAh una noche
+     * entera, apuntando el porcentaje cada hora).
+     */
+    @Suppress("DEPRECATION")
+    private fun holdLocks(station: Boolean) {
+        if (wifiLock == null) wifiLock = Foreground.wifiLock(this, "sendo:servidor")
+        if (station && wakeLock == null) {
+            wakeLock = runCatching {
+                getSystemService(
+                    PowerManager::class.java,
+                )?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "sendo:estacion")
+                    ?.apply {
+                        setReferenceCounted(false)
+                        acquire()
+                    }
+            }.getOrNull()
+        }
+        if (!station) {
+            runCatching { wakeLock?.release() }
+            wakeLock = null
+        }
+    }
+
+    private fun releaseLocks() {
+        runCatching { wifiLock?.release() }
+        runCatching { wakeLock?.release() }
+        wifiLock = null
+        wakeLock = null
     }
 
     private fun finish() {
-        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        releaseLocks()
+        Foreground.stop(this)
     }
 
     override fun onDestroy() {
         scope.cancel()
+        releaseLocks()
         // Si el sistema para el servicio, se cierran también red y servidor (S5-03).
-        if (app.session.state.value.isActive) app.appScope.launch { app.session.stop() }
+        if (app.session.state.value.isActive) app.stopSession()
         super.onDestroy()
     }
 

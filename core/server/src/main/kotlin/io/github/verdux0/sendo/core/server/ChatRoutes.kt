@@ -1,5 +1,6 @@
 package io.github.verdux0.sendo.core.server
 
+import io.ktor.http.HttpHeaders
 import io.ktor.server.application.Application
 import io.ktor.server.application.install
 import io.ktor.server.routing.routing
@@ -30,6 +31,12 @@ fun Application.chatModule(context: TransferContext) {
         webSocket("/ws/{token}") {
             if (context.registry.lookup(call.parameters["token"]) !is ShareRegistry.Lookup.Found) {
                 close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "Enlace no válido"))
+                return@webSocket
+            }
+            // Solo la propia página del servidor (o un cliente sin navegador, que no manda Origin).
+            val origin = call.request.headers[HttpHeaders.Origin]
+            if (origin != null && !LocalOrigin.isSame(origin, call.request.headers[HttpHeaders.Host])) {
+                close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "Origen no permitido"))
                 return@webSocket
             }
             val queue = Channel<String>(QUEUE_SIZE)

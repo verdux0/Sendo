@@ -26,9 +26,9 @@ object SessionReducer {
     }
 
     /** Estado final al caducar o quedar inactiva, recordando cuántas descargas hubo. */
-    fun finish(current: SessionState, reason: EndReason): SessionState = when (current) {
-        is SessionState.Sharing -> SessionState.Finished(reason, current.completedDownloads)
-        SessionState.StartingNetwork -> SessionState.Finished(reason, 0)
+    fun finish(current: SessionState, reason: EndReason, yieldedTo: String? = null): SessionState = when (current) {
+        is SessionState.Sharing -> SessionState.Finished(reason, current.completedDownloads, yieldedTo)
+        SessionState.StartingNetwork -> SessionState.Finished(reason, 0, yieldedTo)
         else -> current
     }
 }

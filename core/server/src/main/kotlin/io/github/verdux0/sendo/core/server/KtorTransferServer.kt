@@ -12,11 +12,13 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.withContext
 
-/** Servidor Ktor CIO que escucha solo en la IP de la red local, puerto 8080 o el siguiente libre. */
-class KtorTransferServer(
-    private val firstPort: Int = DEFAULT_PORT,
-    private val clock: () -> Long = System::currentTimeMillis,
-) : TransferServer {
+/**
+ * Servidor Ktor CIO que escucha solo en la IP de la red local, en el primero libre de [ports]. Son
+ * los mismos puertos en los que lo buscan los demás (`SendoBeacon.PORTS`, que pasa la app): por eso
+ * no tiene una lista propia.
+ */
+class KtorTransferServer(private val ports: List<Int>, private val clock: () -> Long = System::currentTimeMillis) :
+    TransferServer {
 
     /**
      * Ojo: no arrancar Ktor dentro de `Dispatchers.IO`. `start()` y `startSuspend()` se quedan
@@ -28,15 +30,16 @@ class KtorTransferServer(
         library: SharedLibrary,
         ttlMillis: Long?,
         extras: ServerExtras,
+        token: String?,
     ): ServerHandle {
         val events = MutableSharedFlow<ServerEvent>(
             extraBufferCapacity = 64,
             onBufferOverflow = BufferOverflow.DROP_OLDEST,
         )
         val registry = ShareRegistry(ttlMillis, clock)
-        val share = registry.create()
-        val context = TransferContext(registry, library, extras = extras) { events.tryEmit(it) }
-        val port = withContext(Dispatchers.IO) { freePort(host, firstPort) }
+        val share = registry.create(token)
+        val context = TransferContext(registry, library, extras = extras, ports = ports) { events.tryEmit(it) }
+        val port = withContext(Dispatchers.IO) { freePort(host, ports) }
         val server = embeddedServer(CIO, host = host.hostAddress, port = port) {
             transferModule(context)
         }
@@ -59,11 +62,9 @@ class KtorTransferServer(
     }
 
     companion object {
-        const val DEFAULT_PORT = 8080
-        private const val PORT_ATTEMPTS = 20
-
-        fun freePort(host: Inet4Address, firstPort: Int): Int {
-            for (port in firstPort until firstPort + PORT_ATTEMPTS) {
+        /** El primero de [ports] libre en [host]. */
+        fun freePort(host: Inet4Address, ports: List<Int>): Int {
+            for (port in ports) {
                 try {
                     ServerSocket().use { it.bind(InetSocketAddress(host, port)) }
                     return port
@@ -71,7 +72,7 @@ class KtorTransferServer(
                     // ocupado: probar el siguiente
                 }
             }
-            throw IOException("No hay puerto libre entre $firstPort y ${firstPort + PORT_ATTEMPTS - 1}")
+            throw IOException("No hay puerto libre en $ports")
         }
     }
 }

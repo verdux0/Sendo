@@ -25,15 +25,39 @@ sealed interface SessionState {
         val transfer: Transfer? = null,
         val completedDownloads: Int = 0,
         val uploadsReceived: Int = 0,
-        /** Red cuyo QR se enseña: la propia o la del router que indicó el dueño (C5-12). */
+        /** Red cuyo QR se enseña: la propia o la del router que indicó el host (C5-12). */
         val knownWifi: KnownWifi? = null,
+        /**
+         * Dirección con la que la app abre su propio chat (C5-05): el enlace con el pase del host
+         * en el fragmento, que nunca viaja por la red. Null si la sesión no tiene chat.
+         */
+        val hostChatUrl: String? = null,
+        /**
+         * Tras tomar el relevo, el nickname del host de verdad (v2): este móvil solo sirve y sus
+         * ajustes no se pueden cambiar. Null si este móvil es el host.
+         */
+        val inheritedFrom: String? = null,
+        /** `http://nombre.local:puerto` mientras se anuncia (v2); null si no hay o el nombre no vale. */
+        val localAddress: String? = null,
     ) : SessionState
 
-    /** La sesión terminó sola, sin error: red y servidor ya están cerrados. */
-    data class Finished(val reason: EndReason, val completedDownloads: Int) : SessionState
+    /**
+     * La sesión terminó sola, sin error: red y servidor ya están cerrados. Con [EndReason.YIELDED],
+     * [yieldedTo] es el enlace del servidor más antiguo al que se cedió el sitio (R7-07).
+     */
+    data class Finished(val reason: EndReason, val completedDownloads: Int, val yieldedTo: String? = null) :
+        SessionState
 
-    /** [files] son los archivos del dueño, para reintentar con otro modo de red sin elegirlos otra vez. */
-    data class Failed(val reason: SessionError, val files: List<ServedFile> = emptyList()) : SessionState
+    /**
+     * [files] son los archivos del host, para reintentar con otro modo de red sin elegirlos otra vez.
+     * Con [resuming], el intento era reactivar un servidor parado: [SendSession.resumable] sigue ahí
+     * para reintentarlo (y [files] ya van dentro).
+     */
+    data class Failed(
+        val reason: SessionError,
+        val files: List<ServedFile> = emptyList(),
+        val resuming: Boolean = false,
+    ) : SessionState
 }
 
 /** La última descarga en curso: [sent] de [total] bytes de [itemId]. */
@@ -45,6 +69,12 @@ enum class EndReason {
 
     /** Nadie hizo nada durante 10 minutos. */
     IDLE,
+
+    /** La red del servidor se apagó o desapareció y no se pudo seguir en otra IP (R7-01). */
+    NETWORK_LOST,
+
+    /** Había otro servidor más antiguo en la red del local y este le cedió el sitio (R7-07). */
+    YIELDED,
 }
 
 sealed interface SessionError {

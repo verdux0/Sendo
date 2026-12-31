@@ -12,6 +12,7 @@ import io.ktor.server.request.contentLength
 import io.ktor.server.request.receiveChannel
 import io.ktor.server.response.header
 import io.ktor.server.response.respond
+import io.ktor.server.response.respondBytes
 import io.ktor.server.response.respondOutputStream
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
@@ -30,6 +31,11 @@ class TransferContext(
     val library: SharedLibrary,
     private val freeBytes: (File) -> Long = { it.usableSpace },
     val extras: ServerExtras = ServerExtras(),
+    val thumbnails: Thumbnails = Thumbnails(),
+    /** Archivos de otros móviles compartidos por referencia (v2). */
+    val references: References = References(),
+    /** Los puertos donde puede estar un servidor Sendo: la página los usa para buscar al heredero. */
+    val ports: List<Int> = emptyList(),
     private val onEvent: (ServerEvent) -> Unit,
 ) {
     /** Biblioteca de una sala (`?sala=`); sin sala, la principal. */
@@ -62,30 +68,71 @@ class TransferContext(
  * - `GET /g/{token}?sala=…`: galería de una sala (B4-03, C5-01).
  * - `WS /ws/{token}`: chat (C5-03), en [chatModule].
  * - `GET /ayuda/{token}/{pagina}`: páginas de ayuda de #ayuda (C5-16).
+ * - `POST /relevo/{token}`: sucesores del relevo (R7-12).
  * - `GET /qr/{token}?sala=&inv=`: QR de una sala (C5-08). `GET /api/servidores/{token}`: directorio (C5-18).
+ * - `GET /sendo`: baliza sin token para que otra app Sendo de la red lo encuentre sin mDNS (R7-06).
  * - `GET /speed/{token}/down` y `POST /speed/{token}/up`: prueba de velocidad (C5-17).
  * Todas las rutas de archivos aceptan `?sala=` para la biblioteca de una sala.
  * - `GET /api/files/{token}`: lista de la biblioteca en JSON (B4-02).
- * - `GET /d/{token}/{id}`: un archivo, con rangos HTTP; `?inline=1` para miniaturas, sin contar.
+ * - `GET /d/{token}/{id}`: un archivo, con rangos HTTP; `?inline=1` para verlo en la página, sin contar.
+ * - `GET /t/{token}/{id}`: miniatura JPEG de una foto o un vídeo (v2); 404 si no tiene.
  * - `GET /zip/{token}`: todo en un ZIP al vuelo (B4-04).
- * - `POST /u/{token}?name=…&nick=…`: subida de un visitante, si el dueño lo permite (B4-05).
+ * - `POST /u/{token}?name=…&nick=…`: subida de un visitante, si el host lo permite (B4-05).
+ * - `/ref/{token}/…`: archivos de otros móviles por referencia (v2), en [referenceRoutes].
  * Todo lo demás responde 404; un enlace caducado, 410.
  */
 fun Application.transferModule(context: TransferContext) {
     install(PartialContent)
     chatModule(context)
     routing {
+        referenceRoutes(context)
+        get("/sendo") {
+            val b = context.extras.beacon()
+            if (b == null) {
+                call.respond(HttpStatusCode.NotFound)
+                return@get
+            }
+            call.response.header(HttpHeaders.CacheControl, "no-store")
+            // Lleva el enlace: la página de otro servidor de la red lo lee para mudarse tras un relevo
+            // (R7-12), pero una web de internet abierta en el mismo móvil no debe poder leerlo.
+            val origin = call.request.headers[HttpHeaders.Origin]
+            if (LocalOrigin.isLocal(origin)) {
+                call.response.header(HttpHeaders.AccessControlAllowOrigin, origin!!)
+            }
+            call.response.header(HttpHeaders.Vary, HttpHeaders.Origin)
+            val json = "{\"n\":\"" + ReceptorPage.json(b.name) + "\",\"p\":\"" + ReceptorPage.json(b.path) +
+                "\",\"t\":" + b.since + "}"
+            call.respondText(json, ContentType.Application.Json)
+        }
         get("/s/{token}") {
             val share = call.findShare(context) ?: return@get
             context.peerOpened()
             call.response.header(HttpHeaders.CacheControl, "no-store")
-            val page = if (context.extras.chat != null) ChatPages.app(share) else ReceptorPage.render(share)
+            val page = if (context.extras.chat !=
+                null
+            ) {
+                ChatPages.app(share, context.ports)
+            } else {
+                ReceptorPage.render(share)
+            }
             call.respondText(page, ContentType.Text.Html.withCharset(Charsets.UTF_8))
         }
         get("/g/{token}") {
             val share = call.findShare(context) ?: return@get
             call.response.header(HttpHeaders.CacheControl, "no-store")
             call.respondText(ReceptorPage.render(share), ContentType.Text.Html.withCharset(Charsets.UTF_8))
+        }
+        // Koloboks de Aiwan (v2): GIF fijos del APK. Solo nombres sencillos de una de sus colecciones,
+        // así no se puede pedir otro recurso. No cambian: el navegador los guarda.
+        get("/k/{token}/{set}/{name}") {
+            call.findShare(context) ?: return@get
+            val gif = Koloboks.gif(call.parameters["set"], call.parameters["name"])
+            if (gif == null) {
+                call.respond(HttpStatusCode.NotFound)
+                return@get
+            }
+            call.response.header(HttpHeaders.CacheControl, "public, max-age=31536000, immutable")
+            call.respondBytes(gif, ContentType.Image.GIF)
         }
         get("/ayuda/{token}/{page}") {
             val share = call.findShare(context) ?: return@get
@@ -163,7 +210,7 @@ fun Application.transferModule(context: TransferContext) {
             call.findShare(context) ?: return@get
             val library = call.roomLibrary(context) ?: return@get
             call.response.header(HttpHeaders.CacheControl, "no-store")
-            call.respondText(ReceptorPage.filesJson(library), ContentType.Application.Json)
+            call.respondText(ReceptorPage.filesJson(library, context.extras.hostPass()), ContentType.Application.Json)
         }
         get("/d/{token}/{id}") {
             call.findShare(context) ?: return@get
@@ -174,12 +221,53 @@ fun Application.transferModule(context: TransferContext) {
                 return@get
             }
             val inline = call.request.queryParameters["inline"] == "1"
+            val remote = item.file as? RemoteFile
+            if (remote != null) {
+                // Por referencia (v2): si su host se fue, no está; si puede, directo a su móvil.
+                if (!remote.sharer.present) {
+                    call.respondText(
+                        remote.sharer.nick + " se ha ido",
+                        ContentType.Text.Plain.withCharset(Charsets.UTF_8),
+                        HttpStatusCode.Conflict,
+                    )
+                    return@get
+                }
+                val direct = if (call.request.queryParameters["via"] == "servidor") {
+                    null
+                } else {
+                    remote.sharer.openDirect(remote.fileId, inline)
+                }
+                if (direct != null) {
+                    call.response.header(HttpHeaders.CacheControl, "no-store")
+                    call.response.header(HttpHeaders.Location, direct)
+                    call.respond(HttpStatusCode.Found)
+                    return@get
+                }
+                call.respond(ServedFileContent(item.file, null, inline))
+                return@get
+            }
             call.respond(ServedFileContent(item.file, if (inline) null else context.progressFor(item), inline))
+        }
+        get("/t/{token}/{id}") {
+            call.findShare(context) ?: return@get
+            val library = call.roomLibrary(context) ?: return@get
+            val bytes = library.find(call.parameters["id"])?.let { item ->
+                val remote = item.file as? RemoteFile
+                if (remote != null) remote.sharer.thumbnail(remote.fileId) else context.thumbnails.of(item)
+            }
+            if (bytes == null) {
+                call.respond(HttpStatusCode.NotFound)
+                return@get
+            }
+            // El archivo de un id no cambia: el navegador puede guardarla un rato.
+            call.response.header(HttpHeaders.CacheControl, "private, max-age=3600")
+            call.respondBytes(bytes, ContentType.Image.JPEG)
         }
         get("/zip/{token}") {
             call.findShare(context) ?: return@get
             val library = call.roomLibrary(context) ?: return@get
-            val items = library.items.value
+            // Lo de quien se ha ido no está disponible (v2).
+            val items = library.items.value.filter { (it.file as? RemoteFile)?.sharer?.present != false }
             if (items.isEmpty()) {
                 call.respond(HttpStatusCode.NotFound)
                 return@get
@@ -191,6 +279,20 @@ fun Application.transferModule(context: TransferContext) {
                 context.zipCompleted()
             }
         }
+        // Relevo (R7-12): otra app Sendo de la red se apunta como sucesora y recibe la copia del chat.
+        post("/relevo/{token}") {
+            call.findShare(context) ?: return@post
+            val body = withContext(Dispatchers.IO) {
+                call.receiveChannel().toInputStream().use { readCappedText(it, RELAY_BODY_MAX) }
+            }
+            val answer = body?.let { context.extras.relay(it, call.request.local.remoteAddress) }
+            if (answer == null) {
+                call.respond(HttpStatusCode.NotFound)
+                return@post
+            }
+            call.response.header(HttpHeaders.CacheControl, "no-store")
+            call.respondText(answer, ContentType.Application.Json)
+        }
         post("/u/{token}") {
             call.findShare(context) ?: return@post
             val library = call.roomLibrary(context) ?: return@post
@@ -201,8 +303,21 @@ fun Application.transferModule(context: TransferContext) {
 
 private const val ZIP_NAME = "sendo.zip"
 
+/** Cabecera con la clave del pase del chat en las subidas desde la galería y desde la app (v2). */
+internal const val PASS_HEADER = "X-Sendo-Pase"
+
+/**
+ * El autor de lo que llega con la cabecera del pase: la única regla de autoría de visitantes
+ * (subidas y referencias). Null si no hay cabecera o el pase no existe.
+ */
+internal fun ApplicationCall.passOwner(context: TransferContext): Owner.Visitor? =
+    request.headers[PASS_HEADER]?.takeIf { it.length in 4..128 }
+        ?.let { context.extras.passOf(it) }
+        ?.let { Owner.Visitor(it.nick, it.id) }
+private const val RELAY_BODY_MAX = 2_048
+
 /** La biblioteca de `?sala=`, o 404 si esa sala no existe. */
-private suspend fun ApplicationCall.roomLibrary(context: TransferContext): SharedLibrary? {
+internal suspend fun ApplicationCall.roomLibrary(context: TransferContext): SharedLibrary? {
     val library = context.libraryFor(request.queryParameters["sala"])
     if (library == null) respond(HttpStatusCode.NotFound)
     return library
@@ -230,26 +345,21 @@ private suspend fun ApplicationCall.receiveUpload(context: TransferContext, libr
     } catch (e: UploadTooLargeException) {
         return reject(UploadRejection.TOO_LARGE)
     }
-    // Si el dueño apagó las subidas mientras llegaba el archivo, no se publica.
+    // Si el host apagó las subidas mientras llegaba el archivo, no se publica.
     if (!library.uploadsAllowed.value) {
         withContext(Dispatchers.IO) { target.delete() }
         return reject(UploadRejection.DISABLED)
     }
     val mime = Uploads.mimeFor(target.name, request.headers[HttpHeaders.ContentType])
-    val item = library.add(UploadedFile(target, target.name, mime), Owner.Visitor(nick))
+    // v2: con el pase del chat (cabecera de la galería), la subida es de esa persona aunque el
+    // nickname escrito sea otro.
+    val owner = passOwner(context) ?: Owner.Visitor(nick)
+    val item = library.add(UploadedFile(target, target.name, mime), owner)
     context.uploaded(item)
     respondText(ReceptorPage.itemJson(item), ContentType.Application.Json, HttpStatusCode.Created)
 }
 
-private suspend fun ApplicationCall.reject(rejection: UploadRejection) {
-    respondText(
-        rejection.message,
-        ContentType.Text.Plain.withCharset(Charsets.UTF_8),
-        HttpStatusCode.fromValue(rejection.status),
-    )
-}
-
-private suspend fun ApplicationCall.findShare(context: TransferContext): Share? =
+internal suspend fun ApplicationCall.findShare(context: TransferContext): Share? =
     when (val found = context.registry.lookup(parameters["token"])) {
         is ShareRegistry.Lookup.Found -> found.share
 

@@ -5,13 +5,7 @@ import java.util.Locale
 
 /** Galería de la sesión (B4-03) y utilidades de texto para las respuestas. */
 object ReceptorPage {
-    private val template: String by lazy {
-        ReceptorPage::class.java.getResourceAsStream("/web/biblioteca.html")
-            ?.bufferedReader(Charsets.UTF_8)
-            ?.use { it.readText() }
-            ?.let(WebI18n::inline)
-            ?: error("Falta el recurso web/biblioteca.html")
-    }
+    private val template: String by lazy { WebIcons.inline(WebI18n.inline(webResource("biblioteca.html"))) }
 
     /** La página no lleva datos de archivos: los pide a `/api/files/{token}` y los pinta con textContent. */
     fun render(share: Share): String = template.replace("{{TOKEN}}", share.token)
@@ -27,7 +21,7 @@ object ReceptorPage {
     """.trimIndent()
 
     /** Lista de la biblioteca para la galería (B4-02). */
-    fun filesJson(library: SharedLibrary): String = buildString {
+    fun filesJson(library: SharedLibrary, host: PassRef? = null): String = buildString {
         val policy = library.uploadPolicy
         append("{\"uploadsAllowed\":").append(library.uploadsAllowed.value)
         append(",\"maxUploadBytes\":").append(policy?.maxFileBytes ?: 0)
@@ -40,13 +34,26 @@ object ReceptorPage {
             append(",\"size\":").append(file.size?.toString() ?: "null")
             append(",\"mime\":\"").append(json(file.mime)).append('"')
             append(",\"kind\":\"").append(MediaKind.of(file.name, file.mime).id).append('"')
+            append(",\"label\":\"").append(json(item.label)).append('"')
             when (val owner = item.owner) {
-                Owner.Host -> append(",\"owner\":\"host\",\"ownerName\":null")
+                Owner.Host -> {
+                    append(",\"owner\":\"host\",\"ownerName\":null")
+                    host?.let { append(",\"byId\":\"").append(json(it.id)).append('"') }
+                }
 
-                is Owner.Visitor ->
+                is Owner.Visitor -> {
                     append(",\"owner\":\"visitor\",\"ownerName\":\"").append(json(owner.nickname)).append('"')
+                    owner.passId?.let { append(",\"byId\":\"").append(json(it)).append('"') }
+                }
             }
             append(",\"added\":").append(item.addedAtMillis)
+            if (item.autoName) append(",\"auto\":true")
+            (file as? RemoteFile)?.let { remote ->
+                // Por referencia (v2): «away» si su host se fue (la galería lo pinta en gris).
+                append(",\"ref\":true")
+                if (!remote.sharer.present) append(",\"away\":true")
+                append(",\"via\":\"").append(if (remote.sharer.direct != null) "directo" else "servidor").append('"')
+            }
             append('}')
         }
         append("]}")

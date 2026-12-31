@@ -3,10 +3,12 @@ package io.github.verdux0.sendo.core.server
 import io.ktor.client.plugins.websocket.WebSockets
 import io.ktor.client.plugins.websocket.webSocket
 import io.ktor.client.request.get
+import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsBytes
 import io.ktor.client.statement.bodyAsText
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.testing.testApplication
 import io.ktor.websocket.Frame
@@ -46,7 +48,7 @@ class ChatRoutesTest {
             Directory(listOf(PeerServer("Casa \"Leo\"", "http://10.0.0.9:8080/s/abc")), "http://10.0.0.9:8080/s/abc")
         },
     )
-    private val context = TransferContext(registry, main, extras = extras) {}
+    private val context = TransferContext(registry, main, extras = extras, ports = listOf(8080, 8081)) {}
     private val t = registry.create().token
 
     @Test
@@ -55,6 +57,9 @@ class ChatRoutesTest {
         val page = client.get("/s/$t").bodyAsText()
         assertTrue(page.contains("'$t'"))
         assertTrue(page.contains("/ws/"))
+        // La página busca al heredero en los mismos puertos que el servidor, sin lista propia.
+        assertTrue(page.contains("RELAY_PORTS = [8080,8081]"))
+        assertFalse(page.contains("{{"))
         val gallery = client.get("/g/$t?sala=fotos").bodyAsText()
         assertTrue(gallery.contains("archivos compartidos"))
     }
@@ -90,6 +95,30 @@ class ChatRoutesTest {
             assertTrue(incoming.receiveCatching().getOrNull() !is Frame.Text)
         }
         assertTrue(received.isEmpty())
+    }
+
+    @Test
+    fun websocketFromAnotherSiteIsRefused() = testApplication {
+        application { transferModule(context) }
+        val ws = createClient { install(WebSockets) }
+        ws.webSocket("/ws/$t", request = { header(HttpHeaders.Origin, "https://malo.example") }) {
+            assertTrue(incoming.receiveCatching().getOrNull() !is Frame.Text)
+        }
+        assertTrue(received.isEmpty())
+    }
+
+    @Test
+    fun websocketFromTheServerPageIsAccepted() = testApplication {
+        application { transferModule(context) }
+        val ws = createClient { install(WebSockets) }
+        ws.webSocket("/ws/$t", request = {
+            header(HttpHeaders.Origin, "http://192.168.1.2:8080")
+            header(HttpHeaders.Host, "192.168.1.2:8080")
+        }) {
+            outgoing.send(Frame.Text("hola"))
+            assertEquals("eco:hola", (incoming.receive() as Frame.Text).readText())
+        }
+        assertEquals(listOf("hola"), received.toList())
     }
 
     @Test

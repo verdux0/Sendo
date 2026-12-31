@@ -8,11 +8,7 @@ internal object WebI18n {
     const val MARK = "<!--{{I18N}}-->"
 
     private val script: String by lazy {
-        val js = WebI18n::class.java.getResourceAsStream("/web/i18n.js")
-            ?.bufferedReader(Charsets.UTF_8)
-            ?.use { it.readText() }
-            ?: error("Falta el recurso web/i18n.js")
-        "<script>\n$js</script>"
+        "<script>\n" + webResource("i18n.js") + "</script>"
     }
 
     fun inline(page: String): String = page.replace(MARK, script)

@@ -2,7 +2,6 @@ package io.github.verdux0.sendo.core.server
 
 import java.io.File
 import java.security.SecureRandom
-import java.util.Base64
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -10,14 +9,32 @@ import kotlinx.coroutines.flow.update
 
 /** Quién ha puesto un archivo en la biblioteca (B4-06). */
 sealed interface Owner {
-    /** El dueño del móvil que comparte. */
+    /** El host del móvil que comparte. */
     data object Host : Owner
 
-    /** Un visitante que lo subió desde la página, con su nickname. */
-    data class Visitor(val nickname: String) : Owner
+    /**
+     * Un visitante que lo subió desde la página, con su nickname. [passId]: su pase del chat, si
+     * se supo (v2): así sus archivos siguen siendo suyos aunque cambie de nickname.
+     */
+    data class Visitor(val nickname: String, val passId: String? = null) : Owner
 }
 
-data class LibraryItem(val id: String, val file: ServedFile, val owner: Owner, val addedAtMillis: Long)
+/**
+ * Un archivo de la biblioteca. [autoName]: su nombre lo puso el sistema o una app (v2); se calcula
+ * una vez al añadirlo y la galería lo recorta con «…» en vez de enseñarlo entero.
+ *
+ * [label]: nombre corto y legible que no cambia (`foto-3`, `doc-1`…), para citarlo en el chat
+ * aunque el archivo se llame `IMG_20240612_093512.jpg`. Lo identifica [id]; la etiqueta solo es
+ * única dentro de su biblioteca.
+ */
+data class LibraryItem(
+    val id: String,
+    val file: ServedFile,
+    val owner: Owner,
+    val addedAtMillis: Long,
+    val autoName: Boolean = FileNames.isAutomatic(file.name),
+    val label: String = "",
+)
 
 /**
  * Límites de las subidas de visitantes (B4-05). Se guardan en [dir], dentro de la carpeta
@@ -36,8 +53,8 @@ data class UploadPolicy(
 }
 
 /**
- * Biblioteca de una sesión (B4-01): la llenan el dueño desde la app y, si lo permite, los
- * visitantes desde la página. Los archivos del dueño no se copian; las subidas sí, en [UploadPolicy.dir].
+ * Biblioteca de una sesión (B4-01): la llenan el host desde la app y, si lo permite, los
+ * visitantes desde la página. Los archivos del host no se copian; las subidas sí, en [UploadPolicy.dir].
  */
 class SharedLibrary(
     val uploadPolicy: UploadPolicy? = null,
@@ -55,8 +72,13 @@ class SharedLibrary(
         _uploadsAllowed.value = allowed && uploadPolicy != null
     }
 
+    /** Cuántos de cada tipo se han añadido: la etiqueta nunca se repite aunque se quite alguno. */
+    private val counters = HashMap<String, Int>()
+
     fun add(file: ServedFile, owner: Owner = Owner.Host): LibraryItem {
-        val item = LibraryItem(newId(), file, owner, clock())
+        val word = labelWord(MediaKind.of(file.name, file.mime))
+        val n = synchronized(counters) { (counters[word] ?: 0).plus(1).also { counters[word] = it } }
+        val item = LibraryItem(newId(), file, owner, clock(), label = "$word-$n")
         _items.update { it + item }
         return item
     }
@@ -80,17 +102,23 @@ class SharedLibrary(
     /** Vacía la biblioteca y borra las subidas de los visitantes. */
     fun clear() {
         _items.value = emptyList()
+        synchronized(counters) { counters.clear() }
         _uploadsAllowed.value = false
         uploadPolicy?.dir?.listFiles()?.forEach { it.delete() }
     }
 
-    private fun newId(): String {
-        val bytes = ByteArray(ID_BYTES)
-        random.nextBytes(bytes)
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
-    }
+    private fun newId(): String = randomId(random, ID_BYTES)
 
-    private companion object {
-        const val ID_BYTES = 9
+    companion object {
+        private const val ID_BYTES = 9
+
+        /** La palabra de la etiqueta según el tipo: corta y fácil de teclear. */
+        fun labelWord(kind: MediaKind): String = when (kind) {
+            MediaKind.PHOTO -> "foto"
+            MediaKind.VIDEO -> "video"
+            MediaKind.AUDIO -> "audio"
+            MediaKind.DOCUMENT -> "doc"
+            MediaKind.OTHER -> "archivo"
+        }
     }
 }

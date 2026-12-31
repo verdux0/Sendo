@@ -16,8 +16,10 @@
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; }
+  body { height: var(--alto, 100%); }
   /* Tamaño de letra elegido en Ajustes: todo va en rem y crece junto. */
   html { font-size: 100%; }
+  html[data-texto="0"] { font-size: 88%; }
   html[data-texto="2"] { font-size: 115%; }
   html[data-texto="3"] { font-size: 130%; }
   html[data-texto="4"] { font-size: 150%; }
@@ -28,7 +30,7 @@
   }
   [hidden] { display: none !important; }
   /* Dentro de la app (C5-23) el nickname y los ajustes van en la barra nativa: aquí sobran. */
-  html.in-app #yo, html.in-app #ajustes, html.in-app #ajustesSala { display: none !important; }
+  html.in-app #qrUnirse, html.in-app #yo, html.in-app #ajustes, html.in-app #ajustesSala { display: none !important; }
   .screen { max-width: 48rem; margin: 0 auto; padding: max(0.75rem, env(safe-area-inset-top)) 1rem 1rem; }
   header.top { display: flex; align-items: center; gap: 0.6rem; margin: 0.5rem 0 0.75rem; }
   .logo { width: 1.7rem; height: 1.7rem; flex: none; }
@@ -54,7 +56,7 @@
   .btn.ghost { background: rgba(22, 26, 23, 0.7); color: var(--text); border: 1px solid var(--line); }
   .btn.small { min-height: 2.75rem; padding: 0.5rem 0.95rem; font-size: 0.95rem; }
   .gear { width: 2.75rem; padding: 0; font-size: 1.7rem; line-height: 1; flex: none; }
-  .sizes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem; }
+  .sizes { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.5rem; }
   .sizes button { font: inherit; min-height: 3.25rem; border-radius: 0.85rem; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; }
   .sizes button[aria-pressed=true] { background: var(--green-dark); border-color: var(--accent); color: var(--green-light); }
   .btn.wide { width: 100%; }
@@ -62,22 +64,11 @@
   .hint { color: var(--muted); font-size: 0.85rem; margin: 0.4rem 0; }
   .err { color: var(--danger); }
   .rooms { display: grid; gap: 0.75rem; }
-  .rooms.grid { grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); }
-  .rooms.grid .room { flex-direction: column; align-items: flex-start; min-height: 8rem; padding: 1rem; }
-  .rooms.grid .room .hash { font-size: 1.8rem; width: auto; }
-  .rooms.grid .room .meta { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-  .rooms.grid .room .badge { position: absolute; top: 0.6rem; right: 0.6rem; }
-  .rooms.grid .room .body { width: 100%; }
-  .rooms.grid .room .name { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; }
-  .rooms.grid .room .name .tag { margin-left: 0; }
+
   .room { position: relative; }
-  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
-  .seg button { font: inherit; font-size: 0.95rem; background: transparent; color: var(--muted); border: 0; padding: 0.55rem 1rem; min-height: 2.75rem; cursor: pointer; }
-  .seg button[aria-pressed=true] { background: var(--green-dark); color: var(--green-light); }
   .colors { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.6rem 0; }
   .colors button { width: 2.75rem; height: 2.75rem; border-radius: 50%; border: 2px solid transparent; cursor: pointer; }
   .colors button[aria-pressed=true] { border-color: var(--text); box-shadow: 0 0 0 2px var(--bg) inset; }
-  .preview { font-family: var(--mono); margin: 0.3rem 0 0; }
   .qrbox { background: #fff; border-radius: 0.9rem; padding: 0.8rem; width: min(16rem, 80vw); margin: 0.75rem auto; }
   .qrbox svg { display: block; width: 100%; height: auto; }
   .peer .hash { font-size: 1.1rem; }
@@ -93,8 +84,6 @@
   }
   .libbtn svg { width: 1.7rem; height: 1.7rem; }
   .libbtn:active, .libbtn:hover { border-color: #2d5c3f; background: rgba(29, 58, 40, 0.45); }
-  .rooms.grid .roomrow { flex-direction: column; }
-  .rooms.grid .libbtn { width: auto; min-height: 3rem; }
   .modal {
     position: fixed; inset: 0; z-index: 30; background: rgba(0, 0, 0, 0.72); display: flex;
     align-items: center; justify-content: center; padding: 1rem;
@@ -102,9 +91,23 @@
   .modal .panel { width: 100%; max-width: 26rem; margin: 0; box-shadow: 0 1rem 3rem rgba(0, 0, 0, 0.6); }
   .modal h2 { margin-top: 0; color: var(--text); }
   .room.help { border-color: #2d5c3f; background: rgba(29, 58, 40, 0.35); }
+  /* v2: chats privados en la lista: un círculo con la inicial en vez de «#» y el nombre más grande. */
+  .room .avatar { flex: none; width: 2.6rem; height: 2.6rem; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 1.15rem; color: #04130a; background: var(--accent); text-transform: uppercase; }
+  .room.dm .name { font-family: inherit; font-size: 1.12rem; }
+  .room.dm .meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dmhead { margin: 1.1rem 0 0.5rem; font-size: 0.8rem; color: var(--muted); font-family: var(--mono); letter-spacing: 0.08em; text-transform: uppercase; }
+  .dmhead[hidden] { display: none; }
   .room .hash { font-family: var(--mono); color: var(--accent); font-size: 1.3rem; width: 1.6rem; text-align: center; }
   .room .body { flex: 1; min-width: 0; }
-  .room .name { font-family: var(--mono); font-weight: 600; }
+  .room .name { font-family: var(--mono); font-weight: 600; display: flex; align-items: center; gap: 0.3rem; }
+  .room .name .nm { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* Etiquetas en una sola línea (v2): si no caben, se desliza con el dedo; nunca se salen de la fila.
+     El borde derecho se difumina para que se note que hay más. */
+  .room .tags { flex: 1 1 0; min-width: 2.5rem; overflow-x: auto; overflow-y: hidden; white-space: nowrap; scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+  .room .tags::-webkit-scrollbar { display: none; }
+  .room .tags .track { display: inline-flex; gap: 0.3rem; padding-right: 0.6rem; }
+  .room .tags .tag { margin-left: 0; }
+  .room .tags.more { mask-image: linear-gradient(90deg, #000 calc(100% - 1.2rem), transparent); -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 1.2rem), transparent); }
   .room .meta { color: var(--muted); font-size: 0.82rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tag { font-size: 0.72rem; border: 1px solid var(--line); border-radius: 999px; padding: 0.05rem 0.5rem; color: var(--muted); margin-left: 0.3rem; }
   .tag.on { border-color: #2d5c3f; color: var(--green-light); }
@@ -117,29 +120,70 @@
   }
   .bar .title { font-family: var(--mono); font-weight: 600; }
   .bar .topic { color: var(--muted); font-size: 0.8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  /* 1.5: pestañas a todo el ancho; también se cambia deslizando el dedo. */
-  .tabs { display: flex; padding: 0.6rem 1rem 0.2rem; }
-  .tab {
-    flex: 1; font: inherit; font-size: 1.05rem; font-weight: 600; border: 1px solid var(--line); padding: 0.6rem 1rem; min-height: 3.25rem;
-    background: var(--card); color: var(--muted); cursor: pointer;
+  /* v2: chat o archivos, un interruptor pequeño en la barra en vez de una fila entera. Cada mitad
+     conserva 44 px de alto para el dedo; el elegido va relleno de verde. */
+  .vista { flex: none; display: flex; border: 1px solid var(--line); border-radius: 999px; padding: 0.15rem; gap: 0.1rem; }
+  .vista .tab {
+    position: relative; width: 2.75rem; height: 2.5rem; display: flex; align-items: center; justify-content: center;
+    background: none; border: 0; border-radius: 999px; color: var(--muted); cursor: pointer; padding: 0;
   }
-  .tab:first-child { border-radius: 0.9rem 0 0 0.9rem; border-right: 0; }
-  .tab:last-child { border-radius: 0 0.9rem 0.9rem 0; }
-  .tab[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
-  .slide-l { animation: slideL 0.18s ease-out; }
-  .slide-r { animation: slideR 0.18s ease-out; }
-  @keyframes slideL { from { transform: translateX(14%); opacity: 0.3; } to { transform: none; opacity: 1; } }
-  @keyframes slideR { from { transform: translateX(-14%); opacity: 0.3; } to { transform: none; opacity: 1; } }
-  @media (prefers-reduced-motion: reduce) { .slide-l, .slide-r { animation: none; } }
-  .pinned { display: grid; gap: 0.5rem; padding: 0.6rem 0.75rem 0; }
-  .pin { display: block; text-decoration: none; color: var(--text); background: rgba(29, 58, 40, 0.45); border: 1px solid #2d5c3f; border-radius: 0.9rem; padding: 0.7rem 0.9rem; }
-  .pin b { display: block; font-size: 1.05rem; }
-  .pin span { color: var(--muted); font-size: 0.85rem; }
+  .vista .tab svg { width: 1.3rem; height: 1.3rem; }
+  .vista .tab[aria-pressed=true] { background: var(--accent); color: var(--accent-text); }
+  .vista .tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .vista .cuenta {
+    position: absolute; top: -0.2rem; right: -0.25rem; min-width: 1.1rem; height: 1.1rem; padding: 0 0.25rem;
+    border-radius: 999px; background: var(--card2); color: var(--text); font-size: 0.65rem; font-weight: 700;
+    line-height: 1.1rem; text-align: center; border: 1px solid var(--line);
+  }
+  .vista .cuenta:empty { display: none; }
+  /* Personas (v2): lista a pantalla, con buscador. Bajo cada nombre, su «me». */
+  .personas { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .personas input {
+    margin: 0.5rem 0.75rem 0.25rem; min-height: 2.75rem; background: none; border: 0; border-bottom: 1px solid var(--line);
+    border-radius: 0; color: var(--text); font: inherit; padding: 0.4rem 0.2rem;
+  }
+  .personas input:focus { outline: none; border-bottom-color: var(--accent); box-shadow: none; }
+  .personas ul { list-style: none; margin: 0; padding: 0.25rem 0.5rem 1rem; overflow-y: auto; flex: 1; }
+  .persona {
+    display: flex; align-items: center; gap: 0.7rem; width: 100%; text-align: left; background: none; border: 0;
+    border-radius: 0.75rem; padding: 0.55rem 0.5rem; color: var(--text); font: inherit; cursor: pointer; min-height: 3.4rem;
+  }
+  .persona:hover, .persona:focus-visible { background: rgba(29, 58, 40, 0.35); outline: none; }
+  .persona .ini {
+    flex: none; width: 2.4rem; height: 2.4rem; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    background: var(--card2); font-family: var(--mono); font-weight: 700; border: 1px solid var(--line);
+  }
+  .persona .datos { flex: 1; min-width: 0; }
+  .persona .nombre { font-family: var(--mono); font-weight: 600; display: flex; gap: 0.4rem; align-items: baseline; }
+  .persona .rol { font-family: inherit; font-size: 0.7rem; font-weight: 400; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0 0.4rem; }
+  .persona .me { color: var(--muted); font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .persona .me:empty::before { content: attr(data-vacio); color: var(--dim); font-style: italic; }
+  .persona.yo { cursor: default; }
+  .persona.yo input {
+    margin: 0.1rem 0 0; width: 100%; min-height: 2rem; padding: 0.1rem 0; font-size: 0.85rem; color: var(--text);
+    background: none; border: 0; border-bottom: 1px dashed var(--line); border-radius: 0;
+  }
+  .persona.yo input:focus { border-bottom: 1px solid var(--accent); outline: none; box-shadow: none; }
+  .personas { animation: aparecer var(--normal) var(--curva); }
+  /* Llegaron archivos mientras se miraba el chat: la cifra se enciende hasta que se abren. */
+  .vista .tab.nuevo .cuenta { background: var(--accent); color: var(--accent-text); border-color: var(--bg); }
+  /* Fijados de #ayuda: una sola fila que se desliza con el dedo, para no quitarle alto al chat.
+     Cuando hay conversación o se está escribiendo, se encogen a fichas con solo el título. */
+  .pinned { display: flex; gap: 0.5rem; padding: 0.6rem 0.75rem 0; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; flex: none; }
+  .pinned::-webkit-scrollbar { display: none; }
+  .pin { flex: 0 0 min(15rem, 75%); text-decoration: none; color: var(--text); background: rgba(29, 58, 40, 0.45); border: 1px solid #2d5c3f; border-radius: 0.9rem; padding: 0.6rem 0.8rem; }
+  .pin b { display: block; font-size: 1rem; }
+  .pin span { color: var(--muted); font-size: 0.82rem; }
+  .pinned.compact { padding-top: 0.45rem; }
+  .pinned.compact .pin { flex-basis: auto; border-radius: 999px; padding: 0.4rem 0.85rem; white-space: nowrap; }
+  .pinned.compact .pin b { font-size: 0.88rem; font-weight: 600; }
+  .pinned.compact .pin span { display: none; }
   .log {
     flex: 1; overflow-y: auto; padding: 0.6rem 0.75rem; font-family: var(--mono); font-size: 0.92rem; line-height: 1.5;
     word-break: break-word;
   }
   .line { white-space: pre-wrap; }
+  .line .junto { white-space: pre; display: inline-block; max-width: 100%; overflow-x: auto; vertical-align: bottom; scrollbar-width: none; }
   .line .ts { color: var(--dim); }
   .line .who { color: var(--green-light); }
   .line.me .who { color: var(--accent); }
@@ -148,16 +192,9 @@
   .line.bot { color: var(--green-light); }
   .line.bot a { color: var(--accent); }
   .line.err { color: var(--danger); }
-  .tools { display: flex; gap: 0.35rem; overflow-x: auto; padding: 0.35rem 0.75rem; scrollbar-width: none; }
-  .tools button { font: inherit; font-family: var(--mono); font-size: 0.9rem; white-space: nowrap; background: var(--card); color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0.5rem 0.9rem; min-height: 2.6rem; cursor: pointer; }
-  form.say { display: flex; gap: 0.5rem; padding: 0.5rem 0.75rem max(0.6rem, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
-  form.say input { font-family: var(--mono); }
-  .prompt { font-family: var(--mono); color: var(--accent); align-self: center; }
+  .tools { display: flex; gap: 0.3rem; overflow-x: auto; padding: 0.25rem 0.4rem; scrollbar-width: none; }
+  .tools button { font: inherit; font-family: var(--mono); font-size: 0.9rem; white-space: nowrap; background: none; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0.5rem 0.9rem; min-height: 2.75rem; cursor: pointer; }
   iframe.files { flex: 1; border: 0; width: 100%; background: var(--bg); }
-  .members { padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--line); font-family: var(--mono); font-size: 0.85rem; display: flex; flex-wrap: wrap; gap: 0.35rem; }
-  .members button { font: inherit; background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 999px; padding: 0.4rem 0.8rem; min-height: 2.5rem; cursor: pointer; }
-  .members button.owner { color: var(--accent); }
-  .members button.mod { color: var(--green-light); }
   #toast {
     position: fixed; left: 50%; bottom: 5.5rem; transform: translateX(-50%); max-width: 90vw; z-index: 10;
     background: var(--card2); border: 1px solid var(--line); border-radius: 0.8rem; padding: 0.6rem 0.9rem; font-size: 0.9rem;
@@ -166,12 +203,216 @@
   #estado { font-size: 0.8rem; color: var(--warn); }
   .cursor::after { content: "▌"; color: var(--accent); animation: blink 1s steps(1) infinite; }
   @keyframes blink { 50% { opacity: 0; } }
+  /* v2: archivos citados en el chat y visor de imágenes */
+  /* Citas de archivos (v2): pequeñas en el chat; al tocarlas se amplían. */
+  .cita { display: inline-flex; align-items: center; gap: 0.3rem; max-width: 12rem; font: inherit; font-size: 0.85rem; color: var(--accent); background: var(--card); border: 1px solid var(--line); border-radius: 0.5rem; padding: 0.1rem 0.45rem; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; vertical-align: middle; }
+  .cita-caja { display: inline; }
+  .cita-caja.abierta { display: block; margin: 0.25rem 0; }
+  .cita-caja.abierta .cita { max-width: 100%; }
+  .cita-mas { display: none; }
+  .cita-caja .musica { display: none; }
+  .cita-caja.abierta .musica { display: grid; }
+  .cita-caja.abierta .cita-mas { display: flex; flex-direction: column; gap: 0.3rem; margin-top: 0.3rem; padding-left: 0.6rem; border-left: 2px solid var(--line); }
+  .cita-nombre { color: var(--muted); font-size: 0.8rem; word-break: break-all; }
+  .cita-mas audio, .cita-mas video { width: min(100%, 320px); max-height: 240px; }
+  .cita-mas a { color: var(--accent); font-size: 0.85rem; }
+  .cita.ida { color: var(--muted); text-decoration: line-through; }
+  .cita .ficon { width: 1.1rem; height: 1.1rem; flex: none; }
+  /* v2: tarjeta de música desplegada: portada, título, controles y descarga. Un solo reproductor
+     para toda la página, así sigue sonando al cambiar de sala o con la pantalla apagada. */
+  .musica { display: grid; grid-template-columns: 4.75rem 1fr auto; gap: 0.35rem 0.75rem; align-items: center; width: min(100%, 22rem); margin-top: 0.4rem; padding: 0.6rem; background: var(--card); border: 1px solid var(--line); border-radius: 0.9rem; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; white-space: normal; }
+  .musica .portada { grid-row: 1 / span 2; width: 4.75rem; height: 4.75rem; border-radius: 0.6rem; background: #0a0c0a; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  .musica .portada img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .musica .portada .ficon { width: 2.4rem; height: 2.4rem; }
+  .musica .titulo { min-width: 0; }
+  .musica .titulo b { display: block; font-weight: 600; font-size: 0.95rem; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .musica .titulo span { display: block; font-size: 0.78rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .musica .bajar { width: 2.5rem; height: 2.5rem; border-radius: 50%; border: 1px solid var(--line); color: var(--text); display: flex; align-items: center; justify-content: center; text-decoration: none; }
+  .musica .bajar:hover, .musica .bajar:focus-visible { border-color: var(--accent); color: var(--accent); outline: none; }
+  .musica .mandos { grid-column: 2 / span 2; display: flex; align-items: center; gap: 0.35rem; }
+  .musica .mandos button { width: 2.5rem; height: 2.5rem; border-radius: 50%; border: 0; background: transparent; color: var(--text); display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; }
+  .musica .mandos button:hover, .musica .mandos button:focus-visible { background: var(--card2); outline: none; }
+  .musica .mandos button.tocar { width: 2.9rem; height: 2.9rem; background: var(--accent); color: var(--accent-text); }
+  .musica svg { width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .musica .tocar svg { fill: currentColor; stroke: none; }
+  .musica .barra { grid-column: 1 / -1; display: flex; align-items: center; gap: 0.5rem; font-family: var(--mono); font-size: 0.72rem; color: var(--muted); }
+  .musica .barra input { flex: 1; accent-color: var(--accent); min-width: 0; }
+  .cita-img { display: inline-block; vertical-align: middle; margin: 0.15rem 0.15rem 0.15rem 0; padding: 0; border: 1px solid var(--line); border-radius: 0.5rem; background: var(--card); cursor: pointer; overflow: hidden; }
+  .cita-img img { display: block; width: 3.6rem; height: 3.6rem; object-fit: cover; background: #0a0c0a; }
+  .cita-img span { display: none; }
+  .cita-img.abierta { display: block; margin: 0.35rem 0; max-width: min(260px, 72vw); cursor: zoom-in; }
+  .cita-img.abierta img { width: auto; height: auto; max-width: 100%; max-height: 240px; min-width: 64px; min-height: 48px; object-fit: contain; }
+  .cita-img.abierta span { display: block; padding: 0.2rem 0.5rem; font-size: 0.75rem; color: var(--muted); text-align: left; }
+  .visor { position: fixed; inset: 0; z-index: 40; background: rgba(4, 5, 4, 0.96); display: flex; flex-direction: column; }
+  .visor[hidden] { display: none; }
+  .visor header { display: flex; align-items: center; gap: 0.5rem; padding: 0.6rem 0.75rem; font-family: var(--mono); font-size: 0.85rem; color: var(--muted); }
+  .visor header span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .visor .lienzo { flex: 1; overflow: auto; display: flex; align-items: center; justify-content: center; touch-action: pinch-zoom pan-x pan-y; }
+  .visor img { max-width: 100%; max-height: 100%; object-fit: contain; cursor: zoom-in; }
+  .visor.real .lienzo { display: block; }
+  .visor.real img { max-width: none; max-height: none; cursor: zoom-out; }
+  /* v2: sugerencias al escribir ! (archivos) o @ (personas) */
+  .sugerencias { max-height: 40vh; overflow-y: auto; border-top: 1px solid var(--line); background: rgba(15, 17, 15, 0.98); }
+  .sugerencias[hidden] { display: none; }
+  .sugerencias .tit { padding: 0.35rem 0.75rem; font-size: 0.75rem; color: var(--muted); font-family: var(--mono); }
+  .sug { display: flex; align-items: center; gap: 0.6rem; width: 100%; padding: 0.4rem 0.75rem; min-height: 3rem; background: none; border: 0; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+  .sug[aria-selected=true] { background: var(--green-dark); }
+  .sug img, .sug .ico { width: 2.5rem; height: 2.5rem; flex: none; border-radius: 0.4rem; object-fit: cover; background: #0a0c0a; display: flex; align-items: center; justify-content: center; font-size: 1.2rem; }
+  .sug .txt { flex: 1; min-width: 0; }
+  .sug .txt b { font-family: var(--mono); font-weight: 400; color: var(--accent); }
+  .sug .txt small { display: block; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* Compositor (v2): sin bordes ni fondos, márgenes mínimos y el hueco de escribir lo más grande
+     posible. Una sola línea arriba lo separa del chat y se ilumina al escribir. */
+  form.say {
+    display: flex; align-items: flex-end; gap: 0.1rem; padding: 0.2rem 0.25rem max(0.25rem, env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line); background: transparent;
+  }
+  form.say:focus-within { border-top-color: var(--accent); }
+  #texto {
+    flex: 1; min-width: 0; font: inherit; font-size: 1.05rem; line-height: 1.45; color: var(--text);
+    background: transparent; border: 0; border-radius: 0; padding: 0.8rem 0.35rem; margin: 0;
+    min-height: 3rem; max-height: calc(6 * 1.45em + 1.6rem); resize: none; overflow-y: auto; display: block;
+  }
+  #texto:focus { outline: none; box-shadow: none; }
+  #texto::placeholder { color: var(--dim); }
+  .ico-btn {
+    flex: none; width: 2.9rem; height: 3rem; display: flex; align-items: center; justify-content: center;
+    background: none; border: 0; padding: 0; color: var(--muted); cursor: pointer; border-radius: 0.6rem;
+  }
+  .ico-btn svg { width: 1.55rem; height: 1.55rem; }
+  .ico-btn:hover, .ico-btn[aria-expanded=true] { color: var(--accent); }
+  .ico-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  /* Enviar: el hexágono del logo. Relleno cuando hay algo que mandar; solo el contorno, si no. */
+  .ico-btn.enviar { color: var(--accent); }
+  .ico-btn.enviar svg { width: 1.75rem; height: 1.75rem; fill: rgba(79, 224, 138, 0.25); transition: transform 0.15s, fill 0.15s; }
+  .ico-btn.enviar:disabled { color: var(--dim); cursor: default; }
+  .ico-btn.enviar:disabled svg { fill: none; }
+  .ico-btn.enviar:not(:disabled):active svg { transform: rotate(60deg) scale(0.9); fill: var(--accent); }
+  /* Paneles bajo el chat (adjuntar, emojis): ocupan el sitio del teclado, no tapan mensajes. */
+  .cajon { border-top: 1px solid var(--line); padding: 0.25rem; display: flex; flex-wrap: wrap; gap: 0.1rem; }
+  /* Adjuntar (v2): cápsula vertical del verde de Sendo que sale del clip, con su mismo ancho y un
+     pequeño hueco, como una cinta métrica que se despliega. Solo iconos, sin fondos propios. */
+  form.say { position: relative; }
+  .capsula {
+    position: absolute; left: 0.25rem; bottom: calc(100% + 0.4rem); z-index: 5; width: 2.9rem;
+    display: flex; flex-direction: column; align-items: center; padding: 0.45rem 0;
+    background: var(--accent); border-radius: 9999px; box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.45);
+    transform-origin: 50% 100%; animation: desplegar 0.16s ease-out;
+  }
+  .capsula button {
+    width: 2.9rem; height: 2.85rem; display: flex; align-items: center; justify-content: center;
+    background: none; border: 0; padding: 0; color: var(--accent-text); cursor: pointer;
+  }
+  .capsula button[hidden] { display: none; }
+  .capsula svg { width: 1.45rem; height: 1.45rem; transition: transform 0.12s; }
+  .capsula button:active svg { transform: scale(0.85); }
+  .capsula button:focus-visible { outline: none; }
+  .capsula button:focus-visible svg { transform: scale(1.15); }
+  @keyframes desplegar { from { transform: scaleY(0.2); opacity: 0; } to { transform: none; opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .capsula { animation: none; } }
+  .cajon.emojis { display: flex; flex-direction: column; flex-wrap: nowrap; height: min(42vh, 19rem); padding: 0; gap: 0; }
+  .emo-tabs { display: flex; align-items: center; gap: 0.1rem; padding: 0.2rem 0.25rem; }
+  .emo-tabs button { background: none; border: 0; color: var(--muted); font: inherit; font-size: 0.9rem; padding: 0.5rem 0.7rem; min-height: 2.75rem; cursor: pointer; }
+  .emo-tabs button[aria-selected=true] { color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); }
+  .emo-tabs button { display: flex; align-items: center; justify-content: center; min-width: 3rem; font-family: var(--mono); }
+  .emo-tabs svg { width: 1.45rem; height: 1.45rem; }
+  .emo-tabs img { height: 1.7rem; width: auto; max-width: 2.6rem; }
+  /* Koloboks (GIF de Aiwan): rejilla de imágenes; en el chat, a su tamaño hasta 4 líneas de alto. */
+  .kolo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(3.4rem, 1fr)); gap: 0.15rem; }
+  .kolo-grid button, .emo-wrap.mixto > button.kolo { background: none; border: 0; padding: 0.2rem; min-height: 3.2rem; display: flex; align-items: center; justify-content: center; cursor: pointer; border-radius: 0.5rem; }
+  .kolo-grid button:hover, .kolo-grid button:focus-visible { background: rgba(29, 58, 40, 0.45); outline: none; }
+  .kolo-grid img, .emo-wrap.mixto > button.kolo img { max-width: 100%; max-height: 3rem; }
+  .emo-wrap.mixto > button.kolo { flex: none; width: 3.2rem; }
+  .kolo-credito { font-size: 0.72rem; color: var(--dim); text-align: center; padding: 0.6rem 0.4rem 0.3rem; }
+  .kolo-credito a { color: var(--muted); }
+  img.kolobok { vertical-align: middle; max-width: 100%; max-height: 4.5rem; }
+  .emo-tabs input { flex: 1; min-width: 0; min-height: 2.5rem; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; color: var(--text); font: inherit; font-size: 0.9rem; padding: 0.3rem 0.4rem; }
+  .emo-tabs input:focus { outline: none; border-bottom-color: var(--accent); box-shadow: none; }
+  .emo-cats { display: flex; gap: 0.1rem; overflow-x: auto; scrollbar-width: none; padding: 0 0.25rem; flex: none; }
+  .emo-cats::-webkit-scrollbar { display: none; }
+  .emo-cats { gap: 0.3rem; padding: 0.15rem 0.35rem 0.35rem; }
+  .emo-cats button { background: none; border: 1px solid var(--line); border-radius: 999px; color: var(--text); font: inherit; font-size: 0.8rem; font-weight: 600; white-space: nowrap; padding: 0.3rem 0.75rem; min-height: 2.25rem; cursor: pointer; }
+  .emo-cats button[aria-pressed=true] { color: var(--accent-text); background: var(--accent); border-color: var(--accent); }
+  .emo-lista { flex: 1; overflow-y: auto; padding: 0.2rem 0.25rem 0.4rem; overscroll-behavior: contain; }
+  .emo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(2.75rem, 1fr)); }
+  .emo-grid button { background: none; border: 0; font-size: 1.55rem; line-height: 1; height: 2.9rem; cursor: pointer; border-radius: 0.5rem; padding: 0; }
+  .emo-grid button:hover, .emo-grid button:focus-visible, .combo:hover, .combo:focus-visible { background: rgba(29, 58, 40, 0.45); outline: none; }
+  /* Título de cada categoría: se queda arriba mientras se recorre la suya. */
+  .emo-tit {
+    position: sticky; top: -0.2rem; z-index: 1; background: var(--bg); color: var(--accent); font-size: 0.72rem; font-weight: 700;
+    letter-spacing: 0.08em; text-transform: uppercase; padding: 0.55rem 0.3rem 0.3rem; border-bottom: 1px solid #2d5c3f; margin-bottom: 0.3rem;
+  }
+  /* ASCII en fichas que se reparten el ancho: caben muchos a la vista. */
+  .emo-wrap { display: flex; flex-wrap: wrap; gap: 0.25rem; padding-bottom: 0.3rem; }
+  .emo-wrap::after { content: ''; flex: 100 1 auto; } /* la última fila no se estira */
+  .emo-wrap.mixto > button:not(.combo) { flex: none; width: 2.75rem; height: 2.5rem; background: none; border: 0; font-size: 1.45rem; line-height: 1; cursor: pointer; border-radius: 0.5rem; padding: 0; }
+  .combo { flex: 1 1 auto; max-width: 100%; text-align: center; background: rgba(29, 58, 40, 0.25); border: 0; color: var(--text); font: inherit; font-size: 0.95rem; padding: 0.4rem 0.55rem; min-height: 2.5rem; cursor: pointer; border-radius: 0.5rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .subiendo { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0.6rem; font-size: 0.85rem; color: var(--muted); border-top: 1px solid var(--line); }
+  .subiendo span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .subiendo progress { width: 6rem; accent-color: var(--accent); }
+  /* Las líneas 2.ª y siguientes de un mensaje van sangradas y con borde: no pueden pasar por otro mensaje. */
+  .line .cont { display: block; min-height: 1.5em; margin-left: 1.2rem; padding-left: 0.6rem; border-left: 2px solid var(--line); }
+  .mencion { color: var(--accent); background: rgba(79, 224, 138, 0.12); border-radius: 0.3rem; padding: 0 0.2rem; }
+  .mencion.yo { color: var(--accent-text); background: var(--accent); }
+  .menu-persona { position: fixed; z-index: 30; min-width: 13rem; background: var(--card); border: 1px solid var(--line); border-radius: 0.75rem; padding: 0.35rem; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); }
+  .menu-persona .tit { padding: 0.35rem 0.6rem; font-family: var(--mono); color: var(--muted); }
+  .menu-persona .item { display: block; width: 100%; min-height: 2.75rem; padding: 0.5rem 0.6rem; background: none; border: 0; border-radius: 0.5rem; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+  .menu-persona .item:hover, .menu-persona .item:focus { background: var(--green-dark); outline: none; }
+  .menu-persona .item.peligro { color: var(--danger); }
+  .line.responder { cursor: pointer; }
+  .line.para-mi { border-left: 3px solid var(--accent); padding-left: 0.4rem; background: rgba(79, 224, 138, 0.06); }
+
+  /* ------------------------------------------------------------ Movimiento (v2)
+     Todo entra con un fundido corto y un desplazamiento leve, con la misma curva. Las animaciones de
+     CSS se reproducen solas cada vez que algo deja de estar oculto: no hace falta tocar la lógica.
+     Para cerrar, los paneles usan la clase .sale (ver closeSmooth en el script). */
+  :root { --curva: cubic-bezier(0.2, 0.8, 0.2, 1); --rapido: 0.16s; --normal: 0.24s; }
+  @keyframes aparecer { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes subir { from { opacity: 0; transform: translateY(0.6rem); } to { opacity: 1; transform: none; } }
+  @keyframes bajar { from { opacity: 0; transform: translateY(-0.4rem); } to { opacity: 1; transform: none; } }
+  @keyframes acercar { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: none; } }
+  @keyframes irse { to { opacity: 0; transform: translateY(0.5rem); } }
+  @keyframes plegar { to { opacity: 0; transform: scaleY(0.2); } }
+  /* Pantallas (registro, salas, sala) y vistas chat/archivos. */
+  .screen, #sala { animation: aparecer var(--normal) var(--curva); }
+  .slide-l { animation: slideL var(--normal) var(--curva); }
+  .slide-r { animation: slideR var(--normal) var(--curva); }
+  @keyframes slideL { from { transform: translateX(8%); opacity: 0; } to { transform: none; opacity: 1; } }
+  @keyframes slideR { from { transform: translateX(-8%); opacity: 0; } to { transform: none; opacity: 1; } }
+  /* Paneles y menús. */
+  .cajon, .tools, .sugerencias, .subiendo, .pinned { animation: subir var(--normal) var(--curva); }
+  .cajon.sale { animation: irse var(--rapido) ease-in forwards; }
+  .capsula.sale { animation: plegar var(--rapido) ease-in forwards; }
+  .modal { animation: aparecer var(--rapido) ease-out; }
+  .modal .panel, .menu-persona { animation: acercar var(--normal) var(--curva); }
+  .visor { animation: aparecer var(--normal) var(--curva); }
+  #toast { animation: subir var(--normal) var(--curva); }
+  /* Mensajes que llegan en directo (no al abrir la sala: esos ya estaban). */
+  .line.llega { animation: subir var(--normal) var(--curva); }
+  /* Cambios de color y tamaño, sin saltos. */
+  button, .btn, .tab, .room, .combo, .cita, .ico-btn { transition: background-color var(--rapido), color var(--rapido), border-color var(--rapido), transform var(--rapido); }
+  #texto { transition: height var(--rapido) var(--curva); }
+  .pin { transition: padding var(--normal) var(--curva), border-radius var(--normal) var(--curva); }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
+  }
 </style>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <symbol id="ico-lib" viewBox="0 0 24 24"><path d="M3.5 6.5 a1.5 1.5 0 0 1 1.5-1.5 h4.2 l2 2.2 h7.8 a1.5 1.5 0 0 1 1.5 1.5 v9.3 a1.5 1.5 0 0 1-1.5 1.5 h-14 a1.5 1.5 0 0 1-1.5-1.5Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M7.5 12.5 h9 M7.5 15.5 h6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
   <symbol id="logo" viewBox="0 0 30 30"><path d="M27.1,22.0 L15.0,29.0 L2.9,22.0 L2.9,8.0 L15.0,1.0 L27.1,8.0Z" fill="none" stroke="#4fe08a" stroke-width="1.2"/><path d="M15.6,15.0 L15.5,15.5 L15.1,15.8 L14.5,15.8 L14.0,15.4 L13.8,14.7 L14.0,13.9 L14.8,13.4 L15.9,13.4 L17.0,14.1 L17.4,15.5 L16.9,17.1 L15.3,18.3 L13.1,18.3 L11.0,16.8 L10.1,14.0 L11.2,10.7 L14.3,8.4 L18.8,8.4 L22.9,11.5 L24.8,17.1 L22.7,23.5 L16.4,28.1 L7.5,28.1" fill="none" stroke="#eef2ee" stroke-width="1.4" stroke-linecap="round"/></symbol>
+  <!-- Iconos del compositor (v2). El hexágono de enviar es el del logo. -->
+  <symbol id="i-hexagono" viewBox="0 0 30 30"><path d="M27.1,22.0 L15.0,29.0 L2.9,22.0 L2.9,8.0 L15.0,1.0 L27.1,8.0Z" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5A1.5 1.5 0 0 1 19 17h-8.5L6 20.5V17H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+  <symbol id="i-carpeta" viewBox="0 0 24 24"><path d="M3.5 7a1.5 1.5 0 0 1 1.5-1.5h4.2l2 2.2H19a1.5 1.5 0 0 1 1.5 1.5v8.3A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+  <symbol id="i-personas" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><path d="M15.5 5.6a3 3 0 0 1 0 5.8M17.5 14.2a5.2 5.2 0 0 1 3 4.8"/></g></symbol>
+  <symbol id="i-foto" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="9.5" r="1.6"/><path d="m4 17 5-5 4 4 2.5-2.5L20 18"/></g></symbol>
+  <symbol id="i-camara" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 8.5A2 2 0 0 1 6 6.5h2l1.5-2h5l1.5 2h2a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><circle cx="12" cy="12.5" r="3.6"/></g></symbol>
+  <symbol id="i-audio" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 17.5V6l10-2v11.5"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="16.5" cy="15.5" r="2.5"/></g></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M14 3.5H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5z"/><path d="M14 3.5v5h5M8.5 13h7M8.5 16.5h5"/></g></symbol>
+  <symbol id="i-citar" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></g></symbol>
+  <symbol id="i-clip" viewBox="0 0 24 24"><path d="M16.5 7 9 14.5a2.1 2.1 0 0 0 3 3L19.5 10a4.2 4.2 0 0 0-6-6L6 11.5a6.4 6.4 0 0 0 9 9l5-5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-cara" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M8.3 14.2a4.4 4.4 0 0 0 7.4 0"/></g><circle cx="9.2" cy="10" r="1.1" fill="currentColor"/><circle cx="14.8" cy="10" r="1.1" fill="currentColor"/></symbol>
 </svg>
 
 <!-- 1. Registro: solo un nickname (C5-14) -->
@@ -185,6 +426,7 @@
     <form id="formNick">
       <input type="text" id="nick" maxlength="20" autocomplete="nickname" placeholder="neo" aria-label="Nickname">
       <p class="hint err" id="nickError" hidden></p>
+      <p class="hint">No uses ningún nombre reconocible (ᵕ—ᴗ—)</p>
       <div class="colors" id="coloresRegistro" role="group" aria-label="Color del nombre"></div>
       <button class="btn wide" type="submit" style="margin-top:0.75rem">Entrar</button>
     </form>
@@ -201,18 +443,15 @@
       <div class="sub" id="servidor"></div>
     </div>
     <span class="spacer"></span>
+    <a class="btn ghost small" id="qrUnirse" title="QR para que otro se una">QR</a>
     <button class="btn ghost small" id="yo" type="button" title="Ajustes"></button>
     <button class="btn ghost small gear" id="ajustes" type="button" aria-label="Ajustes" title="Ajustes">⚙</button>
   </header>
   <p id="estado" hidden></p>
-  <div class="row" style="justify-content:space-between">
-    <h2>Salas</h2>
-    <div class="seg" role="group" aria-label="Vista">
-      <button type="button" id="vistaLista" aria-pressed="true">Lista</button>
-      <button type="button" id="vistaCuadros" aria-pressed="false">Cuadros</button>
-    </div>
-  </div>
+  <h2>Salas</h2>
   <div class="rooms" id="listaSalas"></div>
+  <p class="dmhead" id="privadosTitulo" hidden>Privados</p>
+  <div class="rooms" id="listaPrivados"></div>
   <button class="btn wide" id="abrirCrear" type="button" style="margin-top:1rem">Crear sala</button>
   <div id="otros" hidden>
     <h2>Otros servidores</h2>
@@ -240,22 +479,53 @@
       <div class="title" id="salaTitulo"></div>
       <div class="topic" id="salaTema"></div>
     </div>
-    <button class="btn ghost small" id="verMiembros" type="button"></button>
+    <!-- Chat o archivos (v2): un interruptor de dos iconos en la barra; también se cambia deslizando. -->
+    <div class="vista" id="pestanas" role="group" aria-label="Vista">
+      <button class="tab" id="tabChat" type="button" aria-pressed="true" title="Chat" aria-label="Chat"><svg viewBox="0 0 24 24"><use href="#i-chat"/></svg></button>
+      <button class="tab" id="tabArchivos" type="button" aria-pressed="false" title="Archivos" aria-label="Archivos"><svg viewBox="0 0 24 24"><use href="#i-carpeta"/></svg><span class="cuenta" id="cuentaArchivos"></span></button>
+      <button class="tab" id="tabPersonas" type="button" aria-pressed="false" title="Personas" aria-label="Personas"><svg viewBox="0 0 24 24"><use href="#i-personas"/></svg><span class="cuenta" id="cuentaPersonas"></span></button>
+    </div>
     <button class="btn ghost small gear" id="ajustesSala" type="button" aria-label="Ajustes" title="Ajustes">⚙</button>
-  </div>
-  <div class="members" id="miembros" hidden></div>
-  <div class="tabs" id="pestanas">
-    <button class="tab" id="tabChat" type="button" aria-pressed="true">Chat</button>
-    <button class="tab" id="tabArchivos" type="button" aria-pressed="false">Archivos</button>
   </div>
   <div class="pinned" id="fijados" hidden></div>
   <div class="log" id="log" aria-live="polite"></div>
   <iframe class="files" id="archivos" title="Archivos de la sala" hidden></iframe>
+  <!-- v2: personas de la sala, con buscador y el «me» de cada una (la tuya se edita aquí). -->
+  <div class="personas" id="personas" hidden>
+    <input type="search" id="buscarPersona" placeholder="Buscar personas" aria-label="Buscar personas" autocomplete="off">
+    <ul id="listaPersonas" aria-label="Personas en la sala"></ul>
+  </div>
   <div class="tools" id="herramientas" hidden></div>
+  <div class="sugerencias" id="sugerencias" role="listbox" aria-label="Sugerencias" hidden></div>
+  <!-- v2: compositor. Un solo panel abierto a la vez: adjuntar o emojis. -->
+  <div class="subiendo" id="subiendo" hidden><span id="subiendoTexto"></span><progress id="subiendoBarra" max="100" value="0"></progress></div>
+  <div class="cajon emojis" id="panelEmojis" hidden>
+    <div class="emo-tabs" role="tablist">
+      <button type="button" role="tab" id="tabEmojis" aria-selected="true" title="Emojis" aria-label="Emojis"><svg viewBox="0 0 24 24"><use href="#i-cara"/></svg></button>
+      <button type="button" role="tab" id="tabCombos" aria-selected="false" title="ASCII" aria-label="ASCII">(ツ)</button>
+      <button type="button" role="tab" id="tabKoloboks" aria-selected="false" title="Koloboks" aria-label="Koloboks"><img id="koloTab" alt=""></button>
+      <input type="search" id="buscarEmoji" placeholder="Buscar" aria-label="Buscar" autocomplete="off">
+    </div>
+    <div class="emo-cats" id="emoCats"></div>
+    <div class="emo-lista" id="emoLista"></div>
+  </div>
+  <input type="file" id="subirImage" accept="image/*" multiple hidden>
+  <input type="file" id="subirCamera" accept="image/*" capture="environment" hidden>
+  <input type="file" id="subirAudio" accept="audio/*" multiple hidden>
+  <input type="file" id="subirAny" multiple hidden>
   <form class="say" id="formDecir">
-    <span class="prompt">&gt;</span>
-    <input type="text" id="texto" maxlength="400" autocomplete="off" placeholder="Mensaje" aria-label="Mensaje">
-    <button class="btn small" type="submit">Enviar</button>
+    <!-- Adjuntar (v2): una cápsula vertical que sale del clip, solo con iconos. -->
+    <div class="capsula" id="panelAdjuntar" role="menu" aria-label="Adjuntar" hidden>
+      <button type="button" role="menuitem" id="citar" title="Citar un archivo" aria-label="Citar un archivo"><svg viewBox="0 0 24 24"><use href="#i-citar"/></svg></button>
+      <button type="button" role="menuitem" data-subir="audio" title="Audio" aria-label="Audio"><svg viewBox="0 0 24 24"><use href="#i-audio"/></svg></button>
+      <button type="button" role="menuitem" data-subir="image" title="Fotos" aria-label="Fotos"><svg viewBox="0 0 24 24"><use href="#i-foto"/></svg></button>
+      <button type="button" role="menuitem" data-subir="camera" title="Cámara" aria-label="Cámara"><svg viewBox="0 0 24 24"><use href="#i-camara"/></svg></button>
+      <button type="button" role="menuitem" data-subir="any" title="Archivo" aria-label="Archivo"><svg viewBox="0 0 24 24"><use href="#i-doc"/></svg></button>
+    </div>
+    <button class="ico-btn" id="adjuntar" type="button" title="Adjuntar" aria-label="Adjuntar" aria-expanded="false" aria-controls="panelAdjuntar"><svg viewBox="0 0 24 24"><use href="#i-clip"/></svg></button>
+    <textarea id="texto" rows="1" maxlength="340" autocomplete="off" placeholder="Mensaje" aria-label="Mensaje"></textarea>
+    <button class="ico-btn" id="verEmojis" type="button" title="Emojis" aria-label="Emojis" aria-expanded="false" aria-controls="panelEmojis"><svg viewBox="0 0 24 24"><use href="#i-cara"/></svg></button>
+    <button class="ico-btn enviar" id="enviar" type="submit" title="Enviar" aria-label="Enviar" disabled><svg viewBox="0 0 30 30"><use href="#i-hexagono"/></svg></button>
   </form>
 </section>
 
@@ -269,10 +539,12 @@
   <form class="panel" id="formRenombrar">
     <label class="f" for="nuevoNick">Nickname</label>
     <input type="text" id="nuevoNick" maxlength="20">
+    <p class="hint">No uses ningún nombre reconocible (ᵕ—ᴗ—)</p>
     <label class="f">Color del nombre</label>
     <div class="colors" id="coloresPerfil" role="group" aria-label="Color del nombre"></div>
     <label class="f">Tamaño de letra</label>
     <div class="sizes" id="tamanos" role="group" aria-label="Tamaño de letra">
+      <button type="button" data-t="0" style="font-size:0.75rem">A</button>
       <button type="button" data-t="1" style="font-size:0.9rem">A</button>
       <button type="button" data-t="2" style="font-size:1.05rem">A</button>
       <button type="button" data-t="3" style="font-size:1.25rem">A</button>
@@ -295,8 +567,19 @@
 </div>
 
 <div id="toast" role="status" hidden></div>
+<!-- v2: visor de una imagen citada en el chat. Tocar la imagen alterna «encajar» y «tamaño real». -->
+<div class="visor" id="visor" role="dialog" aria-modal="true" aria-label="Imagen" hidden>
+  <header>
+    <span id="visorTitulo"></span>
+    <a class="btn ghost small" id="visorBajar" href="#" download>Descargar</a>
+    <button class="btn ghost small" id="visorCerrar" type="button" aria-label="Cerrar">✕</button>
+  </header>
+  <div class="lienzo" id="visorLienzo"><img id="visorImg" alt=""></div>
+</div>
 
 <!--{{I18N}}-->
+<!--{{EMOJIS}}-->
+<!--{{ICONOS}}-->
 <script>
 (function () {
   'use strict';
@@ -305,13 +588,13 @@
   I18N.dom(document.body);
   var TOKEN = '{{TOKEN}}';
   var PASS_KEY = 'sendo:pase:' + TOKEN;
+  var ME_KEY = 'sendo:me'; // tu «me»: viaja con el saludo para recuperarlo en cualquier servidor
   var NICK_KEY = 'sendo:nick';
   var JOINED_KEY = 'sendo:salas:' + TOKEN;
   var MAX_LINES = 500;
   var CURRENT_KEY = 'sendo:actual:' + TOKEN;
   var COLOR_KEY = 'sendo:color';
   var TEXT_KEY = 'sendo:texto';
-  var VIEW_KEY = 'sendo:vista:salas';
   var COLORS = ['#4fe08a', '#9df0bd', '#6be3e0', '#5cc8ff', '#8fa8ff', '#c49bff',
     '#ff8fd0', '#ff9a6b', '#ffd36b', '#b8e06b', '#ff7a90', '#e8ece8'];
   function safeColor(c) { return COLORS.indexOf(String(c || '').toLowerCase()) >= 0 ? c : null; }
@@ -330,7 +613,7 @@
     if (params.get('pase')) set(PASS_KEY, params.get('pase'));
     if (params.get('nick')) { set(NICK_KEY, params.get('nick')); autoNick = params.get('nick'); }
     if (safeColor(params.get('color'))) set(COLOR_KEY, params.get('color'));
-    if (/^[1-4]$/.test(params.get('texto') || '')) set(TEXT_KEY, params.get('texto'));
+    if (/^[0-4]$/.test(params.get('texto') || '')) set(TEXT_KEY, params.get('texto'));
     if (params.get('app') === '1') { try { sessionStorage.setItem('sendo:app', '1'); } catch (e) {} }
     // QR de una sala: entrar en ella (con invitación si es privada) al conectar.
     if (params.get('sala')) pendingRoom = { id: params.get('sala'), code: params.get('inv') || null };
@@ -339,7 +622,7 @@
 
   try { if (sessionStorage.getItem('sendo:app') === '1') document.documentElement.classList.add('in-app'); } catch (e) {}
   function applyText(t) {
-    if (!/^[1-4]$/.test(t || '')) t = '1';
+    if (!/^[0-4]$/.test(t || '')) t = '1';
     document.documentElement.setAttribute('data-texto', t);
     var bs = document.querySelectorAll('#tamanos button');
     for (var i = 0; i < bs.length; i++) bs[i].setAttribute('aria-pressed', String(bs[i].getAttribute('data-t') === t));
@@ -348,7 +631,9 @@
 
   var state = {
     me: null, server: '', canCreate: false, rooms: [], joined: {}, current: null, tab: 'chat',
-    wantedRooms: []
+    wantedRooms: [],
+    // v2: compositor. Borrador de cada sala, fila de comandos abierta y mensajes aún sin confirmar.
+    drafts: {}, toolsOpen: false, pending: {}, panel: null, uploads: {}, seenFiles: {}
   };
   try { state.wantedRooms = JSON.parse(get(JOINED_KEY) || '[]'); } catch (e) {}
 
@@ -373,15 +658,46 @@
     return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
   }
   function helpHref(page) { return '/ayuda/' + TOKEN + '/' + encodeURIComponent(page); }
+  $('qrUnirse').href = helpHref('unirse');
 
   // ---------------------------------------------------------------- Conexión
-  var ws = null, retry = 1000, helloSent = false, leaving = false;
+  var ws = null, retry = 1000, leaving = false, fails = 0;
+  // Tras tantos intentos seguidos se explica qué puede pasar (R7-02), sin dejar de reintentar.
+  var FAILS_BEFORE_HELP = 6;
+  // «Reintentando» con detalle (v2): qué se reintenta, desde hace cuánto y en qué intento va.
+  var downSince = 0, retryClock = null, retryNote = '';
+  function retryText() {
+    var secs = Math.max(0, Math.floor((Date.now() - downSince) / 1000));
+    var clock = Math.floor(secs / 60) + ':' + ('0' + (secs % 60)).slice(-2);
+    var name = $('servidor').textContent;
+    var what = moving
+      ? T('Buscando el móvil que sigue con el servidor')
+      : T('Reconectando con') + ' ' + (name ? '«' + name + '» (' + location.host + ')' : location.host);
+    var line = what + ' · ' + clock + ' · ' + T('intento') + ' ' + fails;
+    if (retryNote) line = retryNote + ' ' + line;
+    else if (fails >= FAILS_BEFORE_HELP && !moving) {
+      line += '. ' + T('Puede que su móvil haya cambiado de red o se haya ido. Si tienes su QR, vuelve a escanearlo.');
+    }
+    return line;
+  }
+  function showRetry() {
+    if (!downSince) return;
+    $('estado').hidden = false;
+    $('estado').textContent = retryText();
+  }
+  function connected() {
+    downSince = 0;
+    retryNote = '';
+    if (retryClock) { clearInterval(retryClock); retryClock = null; }
+  }
   function connect() {
     var proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
     ws = new WebSocket(proto + location.host + '/ws/' + TOKEN);
-    helloSent = false;
     ws.onopen = function () {
       retry = 1000;
+      fails = 0;
+      moving = false;
+      connected();
       $('estado').hidden = true;
       var key = get(PASS_KEY);
       if (key) hello(null);
@@ -396,32 +712,143 @@
     ws.onclose = function (e) {
       if (leaving) return;
       if (e.code === 1008) { toast('Este enlace ya no vale. Escanea el QR de nuevo.', true); return; }
-      $('estado').hidden = false;
-      $('estado').textContent = T('Sin conexión con el servidor. Reintentando…');
+      fails++;
+      // Caída sin aviso (R7-12): mientras se reintenta, se busca a quien haya tomado el relevo.
+      if (fails === 2 && relayHosts.length && !moving) { moving = true; relayProbe(Date.now() + RELAY_SEARCH_MS); }
+      if (!downSince) downSince = Date.now();
+      if (!retryClock) retryClock = setInterval(showRetry, 1000);
+      showRetry();
       setTimeout(connect, retry);
       retry = Math.min(retry * 2, 8000);
     };
   }
+  // ---------------------------------------------------------------- Relevo (R7-12)
+  // El servidor manda la lista de móviles con la app que seguirían si él se va. Si se va, la página
+  // prueba sus direcciones y entra en el primero que responda, con el mismo pase y en la misma sala.
+  var relayHosts = [], moving = false;
+  var RELAY_SEARCH_MS = 40000, RELAY_PORTS = [{{PORTS}}]; // los mismos que en la app (SendoBeacon.PORTS)
+  function serverNotice(text) {
+    retryNote = text;
+    $('estado').hidden = false;
+    $('estado').textContent = text;
+    toast(text);
+  }
+  function relayProbe(deadline) {
+    var tries = [];
+    relayHosts.forEach(function (ip) {
+      RELAY_PORTS.forEach(function (port) { tries.push('http://' + ip + ':' + port); });
+    });
+    var i = 0;
+    function next() {
+      if (!moving) return;
+      if (i >= tries.length) {
+        if (Date.now() < deadline) { i = 0; setTimeout(next, 1500); return; }
+        moving = false;
+        if (leaving) {
+          leaving = false;
+          serverNotice(T('No encuentro al siguiente servidor. Si tienes su QR, escanéalo.'));
+          connect();
+        }
+        return;
+      }
+      var base = tries[i++];
+      var ctl = window.AbortController ? new AbortController() : null;
+      var timer = setTimeout(function () { if (ctl) ctl.abort(); }, 1200);
+      fetch(base + '/sendo', { cache: 'no-store', signal: ctl ? ctl.signal : undefined })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (b) {
+          clearTimeout(timer);
+          if (b && b.p === '/s/' + TOKEN) moveTo(base + b.p); else next();
+        })
+        .catch(function () { clearTimeout(timer); next(); });
+    }
+    next();
+  }
+  // v2: el anfitrión puede reactivar su servidor con el mismo enlace. Mientras tanto se pregunta de
+  // vez en cuando, sin ruido, si ha vuelto; si vuelve, se entra con el mismo pase como al reconectar.
+  var BACK_EVERY_MS = 10000, waitingBack = false;
+  function waitBack() {
+    if (waitingBack) return;
+    waitingBack = true;
+    function check() {
+      if (!waitingBack) return;
+      var ctl = window.AbortController ? new AbortController() : null;
+      var timer = setTimeout(function () { if (ctl) ctl.abort(); }, 3000);
+      fetch('/sendo', { cache: 'no-store', signal: ctl ? ctl.signal : undefined })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (b) {
+          clearTimeout(timer);
+          if (!waitingBack) return;
+          if (b && b.p === '/s/' + TOKEN) {
+            waitingBack = false;
+            leaving = false;
+            state.joined = {};
+            serverNotice(T('El servidor ha vuelto.'));
+            connect();
+          } else {
+            setTimeout(check, BACK_EVERY_MS);
+          }
+        })
+        .catch(function () { clearTimeout(timer); setTimeout(check, BACK_EVERY_MS); });
+    }
+    setTimeout(check, BACK_EVERY_MS);
+  }
+  function moveTo(link) {
+    var extra = {};
+    var key = get(PASS_KEY);
+    if (key) extra.pase = key;
+    if (state.current) extra.sala = state.current;
+    if (document.documentElement.classList.contains('in-app')) extra.app = '1';
+    var href = carry(link, extra);
+    if (!href) return;
+    leaving = true;
+    try { if (ws) ws.close(); } catch (e) {}
+    location.replace(href);
+  }
+
   function send(obj) {
     if (ws && ws.readyState === 1) { ws.send(JSON.stringify(obj)); return true; }
     toast('Sin conexión: espera un momento.', true);
     return false;
   }
   function hello(nick) {
-    helloSent = true;
     var msg = { t: 'hello' };
     var key = get(PASS_KEY);
     if (key) msg.key = key;
     if (nick) msg.nick = nick;
     var color = safeColor(get(COLOR_KEY));
     if (color) msg.color = color;
+    var me = get(ME_KEY);
+    if (me !== null) msg.me = me;
     send(msg);
   }
-  function say(room, text) { return send({ t: 'say', room: room, text: text }); }
+  function say(room, text, ref) {
+    var msg = { t: 'say', room: room, text: text };
+    if (ref) msg.ref = ref;
+    return send(msg);
+  }
 
   // ---------------------------------------------------------------- Mensajes del servidor
   function handle(m) {
     switch (m.t) {
+      case 'relay':
+        relayHosts = (m.hosts || []).filter(function (h) { return /^[0-9]{1,3}(\.[0-9]{1,3}){3}$/.test(h); });
+        break;
+      case 'server':
+        // El anfitrión ha pulsado «Detener» (R7-12).
+        leaving = true;
+        if (m.state === 'moving' && relayHosts.length) {
+          moving = true;
+          serverNotice(T('El anfitrión se ha ido. Pasando al siguiente móvil…'));
+          relayProbe(Date.now() + RELAY_SEARCH_MS);
+        } else {
+          serverNotice(T('El servidor se ha cerrado: ya no queda nadie con Sendo para seguir.'));
+          show('indice');
+          $('listaSalas').textContent = '';
+          $('abrirCrear').hidden = true;
+          waitBack();
+        }
+        break;
       case 'need_nick':
         set(PASS_KEY, null);
         if (autoNick && m.reason === 'unknown') { var n = autoNick; autoNick = null; hello(n); break; }
@@ -434,15 +861,16 @@
         }
         break;
       case 'welcome':
-        state.me = { nick: m.nick, key: m.key, serverOwner: m.serverOwner, color: safeColor(m.color) };
+        state.me = { id: m.id, nick: m.nick, key: m.key, serverOwner: m.serverOwner, color: safeColor(m.color), me: m.me || '' };
         if (state.me.color) { set(COLOR_KEY, state.me.color); $('yo').style.color = state.me.color; }
         state.server = m.server; state.canCreate = m.canCreate;
         set(PASS_KEY, m.key); set(NICK_KEY, m.nick);
         $('yo').textContent = m.nick;
         $('servidor').textContent = m.server;
         if (!state.current) show('indice');
-        // Tras reconectar, vuelve a las salas en las que estaba.
-        state.wantedRooms.forEach(function (id) { if (!state.joined[id]) send({ t: 'join', room: id }); });
+        // Tras reconectar, vuelve a TODAS las salas en las que estaba: la conexión nueva aún no está
+        // en ninguna aunque la página las tenga abiertas (entrar dos veces no hace nada).
+        state.wantedRooms.forEach(function (id) { send({ t: 'join', room: id }); });
         if (pendingRoom) {
           var j = { t: 'join', room: pendingRoom.id };
           if (pendingRoom.code) j.code = pendingRoom.code;
@@ -462,14 +890,10 @@
         if (state.joined[m.room]) { state.joined[m.room].members = m.list; if (state.current === m.room) renderHeader(); }
         break;
       case 'msg':
-        addLine(m.room, { ts: m.ts, who: m.from, color: m.color, text: m.text, kind: m.kind === 'me' ? 'action' : 'text' });
+        addLine(m.room, { ts: m.ts, who: m.from, color: m.color, text: m.text, kind: m.kind === 'me' ? 'action' : 'text', room: m.room, fromId: m.fromId, files: m.files, mentions: m.mentions });
+        if (mentionsMe(m.mentions) && m.room !== state.current) toast(m.from + ' ' + T('te ha mencionado en #') + m.room);
         break;
-      case 'pm':
-        var room = state.current || Object.keys(state.joined)[0];
-        var line = { ts: m.ts, kind: 'pm', text: T('[privado]') + ' ' + m.from + ' → ' + m.to + ': ' + m.text };
-        if (room) addLine(room, line);
-        if (!room || state.current === null) toast('Privado de ' + m.from + ': ' + m.text);
-        break;
+      case 'pm': onPrivate(m); break;
       case 'notice':
         if (m.room) addLine(m.room, { kind: 'sys', text: '— ' + T(m.text) });
         else toast(m.text);
@@ -480,6 +904,7 @@
       case 'left': onLeft(m); break;
       case 'invite': showInvite(m); break;
       case 'error':
+        if (m.ref) restoreRejected(m.ref);
         if (state.current) addLine(state.current, { kind: 'err', text: '! ' + T(m.text) });
         else toast(m.text, true);
         break;
@@ -493,7 +918,7 @@
     // El servidor manda los últimos mensajes de la sala (solo los tiene en memoria).
     if (m.history) {
       r.lines = m.history.map(function (h) {
-        return { ts: h.ts, who: h.from, color: h.color, text: h.text, kind: h.kind === 'me' ? 'action' : 'text' };
+        return { ts: h.ts, who: h.from, color: h.color, text: h.text, kind: h.kind === 'me' ? 'action' : 'text', room: id, fromId: h.fromId, files: h.files, mentions: h.mentions };
       });
     }
     state.joined[id] = r;
@@ -519,29 +944,109 @@
   }
 
   function rememberJoined() {
-    state.wantedRooms = Object.keys(state.joined);
+    state.wantedRooms = Object.keys(state.joined).filter(function (k) { return !isDm(k); });
     set(JOINED_KEY, JSON.stringify(state.wantedRooms));
   }
 
   // ---------------------------------------------------------------- Índice
+  // Etiquetas que no caben junto al nombre (v2): se marcan para difuminar el borde; al llegar al
+  // final del desplazamiento se quita el difuminado.
+  function markTags() {
+    var all = document.querySelectorAll('#listaSalas .tags');
+    for (var i = 0; i < all.length; i++) fadeTags(all[i]);
+  }
+  function fadeTags(box) {
+    box.classList.toggle('more', box.scrollLeft + box.clientWidth < box.scrollWidth - 2);
+  }
+  window.addEventListener('resize', function () { renderRooms(); });
+
+  // ---------------------------------------------------------------- Chats privados (v2)
+  // Viven solo en esta página (como el historial de las salas, en memoria): una conversación por
+  // persona, con la clave «@id». Se escriben con /msg {@id}: el servidor los reparte por id, así no
+  // se pierden si alguien cambia de nick. No pasan por el puente ni llevan archivos.
+  function isDm(key) { return String(key || '').charAt(0) === '@'; }
+  function dmRoom(peer) {
+    var key = '@' + (peer.id || peer.nick);
+    var r = state.joined[key];
+    if (!r) r = state.joined[key] = { dm: true, lines: [], unread: 0, members: [], role: null, last: 0, info: { id: key, dm: true } };
+    r.peer = { id: peer.id || '', nick: peer.nick, color: safeColor(peer.color) || (r.peer && r.peer.color) || '' };
+    return r;
+  }
+  function onPrivate(m) {
+    var mine = !!state.me && (m.fromId ? m.fromId === state.me.id : m.from === state.me.nick);
+    var r = dmRoom(mine ? { id: m.toId, nick: m.to } : { id: m.fromId, nick: m.from, color: m.color });
+    var key = r.info.id;
+    r.last = m.ts || Date.now();
+    var unread = r.unread;
+    addLine(key, { ts: m.ts, who: m.from, color: m.color, text: m.text, kind: 'text', room: key, fromId: m.fromId });
+    if (mine) r.unread = unread; // lo que escribes tú no cuenta como pendiente
+    if (!mine && state.current !== key) toast(T('Privado de ') + m.from + ': ' + m.text);
+    if (state.current !== key) renderRooms();
+  }
+  /** Abre (o crea) el chat privado con [p]. Si estabas en una sala, sales de ella como con «‹». */
+  function openDm(p) {
+    var r = dmRoom(p);
+    var key = r.info.id;
+    if (state.current && state.current !== key && !isDm(state.current)) send({ t: 'part', room: state.current });
+    state.tab = 'chat';
+    openRoom(key);
+    renderRooms();
+  }
+  function renderPrivates() {
+    var list = $('listaPrivados');
+    list.textContent = '';
+    var dms = Object.keys(state.joined).filter(isDm).map(function (k) { return state.joined[k]; });
+    dms.sort(function (a, b) { return (b.last || 0) - (a.last || 0); });
+    $('privadosTitulo').hidden = !dms.length;
+    dms.forEach(function (r) {
+      var b = el('button', 'room dm');
+      b.type = 'button';
+      var av = el('span', 'avatar', (Array.from(r.peer.nick || '?')[0] || '?'));
+      if (r.peer.color) av.style.background = r.peer.color;
+      av.setAttribute('aria-hidden', 'true');
+      b.appendChild(av);
+      var body = el('span', 'body');
+      var name = el('div', 'name');
+      name.appendChild(el('span', 'nm', r.peer.nick));
+      body.appendChild(name);
+      var lastLine = r.lines[r.lines.length - 1];
+      var preview = lastLine ? (state.me && lastLine.who === state.me.nick ? T('Tú: ') : '') + lastLine.text : T('Chat privado');
+      body.appendChild(el('div', 'meta', preview.replace(/\{[@fk]:?[A-Za-z0-9_\/-]+\}/g, '…')));
+      b.appendChild(body);
+      if (r.unread) b.appendChild(el('span', 'badge', String(r.unread)));
+      b.addEventListener('click', function () { openDm(r.peer); });
+      var row = el('div', 'roomrow');
+      row.appendChild(b);
+      list.appendChild(row);
+    });
+  }
+
   function renderRooms() {
+    setTimeout(markTags, 0);
+    renderPrivates();
     var list = $('listaSalas');
     list.textContent = '';
-    var grid = get(VIEW_KEY) === 'cuadros';
-    list.className = 'rooms' + (grid ? ' grid' : '');
-    $('vistaLista').setAttribute('aria-pressed', String(!grid));
-    $('vistaCuadros').setAttribute('aria-pressed', String(grid));
     state.rooms.forEach(function (r) {
       var b = el('button', 'room' + (r.help ? ' help' : ''));
       b.type = 'button';
       b.appendChild(el('span', 'hash', r.help ? '?' : '#'));
       var body = el('span', 'body');
-      var name = el('div', 'name', '#' + r.id);
-      if (state.joined[r.id]) name.appendChild(el('span', 'tag on', T('dentro')));
-      if (!r.help) name.appendChild(el('span', 'tag', r.count + '/' + r.cap));
-      if (r.uploads) name.appendChild(el('span', 'tag', T('subidas')));
-      if (r.private) name.appendChild(el('span', 'tag', T('privada')));
-      if (r.bridged) name.appendChild(el('span', 'tag', T('puente')));
+      var name = el('div', 'name');
+      name.appendChild(el('span', 'nm', '#' + r.id));
+      var tags = el('span', 'tags');
+      var track = el('span', 'track');
+      if (state.joined[r.id]) track.appendChild(el('span', 'tag on', T('dentro')));
+      if (!r.help) track.appendChild(el('span', 'tag', r.count + '/' + r.cap));
+      // 5b: «· sala» si el ajuste es propio de la sala y no el general del servidor.
+      if (r.uploadsOwn) track.appendChild(el('span', 'tag', T(r.uploads ? 'subidas · sala' : 'sin subidas · sala')));
+      else if (r.uploads) track.appendChild(el('span', 'tag', T('subidas')));
+      if (r.private) track.appendChild(el('span', 'tag', T('privada')));
+      if (r.bridged) track.appendChild(el('span', 'tag', T('puente')));
+      // 5b: sala de un servidor unido; se va si se separan.
+      if (r.origin) track.appendChild(el('span', 'tag', r.origin));
+      tags.appendChild(track);
+      tags.addEventListener('scroll', function () { fadeTags(tags); }, { passive: true });
+      if (track.childNodes.length) name.appendChild(tags);
       body.appendChild(name);
       var meta = r.help ? T('Ayuda y velocidad') : (r.topic || (r.owner ? T('de ' + r.owner) : ''));
       body.appendChild(el('div', 'meta', meta));
@@ -564,7 +1069,8 @@
         var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
         svg.setAttribute('aria-hidden', 'true');
         var use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
-        use.setAttribute('href', '#ico-lib');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        use.setAttribute('href', '#i-carpeta');
         svg.appendChild(use);
         lib.appendChild(svg);
         lib.addEventListener('click', function () { go('files'); });
@@ -580,36 +1086,42 @@
   function openRoom(id) {
     var r = state.joined[id];
     if (!r) return;
+    if (state.current !== id) {
+      state.filesOf = null;
+      state.toolsOpen = false;
+      openPanel(null);
+      // Cada sala guarda su borrador: lo escrito en una no se cuela en otra.
+      saveDraft();
+      setText(state.drafts[id] || '');
+    }
+    closePersonMenu();
     state.current = id;
     try { sessionStorage.setItem(CURRENT_KEY, id); } catch (e) {}
     r.unread = 0;
     show('sala');
+    // Atrás (botón o gesto de Android, o el del navegador) vuelve a las salas: una entrada en el
+    // historial por estar dentro de una sala. Paneles y visor añaden la suya encima.
+    if (!state.roomHist) {
+      try { history.pushState({ sala: 1 }, ''); state.roomHist = true; } catch (e) {}
+    }
     renderHeader();
-    setTab(r.info.help ? 'chat' : state.tab);
-    if (!r.info.help) loadFileCount(id);
+    setTab(r.info.help || r.dm ? 'chat' : state.tab);
+    if (!r.info.help && !r.dm) loadFileCount(id);
     renderLog();
-    $('texto').focus();
+    focusText();
   }
 
   function renderHeader() {
     var r = state.joined[state.current];
     if (!r) return;
-    $('salaTitulo').textContent = '#' + r.info.id;
-    $('salaTema').textContent = r.info.help ? T('Te responde el bot') : (r.info.topic || '');
+    $('salaTitulo').textContent = r.dm ? r.peer.nick : '#' + r.info.id;
+    $('salaTema').textContent = r.dm ? T('Chat privado') : r.info.help ? T('Te responde el bot') : (r.info.topic || '');
     var help = r.info.help;
-    $('pestanas').hidden = help;
-    $('verMiembros').hidden = help;
-    $('verMiembros').textContent = (r.members ? r.members.length : 0) + ' 👤';
-    var box = $('miembros');
-    box.textContent = '';
-    (r.members || []).forEach(function (mb) {
-      var b = el('button', mb.role, (mb.role === 'owner' ? '@' : mb.role === 'mod' ? '+' : '') + mb.nick);
-      if (safeColor(mb.color)) b.style.color = mb.color;
-      b.type = 'button';
-      b.title = T('Mensaje privado');
-      b.addEventListener('click', function () { insert('/msg ' + mb.nick + ' '); });
-      box.appendChild(b);
-    });
+    $('pestanas').hidden = help || !!r.dm;
+    var n = r.members ? r.members.length : 0;
+    $('cuentaPersonas').textContent = n > 99 ? '99+' : String(n || '');
+    $('tabPersonas').setAttribute('aria-label', T('Personas') + ' · ' + n);
+    renderPeople();
     var pins = $('fijados');
     pins.textContent = '';
     pins.hidden = !help;
@@ -621,12 +1133,14 @@
         a.appendChild(el('span', '', T(p.text)));
         pins.appendChild(a);
       });
+      pinsCompact();
     }
     var tools = $('herramientas');
     tools.textContent = '';
     var cmds = [];
-    if (help) cmds = ['/comandos', '/lento', '/unirse', '/salas'];
-    else if (r.role === 'owner') cmds = ['/invitar', '/privada si', '/privada no', '/puente si', '/puente no', '/topic ', '/limit ', '/subidas si', '/subidas no', '/mod ', '/kick ', '/ban ', '/unban ', '/cerrar'];
+    if (r.dm) cmds = [];
+    else if (help) cmds = ['/comandos', '/lento', '/unirse', '/salas'];
+    else if (r.role === 'owner') cmds = ['/invitar', '/privada si', '/privada no', '/puente si', '/puente no', '/topic ', '/limit ', '/subidas si', '/subidas no', '/subidas general', '/mod ', '/kick ', '/ban ', '/unban ', '/cerrar'];
     else if (r.role === 'mod') cmds = ['/invitar', '/kick ', '/ban ', '/unban '];
     else cmds = ['/me ', '/msg ', '/who'];
     cmds.forEach(function (c) {
@@ -636,65 +1150,137 @@
       b.addEventListener('click', function () {
         if (shown.slice(-1) === ' ') insert(shown);
         else { say(state.current, shown); }
+        if (!help) showTools(false);
       });
       tools.appendChild(b);
     });
-    tools.hidden = cmds.length === 0 || (state.tab === 'files' && !help);
-    $('texto').placeholder = help ? I18N.cmd('/comandos') : T('Mensaje');
+    // En #ayuda los comandos son la forma de usarla: siempre a la vista. En las demás salen al
+    // escribir «/» al principio.
+    if (help) state.toolsOpen = true;
+    showTools(state.toolsOpen);
+    $('adjuntar').hidden = help || !!r.dm; // #ayuda y los privados no tienen archivos
+    $('texto').placeholder = help ? I18N.cmd('/comandos') : T('Mensaje · / comandos');
+  }
+
+  /** La fila de comandos, abierta o cerrada (v2: libra alto para el chat cuando no hace falta). */
+  function showTools(open) {
+    var r = state.joined[state.current];
+    var help = !!(r && r.info.help);
+    state.toolsOpen = help || !!open;
+    var tools = $('herramientas');
+    tools.hidden = !tools.childNodes.length || !state.toolsOpen || (state.tab !== 'chat' && !help);
   }
 
   function setTab(tab, animate) {
     var changed = state.tab !== tab;
     state.tab = tab;
-    var files = tab === 'files';
-    $('tabChat').setAttribute('aria-pressed', String(!files));
+    var files = tab === 'files', people = tab === 'people', chat = !files && !people;
+    $('tabChat').setAttribute('aria-pressed', String(chat));
     $('tabArchivos').setAttribute('aria-pressed', String(files));
-    $('log').hidden = files; $('formDecir').hidden = files; $('herramientas').hidden = files || !$('herramientas').childNodes.length;
+    $('tabPersonas').setAttribute('aria-pressed', String(people));
+    $('personas').hidden = !people;
+    if (!people) closePersonMenu();
+    if (files) {
+      $('tabArchivos').classList.remove('nuevo');
+      var c = (state.files[state.current] || []).length;
+      if (state.current) state.seenFiles[state.current] = c;
+    }
+    $('log').hidden = !chat; $('formDecir').hidden = !chat;
+    if (!chat) openPanel(null);
+    showTools(state.toolsOpen);
     var frame = $('archivos');
     frame.hidden = !files;
     if (files) {
       var src = '/g/' + TOKEN + '?sala=' + encodeURIComponent(state.current) + '&embed=1';
+      // v2: «Ver archivos» de una persona abre la galería filtrada por ella.
+      if (state.filesOf) src += '&de=' + encodeURIComponent(state.filesOf.id || '') + '&deNombre=' + encodeURIComponent(state.filesOf.nick);
       if (frame.getAttribute('src') !== src) frame.setAttribute('src', src);
     }
     if (animate && changed) {
-      var shown = files ? frame : $('log');
+      // Hacia la derecha en el orden chat → archivos → personas, como al deslizar.
+      var order = { chat: 0, files: 1, people: 2 };
+      var shown = files ? frame : people ? $('personas') : $('log');
       shown.classList.remove('slide-l', 'slide-r');
       void shown.offsetWidth;
-      shown.classList.add(files ? 'slide-l' : 'slide-r');
+      shown.classList.add(order[tab] > order[state.prevTab || 'chat'] ? 'slide-l' : 'slide-r');
     }
+    state.prevTab = tab;
   }
 
   // Contador de la pestaña Archivos: lo pide al abrir la sala y la biblioteca lo avisa al cambiar.
   function setFileCount(n) {
-    $('tabArchivos').textContent = T('Archivos') + (n > 0 ? ' · ' + n : '');
+    var tab = $('tabArchivos');
+    $('cuentaArchivos').textContent = n > 0 ? (n > 99 ? '99+' : String(n)) : '';
+    tab.setAttribute('aria-label', T('Archivos') + (n > 0 ? ' · ' + n : ''));
+    // Si crece mientras se ve el chat, se marca como nuevo hasta abrir los archivos.
+    var seen = state.seenFiles[state.current];
+    if (state.tab === 'files' || seen === undefined) state.seenFiles[state.current] = n;
+    tab.classList.toggle('nuevo', state.tab !== 'files' && seen !== undefined && n > seen);
   }
-  window.sendoFiles = function (room, n) { if (room === state.current) setFileCount(n); };
+  // v2: la lista también sirve para citar archivos (!etiqueta) y para «archivos de X».
+  state.files = {};
+  window.sendoFiles = function (room, n) {
+    if (room === state.current) setFileCount(n);
+    loadFiles(room, true);
+  };
   function loadFileCount(id) {
-    setFileCount(0);
+    $('cuentaArchivos').textContent = '';
+    $('tabArchivos').classList.remove('nuevo');
+    loadFiles(id, false);
+  }
+  function loadFiles(id, quiet, then) {
     fetch('/api/files/' + TOKEN + '?sala=' + encodeURIComponent(id), { cache: 'no-store' })
       .then(function (res) { return res.ok ? res.json() : null; })
-      .then(function (d) { if (d && state.current === id) setFileCount(d.files.length); })
+      .then(function (d) {
+        if (!d) return;
+        state.files[id] = d.files || [];
+        state.uploads[id] = { allowed: !!d.uploadsAllowed, max: d.maxUploadBytes || 0 };
+        if (!quiet && state.current === id) setFileCount(d.files.length);
+        if (then) then();
+      })
       .catch(function () {});
   }
 
-  // Al abrir el teclado la pantalla encoge (1.5.1): el último mensaje sigue a la vista.
-  window.addEventListener('resize', function () {
+  // Al abrir el teclado (o crecer el campo) el chat encoge. Solo se baja al final si ya se estaba
+  // al final: quien lee mensajes antiguos no pierde el sitio.
+  (function () {
     var log = $('log');
-    if (!$('sala').hidden && !log.hidden) log.scrollTop = log.scrollHeight;
-  });
+    var stick = true;
+    log.addEventListener('scroll', function () {
+      stick = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
+    }, { passive: true });
+    function keep() { if (stick && !$('sala').hidden && !log.hidden) log.scrollTop = log.scrollHeight; }
+    if (window.ResizeObserver) new ResizeObserver(keep).observe(log);
+    else window.addEventListener('resize', keep);
+  })();
+
+  // iPhone: Safari no encoge la página con el teclado (no entiende interactive-widget) y lo pone
+  // encima del campo. Se ajusta el alto al hueco visible. En Android ya coinciden y no cambia nada.
+  if (window.visualViewport) {
+    var fitViewport = function () {
+      var vv = window.visualViewport;
+      var root = document.documentElement;
+      if (vv.scale > 1.01 || Math.abs(window.innerHeight - vv.height) < 2) root.style.removeProperty('--alto');
+      else { root.style.setProperty('--alto', vv.height + 'px'); window.scrollTo(0, 0); }
+    };
+    window.visualViewport.addEventListener('resize', fitViewport);
+    window.visualViewport.addEventListener('scroll', fitViewport);
+  }
 
   // Deslizar: el dedo a la izquierda lleva a Archivos y a la derecha, al chat.
   window.sendoSwipe = function (dir) {
     if (!state.current || $('sala').hidden || $('pestanas').hidden) return;
-    if (dir === 'left' && state.tab !== 'files') setTab('files', true);
-    else if (dir === 'right' && state.tab !== 'chat') setTab('chat', true);
+    var views = ['chat', 'files', 'people'];
+    var i = Math.max(0, views.indexOf(state.tab));
+    var next = views[i + (dir === 'left' ? 1 : -1)];
+    if (next) setTab(next, true);
   };
   (function () {
     var x0 = null, y0 = 0, t0 = 0;
     var area = $('sala');
     area.addEventListener('touchstart', function (e) {
       var t = e.target;
-      if (e.touches.length !== 1 || (t.closest && t.closest('.tools, .bar, .tabs, input'))) { x0 = null; return; }
+      if (e.touches.length !== 1 || (t.closest && t.closest('.tools, .bar, .tabs, .tags, .cajon, .capsula, .persona, input, textarea'))) { x0 = null; return; }
       x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; t0 = Date.now();
     }, { passive: true });
     area.addEventListener('touchend', function (e) {
@@ -715,6 +1301,7 @@
     else if (line.kind === 'text' || line.kind === 'action' || forceShow) { r.unread = (r.unread || 0) + 1; renderRooms(); }
   }
 
+  var bulk = false; // al pintar la sala entera, los mensajes no se animan uno a uno
   function renderLog() {
     var log = $('log');
     log.textContent = '';
@@ -725,7 +1312,8 @@
       empty.id = 'vacio';
       log.appendChild(empty);
     }
-    r.lines.forEach(appendLine);
+    bulk = true;
+    try { r.lines.forEach(appendLine); } finally { bulk = false; }
   }
 
   function appendLine(line) {
@@ -735,14 +1323,15 @@
     var atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
     var mine = state.me && line.who === state.me.nick;
     var div = el('div', 'line ' + (line.kind === 'text' || line.kind === 'action' ? (mine ? 'me' : '') : line.kind));
+    if (mentionsMe(line.mentions)) div.classList.add('para-mi');
     div.appendChild(el('span', 'ts', '[' + hhmm(line.ts) + '] '));
     var who = null;
     if (line.kind === 'text') {
       who = div.appendChild(el('span', 'who', line.who + '> '));
-      div.appendChild(document.createTextNode(line.text));
+      rich(div, line);
     } else if (line.kind === 'action') {
       who = div.appendChild(el('span', 'who', '* ' + line.who + ' '));
-      div.appendChild(document.createTextNode(line.text));
+      rich(div, line);
     } else {
       div.appendChild(document.createTextNode(line.text));
       (line.links || []).forEach(function (l) {
@@ -753,14 +1342,1237 @@
       });
     }
     if (who && safeColor(line.color)) who.style.color = line.color;
+    if (line.kind === 'pm' && line.reply) {
+      // v2: tocar un privado prepara la respuesta a esa persona.
+      div.classList.add('responder');
+      div.title = T('Toca para responder en privado');
+      div.addEventListener('click', function () { insert('/msg ' + line.reply + ' '); });
+    }
+    if (!bulk) div.classList.add('llega');
     log.appendChild(div);
+    pinsCompact();
     if (atBottom || mine) log.scrollTop = log.scrollHeight;
   }
 
-  function insert(text) {
+  // Las tarjetas fijadas solo se ven enteras con la sala vacía y sin teclado; si no, fichas.
+  function pinsCompact() {
+    var r = state.joined[state.current];
+    var busy = document.activeElement === $('texto') || !!(r && r.lines.length);
+    $('fijados').classList.toggle('compact', busy);
+  }
+
+  // ---------------------------------------------------------------- Citas (v2)
+  // El texto llega con marcas {f:id} (archivo) y {@id} (persona). Solo se pintan las que el
+  // servidor resolvió (vienen en line.files / line.mentions); las demás se quedan como texto.
+  var CITA = /\{(f:|@|k:)([A-Za-z0-9_\/-]{1,64})\}/g;
+
+  function fileUrl(kind, room, id, extra) {
+    return '/' + kind + '/' + TOKEN + '/' + encodeURIComponent(id) + '?sala=' + encodeURIComponent(room || '') + (extra || '');
+  }
+
+  function find(list, id) {
+    for (var i = 0; list && i < list.length; i++) if (list[i].id === id) return list[i];
+    return null;
+  }
+
+  /** Un mensaje de varias líneas: la primera va tras el nombre y las demás, sangradas debajo. */
+  function rich(div, line) {
+    (line.text || '').split('\n').forEach(function (part, i) {
+      richPart(i ? div.appendChild(el('span', 'cont')) : div, part, line);
+    });
+  }
+
+  function richPart(div, text, line) {
+    var last = 0;
+    var m;
+    CITA.lastIndex = 0;
+    while ((m = CITA.exec(text)) !== null) {
+      if (m.index > last) plainText(div, text.slice(last, m.index));
+      var node = m[1] === 'k:' ? kolobokNode(m[2])
+        : /^[A-Za-z0-9_-]{4,64}$/.test(m[2]) ? (m[1] === 'f:' ? fileNode(line, find(line.files, m[2])) : mentionNode(find(line.mentions, m[2])))
+        : null;
+      div.appendChild(node || document.createTextNode(m[0]));
+      last = CITA.lastIndex;
+    }
+    if (last < text.length) plainText(div, text.slice(last));
+  }
+
+  /**
+   * Texto normal de un mensaje. Los combos conocidos y los emojis compuestos (👨‍👩‍👧) van en un
+   * bloque que no se parte: un combo con espacios, como (╯°□°)╯︵ ┻━┻, no se reparte en dos líneas.
+   */
+  function plainText(div, text) {
+    var spans = [];
+    knownCombos().forEach(function (c) {
+      var at = 0;
+      while ((at = text.indexOf(c, at)) >= 0) {
+        var end = at + c.length;
+        if (!spans.some(function (x) { return at < x.end && end > x.at; })) spans.push({ at: at, end: end });
+        at = end;
+      }
+    });
+    if (EMOJI) {
+      EMOJI.lastIndex = 0;
+      var m;
+      while ((m = EMOJI.exec(text)) !== null) {
+        var a = m.index, z = a + m[0].length;
+        if (m[0].length > 2 && !spans.some(function (x) { return a < x.end && z > x.at; })) spans.push({ at: a, end: z });
+      }
+    }
+    if (!spans.length) { div.appendChild(document.createTextNode(text)); return; }
+    spans.sort(function (x, y) { return x.at - y.at; });
+    var last = 0;
+    spans.forEach(function (x) {
+      if (x.at > last) div.appendChild(document.createTextNode(text.slice(last, x.at)));
+      div.appendChild(el('span', 'junto', text.slice(x.at, x.end)));
+      last = x.end;
+    });
+    if (last < text.length) div.appendChild(document.createTextNode(text.slice(last)));
+  }
+
+  /** Cómo se llama un archivo en el chat: su etiqueta (foto-3) si el nombre es genérico; si no, el suyo. */
+  function citeName(f) { return f.auto === false ? f.name : (f.label || f.name); }
+
+  /** Imagen: miniatura que se carga al verse y se amplía al tocarla. Lo demás: enlace de descarga. */
+  function fileNode(line, f) {
+    if (!f) return null;
+    var caption = citeName(f) + (f.by ? ' · ' + f.by : '');
+    if (f.kind === 'foto') {
+      var b = el('button', 'cita-img');
+      b.type = 'button';
+      b.title = f.name;
+      var img = document.createElement('img');
+      img.loading = 'lazy';
+      img.decoding = 'async';
+      img.alt = f.name;
+      img.src = fileUrl('t', line.room, f.id);
+      var triedFull = false;
+      img.addEventListener('error', function () {
+        // Sin miniatura (formato raro o móvil sin decodificador): la imagen entera, si existe.
+        if (!triedFull) { triedFull = true; img.src = fileUrl('d', line.room, f.id, '&inline=1'); return; }
+        var gone = el('span', 'cita ida', '🖼 ' + citeName(f) + ' — ' + T('ya no está'));
+        if (b.parentNode) b.parentNode.replaceChild(gone, b);
+      });
+      b.appendChild(img);
+      b.appendChild(el('span', '', caption));
+      // Pequeña en el chat: el primer toque la amplía ahí mismo y el segundo la abre entera.
+      b.setAttribute('aria-expanded', 'false');
+      b.addEventListener('click', function () {
+        if (b.classList.contains('abierta')) { openViewer(line.room, f); return; }
+        b.classList.add('abierta');
+        b.setAttribute('aria-expanded', 'true');
+      });
+      return b;
+    }
+    // Lo demás: una ficha corta que al tocarla se despliega con el nombre entero, el reproductor
+    // (audio y vídeo) y el enlace de descarga. Otro toque la recoge.
+    var box = el('span', 'cita-caja');
+    var chip = el('button', 'cita');
+    if (window.SendoIcons) chip.appendChild(window.SendoIcons.make(f.name, f.kind));
+    else chip.appendChild(document.createTextNode({ video: '🎬', audio: '🎵', documento: '📄' }[f.kind] || '📎'));
+    chip.appendChild(el('span', '', citeName(f)));
+    chip.type = 'button';
+    chip.title = f.name + (f.by ? ' — ' + T('Compartido por ') + f.by : '');
+    chip.setAttribute('aria-expanded', 'false');
+    box.appendChild(chip);
+    var more = null;
+    chip.addEventListener('click', function () {
+      var open = !box.classList.contains('abierta');
+      box.classList.toggle('abierta', open);
+      chip.setAttribute('aria-expanded', String(open));
+      if (!open || more) return;
+      if (f.kind === 'audio') { more = musicCard(line, f); box.appendChild(more); return; }
+      more = el('span', 'cita-mas');
+      more.appendChild(el('span', 'cita-nombre', f.name + (f.by ? ' · ' + f.by : '')));
+      if (f.kind === 'audio' || f.kind === 'video') {
+        var media = document.createElement(f.kind);
+        media.controls = true;
+        media.preload = 'metadata';
+        media.src = fileUrl('d', line.room, f.id, '&inline=1');
+        more.appendChild(media);
+      }
+      var a = el('a', '', '↓ ' + T('Descargar'));
+      a.href = fileUrl('d', line.room, f.id);
+      a.setAttribute('download', f.name);
+      more.appendChild(a);
+      box.appendChild(more);
+    });
+    return box;
+  }
+
+  // ---------------------------------------------------------------- Música (v2)
+  // Un solo reproductor para la página: las tarjetas solo lo manejan. Así la canción sigue al
+  // cambiar de sala (el historial se vuelve a pintar) y con la pantalla apagada; la Media Session
+  // pone título, portada y mandos en la notificación y la pantalla de bloqueo (si el navegador puede).
+  var player = { audio: null, key: '', file: null, room: '', cards: [] };
+  var SVGNS = 'http://www.w3.org/2000/svg';
+  var MUSIC_ICONS = {
+    play: 'M8 5.5v13l11-6.5z',
+    pause: 'M7 5h3.5v14H7z M13.5 5H17v14h-3.5z',
+    back: 'M11 7l-5 5 5 5 M18 7l-5 5 5 5',
+    fwd: 'M13 7l5 5-5 5 M6 7l5 5-5 5',
+    down: 'M12 4v12 M6.5 11l5.5 5.5 5.5-5.5 M5 20h14'
+  };
+  function musicIcon(name) {
+    var svg = document.createElementNS(SVGNS, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    var p = document.createElementNS(SVGNS, 'path');
+    p.setAttribute('d', MUSIC_ICONS[name]);
+    svg.appendChild(p);
+    return svg;
+  }
+  /** El título de una canción: su nombre sin la extensión ni guiones bajos. */
+  function songTitle(f) {
+    return f.name.replace(/\.[A-Za-z0-9]{1,5}$/, '').replace(/_/g, ' ');
+  }
+  function mmss(sec) {
+    if (!isFinite(sec) || sec < 0) sec = 0;
+    var m = Math.floor(sec / 60), s = Math.floor(sec % 60);
+    return m + ':' + ('0' + s).slice(-2);
+  }
+  function playerAudio() {
+    if (player.audio) return player.audio;
+    var a = new Audio();
+    a.preload = 'metadata';
+    ['play', 'pause', 'timeupdate', 'loadedmetadata', 'ended', 'durationchange'].forEach(function (ev) {
+      a.addEventListener(ev, syncCards);
+    });
+    a.addEventListener('ended', function () { a.currentTime = 0; });
+    player.audio = a;
+    var ms = navigator.mediaSession;
+    if (ms && ms.setActionHandler) {
+      var on = function (action, fn) { try { ms.setActionHandler(action, fn); } catch (e) { /* no la admite */ } };
+      on('play', function () { a.play(); });
+      on('pause', function () { a.pause(); });
+      on('stop', function () { a.pause(); a.currentTime = 0; });
+      on('seekbackward', function () { skip(-10); });
+      on('seekforward', function () { skip(10); });
+      on('seekto', function (d) { if (d && isFinite(d.seekTime)) a.currentTime = d.seekTime; });
+    }
+    return a;
+  }
+  function skip(sec) {
+    var a = player.audio;
+    if (!a || !player.key) return;
+    var end = isFinite(a.duration) ? a.duration : Infinity;
+    a.currentTime = Math.max(0, Math.min(end, a.currentTime + sec));
+  }
+  function toggleSong(room, f) {
+    var a = playerAudio();
+    var key = room + '/' + f.id;
+    if (player.key !== key) {
+      player.key = key; player.file = f; player.room = room;
+      a.src = fileUrl('d', room, f.id, '&inline=1');
+      if (navigator.mediaSession && window.MediaMetadata) {
+        try {
+          navigator.mediaSession.metadata = new MediaMetadata({
+            title: songTitle(f), artist: f.by || '', album: 'Sendo',
+            artwork: [{ src: location.origin + fileUrl('t', room, f.id), sizes: '360x360', type: 'image/jpeg' }]
+          });
+        } catch (e) {}
+      }
+      a.play().catch(function () {});
+    } else if (a.paused) {
+      a.play().catch(function () {});
+    } else {
+      a.pause();
+    }
+    syncCards();
+  }
+  /** Pinta el estado del reproductor en las tarjetas que siguen en la página. */
+  function syncCards() {
+    var a = player.audio;
+    player.cards = player.cards.filter(function (c) { return document.body.contains(c.node); });
+    player.cards.forEach(function (c) {
+      var mine = !!a && player.key === c.key;
+      var playing = mine && !a.paused;
+      c.play.replaceChild(musicIcon(playing ? 'pause' : 'play'), c.play.firstChild);
+      c.play.setAttribute('aria-label', T(playing ? 'Pausar' : 'Reproducir'));
+      var dur = mine && isFinite(a.duration) ? a.duration : 0;
+      var now = mine ? a.currentTime : 0;
+      c.range.max = String(dur || 1);
+      if (!c.dragging) c.range.value = String(now);
+      c.now.textContent = mmss(now);
+      c.total.textContent = dur ? mmss(dur) : '–:––';
+    });
+    if (navigator.mediaSession) {
+      try { navigator.mediaSession.playbackState = !a || !player.key ? 'none' : a.paused ? 'paused' : 'playing'; } catch (e) {}
+    }
+  }
+  function musicCard(line, f) {
+    var key = line.room + '/' + f.id;
+    var card = el('span', 'musica');
+    var cover = el('span', 'portada');
+    var img = document.createElement('img');
+    img.alt = '';
+    img.loading = 'lazy';
+    img.src = fileUrl('t', line.room, f.id);
+    img.addEventListener('error', function () {
+      // Sin portada en el archivo: el icono de audio.
+      img.remove();
+      if (window.SendoIcons) cover.appendChild(window.SendoIcons.make(f.name, 'audio'));
+    });
+    cover.appendChild(img);
+    card.appendChild(cover);
+    var title = el('span', 'titulo');
+    title.appendChild(el('b', '', songTitle(f)));
+    title.appendChild(el('span', '', f.by ? T('Compartido por ') + f.by : f.name));
+    title.title = f.name;
+    card.appendChild(title);
+    var down = el('a', 'bajar');
+    down.href = fileUrl('d', line.room, f.id);
+    down.setAttribute('download', f.name);
+    down.setAttribute('aria-label', T('Descargar'));
+    down.title = T('Descargar');
+    down.appendChild(musicIcon('down'));
+    card.appendChild(down);
+    var controls = el('span', 'mandos');
+    function button(icon, label, cls, fn) {
+      var b = el('button', cls || '');
+      b.type = 'button';
+      b.setAttribute('aria-label', label);
+      b.appendChild(musicIcon(icon));
+      b.addEventListener('click', fn);
+      controls.appendChild(b);
+      return b;
+    }
+    button('back', T('Atrás 10 s'), '', function () { if (player.key === key) skip(-10); });
+    var play = button('play', T('Reproducir'), 'tocar', function () { toggleSong(line.room, f); });
+    button('fwd', T('Adelante 10 s'), '', function () { if (player.key === key) skip(10); });
+    card.appendChild(controls);
+    var bar = el('span', 'barra');
+    var now = el('span', '', '0:00');
+    var range = document.createElement('input');
+    range.type = 'range';
+    range.min = '0'; range.max = '1'; range.step = 'any'; range.value = '0';
+    range.setAttribute('aria-label', T('Posición'));
+    var total = el('span', '', '–:––');
+    bar.appendChild(now); bar.appendChild(range); bar.appendChild(total);
+    card.appendChild(bar);
+    var c = { node: card, key: key, play: play, range: range, now: now, total: total, dragging: false };
+    range.addEventListener('input', function () { c.dragging = true; now.textContent = mmss(+range.value); });
+    range.addEventListener('change', function () {
+      c.dragging = false;
+      if (player.key === key && player.audio) player.audio.currentTime = +range.value;
+    });
+    player.cards.push(c);
+    setTimeout(syncCards, 0);
+    return card;
+  }
+
+  // ---------------------------------------------------------------- Koloboks (v2)
+  // GIF de Aiwan (kolobok.us) que sirve el servidor. En el mensaje van como {k:colección/nombre}.
+  function kolobokOk(id) {
+    var d = window.SENDO_EMOJIS, parts = String(id).split('/');
+    if (!d || !d.koloboks || parts.length !== 2) return false;
+    for (var i = 0; i < d.koloboks.length; i++) {
+      if (d.koloboks[i].id === parts[0]) return (' ' + d.koloboks[i].items + ' ').indexOf(' ' + parts[1] + ' ') >= 0;
+    }
+    return false;
+  }
+  function kolobokImg(id, cls) {
+    var img = document.createElement('img');
+    img.className = cls || '';
+    img.src = '/k/' + TOKEN + '/' + id + '.gif';
+    img.alt = id.split('/')[1].replace(/_/g, ' ');
+    img.title = img.alt;
+    img.loading = 'lazy';
+    return img;
+  }
+  function kolobokNode(id) { return kolobokOk(id) ? kolobokImg(id, 'kolobok') : null; }
+  function randomKolobok() {
+    var d = window.SENDO_EMOJIS;
+    if (!d || !d.koloboks || !d.koloboks.length) return null;
+    var set = d.koloboks[0], names = set.items.split(' ');
+    return set.id + '/' + names[Math.floor(Math.random() * names.length)];
+  }
+
+  function mentionNode(p) {
+    if (!p) return null;
+    var s = el('span', 'mencion' + (state.me && p.id === state.me.id ? ' yo' : ''), '@' + p.nick);
+    return s;
+  }
+  function mentionsMe(list) {
+    return !!(state.me && state.me.id && find(list, state.me.id));
+  }
+
+  var viewerOpen = false;
+  function openViewer(room, f) {
+    var v = $('visor');
+    v.classList.remove('real');
+    $('visorTitulo').textContent = (f.label ? f.label + ' · ' : '') + f.name + (f.by ? ' — ' + f.by : '');
+    $('visorBajar').href = fileUrl('d', room, f.id);
+    $('visorBajar').setAttribute('download', f.name);
+    var img = $('visorImg');
+    img.alt = f.name;
+    // Primero la miniatura (ya está en caché) y luego la imagen entera.
+    img.src = fileUrl('t', room, f.id);
+    var full = new Image();
+    full.onload = function () { if (viewerOpen) img.src = full.src; };
+    full.src = fileUrl('d', room, f.id, '&inline=1');
+    v.hidden = false;
+    viewerOpen = true;
+    try { history.pushState({ visor: 1 }, ''); } catch (e) {}
+    $('visorCerrar').focus();
+  }
+  function closeViewer(fromHistory) {
+    if (!viewerOpen) return;
+    viewerOpen = false;
+    $('visor').hidden = true;
+    $('visorImg').removeAttribute('src');
+    if (!fromHistory) historyBack(1);
+    focusText();
+  }
+  $('visorCerrar').addEventListener('click', function () { closeViewer(false); });
+  $('visorImg').addEventListener('click', function () { $('visor').classList.toggle('real'); });
+  $('visorLienzo').addEventListener('click', function (e) { if (e.target === this) closeViewer(false); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && viewerOpen) closeViewer(false); });
+  // Los «atrás» que provoca la propia página (al cerrar un panel o el visor con su botón) quitan
+  // su entrada del historial, pero no son un Atrás del usuario: si no se ignoran, el popstate ya
+  // no encuentra el panel abierto y saca de la sala.
+  var ownBacks = 0;
+  function historyBack(n) {
+    ownBacks++;
+    try { history.go(-n); } catch (e) { ownBacks--; }
+  }
+  window.addEventListener('popstate', function () {
+    if (ownBacks > 0) { ownBacks--; return; }
+    if (viewerOpen) closeViewer(true);
+    else if (state.panel) openPanel(null, true);
+    else if (state.roomHist) { state.roomHist = false; leaveRoom(); }
+  });
+
+  // ---------------------------------------------------------------- Sugerencias (v2)
+  // Al escribir ! salen los archivos de la sala y al escribir @, las personas. Se filtra mientras
+  // se escribe y se elige con flechas + Intro/Tab o con el dedo/ratón. En el campo queda algo
+  // legible (!foto-3, @ana); al enviar se cambia por la marca con el id ({f:…}, {@…}).
+  function fold(s) {
+    return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  }
+  var KIND_WORDS = { foto: 'foto fotos imagen imagenes image photo', video: 'video videos', audio: 'audio musica cancion sonido', documento: 'documento doc pdf texto' };
+  function dayWords(ms) {
+    var d = new Date(ms);
+    var today = new Date();
+    var y = new Date(today.getTime() - 86400000);
+    if (d.toDateString() === today.toDateString()) return 'hoy today';
+    if (d.toDateString() === y.toDateString()) return 'ayer yesterday';
+    return '';
+  }
+  function fileHay(f) {
+    return fold([f.label, f.name, f.owner === 'host' ? 'host ' + (f.ownerName || '') : f.ownerName,
+      f.kind, KIND_WORDS[f.kind] || '', dayWords(f.added)].join(' '));
+  }
+  function matchFiles(q) {
+    var words = fold(q).split(/[\s,]+/).filter(Boolean);
+    var list = (state.files[state.current] || []).filter(function (f) {
+      if (f.away) return false;
+      var hay = fileHay(f);
+      return words.every(function (w) { return hay.indexOf(w) >= 0; });
+    });
+    // Lo más reciente primero: suele ser lo que se acaba de compartir.
+    list.sort(function (a, b) { return (b.added || 0) - (a.added || 0); });
+    return list.slice(0, 12);
+  }
+  function fileOption(f) {
+    var b = el('button', 'sug');
+    b.type = 'button';
+    b.setAttribute('role', 'option');
+    if (f.kind === 'foto') {
+      var img = document.createElement('img');
+      img.loading = 'lazy';
+      img.alt = '';
+      img.src = fileUrl('t', state.current, f.id);
+      var room = state.current;
+      img.addEventListener('error', function () {
+        if (img.dataset.full) { img.removeAttribute('src'); return; }
+        img.dataset.full = '1';
+        img.src = fileUrl('d', room, f.id, '&inline=1');
+      });
+      b.appendChild(img);
+    } else {
+      b.appendChild(el('span', 'ico', { video: '🎬', audio: '🎵', documento: '📄' }[f.kind] || '📎'));
+    }
+    var txt = el('span', 'txt');
+    txt.appendChild(el('b', '', '!' + f.label));
+    txt.appendChild(document.createTextNode(' ' + f.name));
+    var who = f.owner === 'host' ? T('Host') : (f.ownerName || '');
+    txt.appendChild(el('small', '', who + ' · ' + hhmm(f.added)));
+    b.appendChild(txt);
+    return b;
+  }
+
+  var suggest = {
+    open: false, items: [], active: 0, start: 0, end: 0, kind: null,
+    show: function (kind, items, start, end) {
+      var box = $('sugerencias');
+      this.kind = kind; this.items = items; this.start = start; this.end = end;
+      this.active = 0;
+      box.textContent = '';
+      if (!items.length) {
+        box.appendChild(el('div', 'tit', kind === '!' ? T('Ningún archivo coincide. Busca por nombre, etiqueta, persona, tipo o «hoy».') : T('Nadie coincide.')));
+      } else {
+        box.appendChild(el('div', 'tit', kind === '!' ? T('Citar un archivo de la sala') : T('Mencionar a alguien')));
+      }
+      var self = this;
+      items.forEach(function (it, i) {
+        var b = kind === '!' ? fileOption(it) : personOption(it);
+        b.id = 'sug' + i;
+        // mousedown: elegir sin que el campo pierda el foco (y el teclado no se cierre).
+        b.addEventListener('mousedown', function (e) { e.preventDefault(); self.active = i; self.pick(); });
+        box.appendChild(b);
+      });
+      box.hidden = false;
+      this.open = true;
+      this.mark();
+    },
+    mark: function () {
+      var box = $('sugerencias');
+      var opts = box.querySelectorAll('.sug');
+      for (var i = 0; i < opts.length; i++) opts[i].setAttribute('aria-selected', String(i === this.active));
+      if (opts[this.active]) opts[this.active].scrollIntoView({ block: 'nearest' });
+      $('texto').setAttribute('aria-activedescendant', opts[this.active] ? 'sug' + this.active : '');
+    },
+    move: function (d) {
+      if (!this.items.length) return;
+      this.active = (this.active + d + this.items.length) % this.items.length;
+      this.mark();
+    },
+    pick: function () {
+      var it = this.items[this.active];
+      if (!it) { this.close(); return false; }
+      var t = $('texto');
+      var word = this.kind === '!' ? '!' + it.label : '@' + it.nick;
+      t.value = t.value.slice(0, this.start) + word + ' ' + t.value.slice(this.end);
+      var caret = this.start + word.length + 1;
+      composed();
+      t.setSelectionRange(caret, caret);
+      this.close();
+      t.focus();
+      return true;
+    },
+    close: function () {
+      this.open = false;
+      this.items = [];
+      $('sugerencias').hidden = true;
+      $('texto').removeAttribute('aria-activedescendant');
+    },
+  };
+
+  function personOption(p) {
+    var b = el('button', 'sug');
+    b.type = 'button';
+    b.setAttribute('role', 'option');
+    var ico = el('span', 'ico', '@');
+    if (safeColor(p.color)) ico.style.color = p.color;
+    b.appendChild(ico);
+    var txt = el('span', 'txt');
+    var n = el('b', '', p.nick);
+    if (safeColor(p.color)) n.style.color = p.color;
+    txt.appendChild(n);
+    var role = { owner: T('host de la sala'), mod: T('moderador') }[p.role];
+    if (role) txt.appendChild(el('small', '', role));
+    b.appendChild(txt);
+    return b;
+  }
+  function roomMembers() {
+    var r = state.joined[state.current];
+    return (r && r.members) || [];
+  }
+  function matchPeople(q) {
+    var f = fold(q);
+    var list = roomMembers().filter(function (p) {
+      return p.id && (!state.me || p.id !== state.me.id) && fold(p.nick).indexOf(f) >= 0;
+    });
+    // Primero quien empieza por lo escrito.
+    list.sort(function (a, b) {
+      var sa = fold(a.nick).indexOf(f) === 0 ? 0 : 1;
+      var sb = fold(b.nick).indexOf(f) === 0 ? 0 : 1;
+      return sa - sb || a.nick.localeCompare(b.nick);
+    });
+    return list.slice(0, 12);
+  }
+
+  /** Mira la palabra que se está escribiendo: si empieza por ! o @, enseña sugerencias. */
+  function updateSuggestions() {
     var t = $('texto');
-    t.value = text;
+    var caret = t.selectionStart || 0;
+    var before = t.value.slice(0, caret);
+    var m = /(^|\s)([!@])([^\s!@]*)$/.exec(before);
+    if (!m || !state.current || t.value.charAt(0) === '/' && !/^\/me\s/.test(t.value)) { suggest.close(); return; }
+    var start = caret - m[3].length - 1;
+    var end = caret;
+    while (end < t.value.length && !/\s/.test(t.value.charAt(end))) end++;
+    if (m[2] === '!') {
+      if (!state.files[state.current]) loadFiles(state.current, true, updateSuggestions);
+      suggest.show('!', matchFiles(m[3]), start, end);
+    } else {
+      suggest.show('@', matchPeople(m[3]), start, end);
+    }
+  }
+  $('texto').addEventListener('input', updateSuggestions);
+  $('texto').addEventListener('click', updateSuggestions);
+  $('texto').addEventListener('blur', function () { setTimeout(function () { suggest.close(); pinsCompact(); }, 150); });
+  $('texto').addEventListener('focus', pinsCompact);
+  // Intro: con teclado de ordenador envía (Mayús + Intro, nueva línea). En el móvil hace una línea
+  // nueva y se envía con el botón. Con sugerencias abiertas, Intro elige la marcada.
+  $('texto').addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
+    if (suggest.open && suggest.items.length) { e.preventDefault(); suggest.pick(); return; }
+    if (TOUCH || e.shiftKey) return;
+    e.preventDefault();
+    sendTyped();
+  });
+  $('texto').addEventListener('input', function () {
+    composed();
+    // Escribir «/» al principio abre la fila de comandos, para ver cuáles hay; borrarlo la cierra.
+    if (/^\/\S*$/.test(this.value)) showTools(true);
+    else if (this.value.charAt(0) !== '/') showTools(false);
+  });
+  // Tocar el campo cierra el panel abierto: vuelve el teclado.
+  $('texto').addEventListener('pointerdown', function () { openPanel(null); });
+  $('texto').addEventListener('keydown', function (e) {
+    if (!suggest.open) return;
+    if (e.key === 'ArrowDown') { e.preventDefault(); suggest.move(1); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); suggest.move(-1); }
+    else if (e.key === 'Tab' && suggest.items.length) { e.preventDefault(); suggest.pick(); }
+    else if (e.key === 'Escape') { e.preventDefault(); suggest.close(); }
+  });
+  $('citar').addEventListener('click', function () {
+    openPanel(null);
+    var t = $('texto');
+    var pos = t.selectionStart === null ? t.value.length : t.selectionStart;
+    var pre = t.value.slice(0, pos);
+    var add = (pre && !/\s$/.test(pre) ? ' ' : '') + '!';
+    t.value = pre + add + t.value.slice(pos);
+    composed();
     t.focus();
+    t.setSelectionRange(pos + add.length, pos + add.length);
+    loadFiles(state.current, true, updateSuggestions);
+    updateSuggestions();
+  });
+
+  /**
+   * Al enviar: !etiqueta → {f:id} si esa etiqueta existe en la sala. Los comandos (/msg…) se dejan
+   * tal cual, salvo /me, que es un mensaje más.
+   */
+  function encodeCites(text) {
+    if (text.charAt(0) === '/' && !/^\/me\s/.test(text)) return text;
+    var files = state.files[state.current] || [];
+    text = text.replace(/(^|\s)!([a-z]+-\d+)(?=$|[\s.,;:!?)])/g, function (all, sp, label) {
+      for (var i = 0; i < files.length; i++) if (files[i].label === label) return sp + '{f:' + files[i].id + '}';
+      return all;
+    });
+    return encodeMentions(text);
+  }
+  /** @nick → {@id} si esa persona está en la sala (el id no cambia aunque cambie de nick). */
+  function encodeMentions(text) {
+    var people = roomMembers();
+    return text.replace(/(^|\s)@([^\s@!.,;:?()]{2,20})(?=$|[\s.,;:!?)])/g, function (all, sp, nick) {
+      for (var i = 0; i < people.length; i++) {
+        if (people[i].id && fold(people[i].nick) === fold(nick)) return sp + '{@' + people[i].id + '}';
+      }
+      return all;
+    });
+  }
+
+  // ---------------------------------------------------------------- Paneles del compositor (v2)
+  // Un solo panel abierto a la vez (adjuntar o emojis). Ocupa el sitio del teclado y Atrás lo cierra.
+  function openPanel(name, fromHistory) {
+    var was = state.panel;
+    if (was === name) return;
+    state.panel = name;
+    showSmooth($('panelAdjuntar'), name === 'adjuntar');
+    showSmooth($('panelEmojis'), name === 'emojis');
+    $('adjuntar').setAttribute('aria-expanded', String(name === 'adjuntar'));
+    $('verEmojis').setAttribute('aria-expanded', String(name === 'emojis'));
+    if (name) {
+      suggest.close();
+      // El panel de emojis ocupa el sitio del teclado; la cápsula de adjuntar flota y no le estorba.
+      if (TOUCH && name === 'emojis') $('texto').blur();
+      if (!was) { try { history.pushState({ panel: 1 }, ''); } catch (e) {} }
+    } else if (was && !fromHistory) {
+      historyBack(1);
+    }
+  }
+  function inApp() { return !!(window.SendoApp && window.SendoApp.share); }
+
+  /**
+   * Muestra u oculta [node] con su animación: al abrir basta con quitar `hidden` (el CSS anima la
+   * entrada); al cerrar se pone .sale y se oculta cuando acaba (o a los 300 ms, por si no llega).
+   */
+  var REDUCED = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function showSmooth(node, show) {
+    if (show) { node.classList.remove('sale'); node.hidden = false; return; }
+    if (node.hidden) return;
+    if (REDUCED) { node.hidden = true; return; }
+    node.classList.add('sale');
+    var done = function () {
+      node.removeEventListener('animationend', done);
+      clearTimeout(timer);
+      if (node.classList.contains('sale')) { node.classList.remove('sale'); node.hidden = true; }
+    };
+    var timer = setTimeout(done, 300);
+    node.addEventListener('animationend', done);
+  }
+  // La cápsula flota sobre el chat: tocar fuera o Escape la recoge.
+  document.addEventListener('pointerdown', function (e) {
+    if (state.panel !== 'adjuntar' || !e.target.closest) return;
+    if (!e.target.closest('#panelAdjuntar, #adjuntar')) openPanel(null);
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && state.panel === 'adjuntar') { openPanel(null); $('adjuntar').focus(); }
+  });
+
+  $('adjuntar').addEventListener('click', function () {
+    if (state.panel === 'adjuntar') { openPanel(null); return; }
+    // En la app se comparte sin copiar; en el navegador, solo si la sala deja subir.
+    var u = state.uploads[state.current];
+    var can = inApp() || !u || u.allowed;
+    Array.prototype.forEach.call(document.querySelectorAll('[data-subir]'), function (b) { b.hidden = !can; });
+    if (!can) toast(T('En esta sala no se pueden subir archivos.'));
+    openPanel('adjuntar');
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-subir]'), function (b) {
+    b.addEventListener('click', function () {
+      var kind = b.getAttribute('data-subir');
+      var room = state.current;
+      openPanel(null);
+      if (inApp()) {
+        var pase = get(PASS_KEY) || '';
+        try { window.SendoApp.share(room, pase, kind); } catch (e) {
+          // Una app de antes de la v2.0 no sabe de tipos: abre su selector de siempre.
+          try { window.SendoApp.share(room, pase); } catch (e2) { window.SendoApp.share(room); }
+        }
+        watchShared(room);
+        return;
+      }
+      $('subir' + kind.charAt(0).toUpperCase() + kind.slice(1)).click();
+    });
+  });
+  ['Image', 'Camera', 'Audio', 'Any'].forEach(function (k) {
+    var input = $('subir' + k);
+    input.addEventListener('change', function () { uploadFiles(input.files); input.value = ''; });
+  });
+
+  // Subidas desde el navegador: una detrás de otra a la biblioteca de la sala. Al acabar, lo subido
+  // aparece en el chat como cita (miniatura o enlace), igual que si se citara a mano.
+  var batch = null;
+  function sizeOf(list) { return list.reduce(function (n, f) { return n + (f.size || 0); }, 0); }
+  function uploadFiles(list) {
+    var room = state.current;
+    var files = Array.prototype.slice.call(list || []);
+    if (!room || !files.length) return;
+    var u = state.uploads[room];
+    if (u && u.max) {
+      files = files.filter(function (f) {
+        if (f.size <= u.max) return true;
+        addLine(room, { kind: 'err', text: '! ' + f.name + ': ' + T('Demasiado grande.') });
+        return false;
+      });
+    }
+    if (!files.length) return;
+    if (batch && batch.room !== room) { toast(T('Espera a que acabe la subida anterior.'), true); return; }
+    if (batch) { batch.queue = batch.queue.concat(files); batch.total += sizeOf(files); batch.count += files.length; }
+    else {
+      batch = { room: room, queue: files, ids: [], total: sizeOf(files), done: 0, now: 0, count: files.length, index: 0 };
+      nextUpload();
+    }
+    uploadStatus();
+  }
+  function nextUpload() {
+    var b = batch;
+    var f = b.queue.shift();
+    if (!f) { finishUploads(); return; }
+    b.index++;
+    var xhr = new XMLHttpRequest();
+    xhr.open('POST', '/u/' + TOKEN + '?name=' + encodeURIComponent(f.name || 'foto.jpg') +
+      '&nick=' + encodeURIComponent(state.me ? state.me.nick : '') + '&sala=' + encodeURIComponent(b.room));
+    var pase = get(PASS_KEY);
+    if (pase) xhr.setRequestHeader('X-Sendo-Pase', pase);
+    xhr.setRequestHeader('Content-Type', f.type || 'application/octet-stream');
+    xhr.upload.onprogress = function (e) { if (e.lengthComputable) { b.now = e.loaded; uploadStatus(); } };
+    function next(error) {
+      b.now = 0;
+      b.done += f.size || 0;
+      if (error) addLine(b.room, { kind: 'err', text: '! ' + f.name + ': ' + error });
+      nextUpload();
+    }
+    xhr.onload = function () {
+      if (xhr.status !== 201) { next(T(xhr.responseText) || ('Error ' + xhr.status)); return; }
+      try { b.ids.push(JSON.parse(xhr.responseText).id); } catch (e) {}
+      next(null);
+    };
+    xhr.onerror = function () { next(T('Se cortó la conexión.')); };
+    xhr.send(f);
+    uploadStatus();
+  }
+  function uploadStatus() {
+    var b = batch;
+    $('subiendo').hidden = !b;
+    if (!b) return;
+    var pct = b.total ? Math.floor(100 * (b.done + b.now) / b.total) : 0;
+    $('subiendoTexto').textContent = T('Subiendo…') + ' ' + b.index + '/' + b.count;
+    $('subiendoBarra').value = pct;
+  }
+  function finishUploads() {
+    var b = batch;
+    batch = null;
+    uploadStatus();
+    loadFiles(b.room, b.room !== state.current);
+    citeFiles(b.room, b.ids);
+  }
+  /** Lo recién subido, al chat como citas: como mucho 6 por mensaje (las que resuelve el servidor). */
+  function citeFiles(room, ids) {
+    for (var i = 0; i < ids.length; i += 6) {
+      say(room, ids.slice(i, i + 6).map(function (id) { return '{f:' + id + '}'; }).join(' '));
+    }
+  }
+
+  // En la app, compartir lo hace la app (sin copiar) y la página no sabe cuándo acaba. Se mira la
+  // biblioteca de la sala un rato: lo nuevo de este pase se cita en el chat cuando deja de llegar más.
+  var shareWatch = null;
+  function watchShared(room) {
+    if (shareWatch) clearTimeout(shareWatch.timer);
+    var w = shareWatch = { room: room, known: null, fresh: [], until: Date.now() + 3 * 60 * 1000, timer: 0 };
+    function seen() {
+      var ids = {};
+      (state.files[room] || []).forEach(function (f) { ids[f.id] = true; });
+      return ids;
+    }
+    function poll() {
+      if (shareWatch !== w) return;
+      if (Date.now() > w.until) { citeFiles(room, w.fresh); shareWatch = null; return; }
+      w.timer = setTimeout(poll, 2000);
+      loadFiles(room, room !== state.current, function () {
+        if (shareWatch !== w) return;
+        if (!w.known) { w.known = seen(); return; }
+        var now = (state.files[room] || []).filter(function (f) {
+          return !w.known[f.id] && state.me && f.byId === state.me.id;
+        });
+        now.forEach(function (f) { w.known[f.id] = true; w.fresh.push(f.id); });
+        // Una vuelta sin nada nuevo tras haber llegado algo: la tanda ha terminado.
+        if (!now.length && w.fresh.length) {
+          citeFiles(room, w.fresh);
+          w.fresh = [];
+          w.until = Math.min(w.until, Date.now() + 10000);
+        }
+      });
+    }
+    // La primera vuelta solo apunta lo que ya había, antes de que vuelva la app con lo nuevo.
+    poll();
+  }
+
+  // ---------------------------------------------------------------- Emojis y combos (v2)
+  // La colección va pegada en la página (emojis.js): sin internet. Los combos son texto: cruzan el
+  // puente igual que cualquier mensaje.
+  // Historial: los emojis y ASCII que has enviado, el último primero y cada uno una sola vez. Una
+  // lista para las dos pestañas, guardada en este navegador.
+  var HISTORY_KEY = 'sendo:historial', HISTORY_MAX = 40;
+  var emo = { tab: 'emojis', query: '' };
+  function history_() {
+    try { var r = JSON.parse(get(HISTORY_KEY) || '[]'); return Array.isArray(r) ? r.slice(0, HISTORY_MAX) : []; } catch (e) { return []; }
+  }
+  var EMOJI = null;
+  try {
+    // Un emoji con sus variantes, tonos de piel y uniones (👨‍👩‍👧, ❤️‍🔥, 👋🏽).
+    EMOJI = new RegExp('\\p{Extended_Pictographic}(?:\\uFE0F|[\\u{1F3FB}-\\u{1F3FF}])*(?:\\u200D\\p{Extended_Pictographic}(?:\\uFE0F|[\\u{1F3FB}-\\u{1F3FF}])*)*', 'gu');
+  } catch (e) { /* navegador antiguo: el historial solo guarda ASCII */ }
+  var asciiSet = null;
+  /** Los combos de la colección con más de dos caracteres, los largos primero. */
+  function knownCombos() {
+    var data = window.SENDO_EMOJIS;
+    if (!asciiSet && data && data.combos) {
+      asciiSet = [];
+      data.combos.forEach(function (g) { g.items.forEach(function (c) { if (c.t.length > 2) asciiSet.push(c.t); }); });
+      asciiSet.sort(function (a, b) { return b.length - a.length; });
+    }
+    return asciiSet || [];
+  }
+  /** Lo que hay en un mensaje enviado, en orden: primero los ASCII conocidos y luego los emojis sueltos. */
+  function sentPieces(text) {
+    knownCombos();
+    var found = [];
+    text = text.replace(/\{k:([A-Za-z0-9_\/-]{1,64})\}/g, function (all, id, at) {
+      if (kolobokOk(id)) found.push({ at: at, t: all });
+      return ' '.repeat(all.length); // mismo largo: las posiciones siguen valiendo
+    });
+    (asciiSet || []).forEach(function (a) {
+      var at = text.indexOf(a);
+      if (at < 0) return;
+      found.push({ at: at, t: a });
+      text = text.split(a).join(' '); // sus emojis no cuentan aparte
+    });
+    if (EMOJI) {
+      EMOJI.lastIndex = 0;
+      var m;
+      while ((m = EMOJI.exec(text)) !== null) found.push({ at: m.index, t: m[0] });
+    }
+    found.sort(function (a, b) { return a.at - b.at; });
+    return found.map(function (f) { return f.t; });
+  }
+  function recordSent(text) {
+    var pieces = sentPieces(text);
+    if (!pieces.length) return;
+    var list = history_();
+    for (var i = pieces.length - 1; i >= 0; i--) {
+      var p = pieces[i];
+      list = list.filter(function (x) { return x !== p; });
+      list.unshift(p);
+    }
+    set(HISTORY_KEY, JSON.stringify(list.slice(0, HISTORY_MAX)));
+  }
+  function catLabel(c) { return I18N.en && c.en ? c.en : c.es; }
+
+  function insertAtCursor(text, spaced) {
+    var t = $('texto');
+    var a = t.selectionStart === null ? t.value.length : t.selectionStart;
+    var z = t.selectionEnd === null ? a : t.selectionEnd;
+    var pre = t.value.slice(0, a);
+    if (spaced && pre && !/\s$/.test(pre)) text = ' ' + text;
+    var v = pre + text + t.value.slice(z);
+    if (v.length > t.maxLength) { toast(T('No cabe en el mensaje.'), true); return false; }
+    t.value = v;
+    composed();
+    t.setSelectionRange(a + text.length, a + text.length);
+    if (!TOUCH) t.focus();
+    return true;
+  }
+  function pickEmoji(text, combo) {
+    insertAtCursor(text, combo);
+  }
+
+  function emojiButton(e) {
+    var b = el('button', '', e);
+    b.type = 'button';
+    b.addEventListener('click', function () { pickEmoji(e, false); });
+    return b;
+  }
+  /** Un kolobok se envía nada más tocarlo, solo, como un sticker. */
+  function kolobokButton(token) {
+    var id = token.slice(3, -1);
+    var b = el('button', 'kolo');
+    b.type = 'button';
+    b.appendChild(kolobokImg(id));
+    b.title = id.split('/')[1].replace(/_/g, ' ');
+    b.addEventListener('click', function () {
+      if (!state.current || !say(state.current, token)) return;
+      recordSent(token);
+      if (emo.tab !== 'koloboks') renderEmojis();
+    });
+    return b;
+  }
+  function comboButton(c) {
+    var b = el('button', 'combo', c);
+    b.type = 'button';
+    b.addEventListener('click', function () { pickEmoji(c, true); });
+    return b;
+  }
+
+  function renderEmojis() {
+    var data = window.SENDO_EMOJIS || { emojis: [], combos: [] };
+    var list = $('emoLista'), cats = $('emoCats');
+    list.textContent = ''; cats.textContent = '';
+    $('tabEmojis').setAttribute('aria-selected', String(emo.tab === 'emojis'));
+    $('tabCombos').setAttribute('aria-selected', String(emo.tab === 'combos'));
+    $('tabKoloboks').setAttribute('aria-selected', String(emo.tab === 'koloboks'));
+    var q = fold(emo.query.trim());
+    if (q && emo.tab === 'koloboks') {
+      var hits = el('div', 'kolo-grid');
+      (data.koloboks || []).forEach(function (g) {
+        g.items.split(' ').forEach(function (n) {
+          if (fold(n.replace(/_/g, ' ') + ' ' + catLabel(g)).indexOf(q) >= 0) hits.appendChild(kolobokButton('{k:' + g.id + '/' + n + '}'));
+        });
+      });
+      list.appendChild(hits.childNodes.length ? hits : el('div', 'emo-tit', T('Sin resultados.')));
+      return;
+    }
+    if (q) {
+      // El buscador mira los combos (los emojis sueltos ya los busca el teclado del móvil).
+      var found = [];
+      data.combos.forEach(function (g) {
+        var group = (g.k || '') + ' ' + catLabel(g);
+        g.items.forEach(function (c) { if (fold((c.k || '') + ' ' + group).indexOf(q) >= 0) found.push(c.t); });
+      });
+      if (!found.length) { list.appendChild(el('div', 'emo-tit', T('Sin resultados.'))); return; }
+      var wrap = el('div', 'emo-wrap');
+      found.forEach(function (t) { wrap.appendChild(comboButton(t)); });
+      list.appendChild(wrap);
+      return;
+    }
+    var sections = [];
+    var rec = history_();
+    if (rec.length) sections.push({ title: T('Enviados'), items: rec, mixed: true });
+    var groups = emo.tab === 'emojis' ? data.emojis : emo.tab === 'koloboks' ? (data.koloboks || []) : data.combos;
+    groups.forEach(function (g) {
+      sections.push({
+        title: catLabel(g),
+        items: emo.tab === 'emojis' ? g.items.split(' ').filter(Boolean)
+          : emo.tab === 'koloboks' ? g.items.split(' ').map(function (n) { return '{k:' + g.id + '/' + n + '}'; })
+          : g.items.map(function (c) { return c.t; }),
+      });
+    });
+    sections.forEach(function (sec) {
+      var title = el('div', 'emo-tit', sec.title);
+      list.appendChild(title);
+      // El historial mezcla emojis y ASCII: cada uno con su forma, en la misma fila.
+      var grid = !sec.mixed && emo.tab === 'emojis';
+      var kolo = !sec.mixed && emo.tab === 'koloboks';
+      var box = el('div', kolo ? 'kolo-grid' : grid ? 'emo-grid' : 'emo-wrap' + (sec.mixed ? ' mixto' : ''));
+      sec.items.forEach(function (it) {
+        if (it.indexOf('{k:') === 0) { box.appendChild(kolobokButton(it)); return; }
+        var single = sec.mixed ? !!(EMOJI && it.replace(EMOJI, '') === '') : emo.tab === 'emojis';
+        box.appendChild(single ? emojiButton(it) : comboButton(it));
+      });
+      list.appendChild(box);
+      var chip = el('button', '', sec.title);
+      chip.type = 'button';
+      chip.addEventListener('click', function () {
+        list.scrollTop = title.offsetTop - list.offsetTop;
+        Array.prototype.forEach.call(cats.children, function (c) { c.setAttribute('aria-pressed', String(c === chip)); });
+      });
+      cats.appendChild(chip);
+    });
+    if (emo.tab === 'koloboks') {
+      // Lo pide su licencia: el crédito y el enlace donde se usan.
+      var credit = el('div', 'kolo-credito', 'Copyright © Aiwan. Kolobok Smiles · ');
+      var a = el('a', '', 'kolobok.us');
+      a.href = 'http://www.kolobok.us';
+      a.target = '_blank';
+      a.rel = 'noopener';
+      credit.appendChild(a);
+      list.appendChild(credit);
+    }
+    list.scrollTop = 0;
+  }
+  $('verEmojis').addEventListener('click', function () {
+    if (state.panel === 'emojis') { openPanel(null); return; }
+    openPanel('emojis');
+    var k = randomKolobok(); // la pestaña de koloboks lleva uno al azar cada vez
+    if (k) $('koloTab').src = '/k/' + TOKEN + '/' + k + '.gif';
+    renderEmojis();
+  });
+  $('tabKoloboks').addEventListener('click', function () { emo.tab = 'koloboks'; renderEmojis(); });
+  $('tabEmojis').addEventListener('click', function () { emo.tab = 'emojis'; emo.query = ''; $('buscarEmoji').value = ''; renderEmojis(); });
+  $('tabCombos').addEventListener('click', function () { emo.tab = 'combos'; renderEmojis(); });
+  $('buscarEmoji').addEventListener('input', function () {
+    emo.query = this.value;
+    if (this.value && emo.tab === 'emojis') emo.tab = 'combos'; // los emojis sueltos los busca el teclado
+    renderEmojis();
+  });
+
+  // ---------------------------------------------------------------- Menú de una persona (v2)
+  // Ver sus archivos, mencionarla, escribirle en privado y, a quien modera la sala, expulsar o
+  // bloquear (los mismos /kick y /ban de siempre: el servidor vuelve a comprobar el permiso).
+  function canModerate(r, mb) {
+    if (!r || !state.me || mb.id === state.me.id || mb.role === 'owner') return false;
+    if (r.role === 'owner') return true;
+    return r.role === 'mod' && mb.role !== 'mod';
+  }
+  function closePersonMenu() {
+    var old = $('menuPersona');
+    if (old) old.remove();
+  }
+  // ---------------------------------------------------------------- Personas (v2)
+  function renderPeople() {
+    var r = state.joined[state.current];
+    var list = $('listaPersonas');
+    if (!r || !list) return;
+    var editing = document.activeElement && document.activeElement.id === 'miMe';
+    if (editing) return; // no se repinta mientras escribes tu «me»
+    list.textContent = '';
+    var q = fold($('buscarPersona').value.trim());
+    var people = (r.members || []).slice().sort(function (a, b) {
+      var mine = function (p) { return state.me && p.id === state.me.id ? 0 : p.role === 'owner' ? 1 : p.role === 'mod' ? 2 : 3; };
+      return mine(a) - mine(b) || a.nick.localeCompare(b.nick);
+    }).filter(function (p) { return !q || fold(p.nick + ' ' + (p.me || '')).indexOf(q) >= 0; });
+    if (!people.length) { list.appendChild(el('li', 'hint', T('Sin resultados.'))); return; }
+    people.forEach(function (mb) {
+      var mine = !!(state.me && mb.id === state.me.id);
+      var li = el('li');
+      var row = el(mine ? 'div' : 'button', 'persona' + (mine ? ' yo' : ''));
+      if (!mine) {
+        row.type = 'button';
+        row.setAttribute('aria-haspopup', 'menu');
+        row.addEventListener('click', function () { personMenu(row, mb); });
+      }
+      var ini = el('span', 'ini', (mb.nick.charAt(0) || '?').toUpperCase());
+      if (safeColor(mb.color)) ini.style.color = mb.color;
+      row.appendChild(ini);
+      var data = el('span', 'datos');
+      var name = el('span', 'nombre');
+      var nick = el('span', '', mb.nick);
+      if (safeColor(mb.color)) nick.style.color = mb.color;
+      name.appendChild(nick);
+      var role = mine ? T('tú') : { owner: T('host de la sala'), mod: T('moderador') }[mb.role];
+      if (role) name.appendChild(el('span', 'rol', role));
+      data.appendChild(name);
+      if (mine) {
+        var input = document.createElement('input');
+        input.type = 'text';
+        input.id = 'miMe';
+        input.maxLength = 80;
+        input.placeholder = T('escribe lo k te de la gana :D');
+        input.setAttribute('aria-label', T('Tu «me»'));
+        input.value = mb.me || (state.me && state.me.me) || '';
+        var save = function () {
+          var v = input.value.replace(/\s+/g, ' ').trim();
+          if (state.me && v === (state.me.me || '')) return;
+          if (state.me) state.me.me = v;
+          set(ME_KEY, v);
+          send({ t: 'me', text: v });
+        };
+        input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); input.blur(); } });
+        input.addEventListener('blur', function () { save(); setTimeout(renderPeople, 0); });
+        data.appendChild(input);
+      } else {
+        var me = el('span', 'me', mb.me || '');
+        me.setAttribute('data-vacio', T('sin «me»'));
+        data.appendChild(me);
+      }
+      row.appendChild(data);
+      li.appendChild(row);
+      list.appendChild(li);
+    });
+  }
+
+  function personMenu(anchor, mb) {
+    closePersonMenu();
+    var r = state.joined[state.current];
+    var menu = el('div', 'menu-persona');
+    menu.id = 'menuPersona';
+    menu.setAttribute('role', 'menu');
+    var head = el('div', 'tit', mb.nick);
+    if (safeColor(mb.color)) head.style.color = mb.color;
+    menu.appendChild(head);
+    function item(text, cls, run) {
+      var b = el('button', 'item' + (cls ? ' ' + cls : ''), text);
+      b.type = 'button';
+      b.setAttribute('role', 'menuitem');
+      b.addEventListener('click', function () { run(b); });
+      menu.appendChild(b);
+      return b;
+    }
+    item(T('Ver archivos'), '', function () {
+      closePersonMenu();
+      state.filesOf = { id: mb.id, nick: mb.nick };
+      setTab('files', true);
+    });
+    var self = state.me && mb.id === state.me.id;
+    if (!self) {
+      item(T('Mencionar'), '', function () { closePersonMenu(); setTab('chat'); addWord('@' + mb.nick); });
+      item(T('Mensaje privado'), '', function () { closePersonMenu(); openDm(mb); });
+    }
+    if (canModerate(r, mb)) {
+      // Dos toques: el primero pide confirmación en el propio botón.
+      [['kick', T('Expulsar de la sala')], ['ban', T('Bloquear en la sala')]].forEach(function (k) {
+        item(k[1], 'peligro', function (b) {
+          if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = T('¿Seguro?') + ' ' + k[1]; return; }
+          closePersonMenu();
+          say(state.current, '/' + k[0] + ' ' + mb.nick);
+        });
+      });
+    }
+    document.body.appendChild(menu);
+    var rect = anchor.getBoundingClientRect();
+    var top = Math.min(rect.bottom + 4, window.innerHeight - menu.offsetHeight - 8);
+    var left = Math.min(rect.left, window.innerWidth - menu.offsetWidth - 8);
+    menu.style.top = Math.max(8, top) + 'px';
+    menu.style.left = Math.max(8, left) + 'px';
+    var first = menu.querySelector('.item');
+    if (first) first.focus();
+  }
+  document.addEventListener('mousedown', function (e) {
+    var m = $('menuPersona');
+    if (m && !m.contains(e.target)) closePersonMenu();
+  });
+  document.addEventListener('keydown', function (e) {
+    var m = $('menuPersona');
+    if (!m) return;
+    if (e.key === 'Escape') { closePersonMenu(); return; }
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    var items = Array.prototype.slice.call(m.querySelectorAll('.item'));
+    var i = items.indexOf(document.activeElement);
+    e.preventDefault();
+    items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus();
+  });
+
+  /** Añade una palabra al final de lo que se está escribiendo, con espacio si hace falta. */
+  function addWord(word) {
+    var t = $('texto');
+    var v = t.value;
+    t.value = v + (v && !/\s$/.test(v) ? ' ' : '') + word + ' ';
+    composed();
+    t.focus();
+    t.setSelectionRange(t.value.length, t.value.length);
+  }
+
+  // «Enviar al chat» desde la pestaña Archivos (v2): la cita apunta al archivo, no lo copia.
+  window.sendoCite = function (room, label) {
+    if (room !== state.current) return;
+    setTab('chat', true);
+    addWord('!' + label);
+  };
+
+  /**
+   * Pone un comando (/me, /msg ana…) delante de lo escrito, sin borrarlo. Si ya había otro comando
+   * puesto con este mismo botón, lo cambia: tocar /me y luego /msg no deja «/msg ana /me hola».
+   */
+  function insert(prefix) {
+    var t = $('texto');
+    var rest = t.value;
+    if (state.prefix && rest.indexOf(state.prefix) === 0) rest = rest.slice(state.prefix.length);
+    state.prefix = prefix;
+    setText(prefix + rest.replace(/^\s+/, ''));
+    t.focus();
+    t.setSelectionRange(t.value.length, t.value.length);
+  }
+
+  /** Cambia el texto del campo y lo deja todo al día: alto, botón Enviar y borrador. */
+  function setText(v) {
+    $('texto').value = v;
+    composed();
+  }
+  /** Tras cualquier cambio del campo: crece con el texto (hasta cinco líneas, lo marca el CSS). */
+  function composed() {
+    var t = $('texto');
+    t.style.height = '';
+    if (t.scrollHeight > t.clientHeight) t.style.height = (t.scrollHeight + t.offsetHeight - t.clientHeight) + 'px';
+    $('enviar').disabled = !t.value.trim();
+    if (state.current) state.drafts[state.current] = t.value;
+  }
+  function saveDraft() {
+    if (state.current) state.drafts[state.current] = $('texto').value;
+  }
+  /** Con ratón se deja el cursor en el campo; en el móvil no, porque abriría el teclado sin pedirlo. */
+  var TOUCH = window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches;
+  function focusText() { if (!TOUCH) $('texto').focus(); }
+
+  /** El servidor rechazó un mensaje (vas muy rápido, muy largo): el texto vuelve a su sala. */
+  function restoreRejected(ref) {
+    var p = state.pending[ref];
+    if (!p) return;
+    delete state.pending[ref];
+    if (state.drafts[p.room]) return; // ya se está escribiendo otra cosa: no se pisa
+    if (p.room === state.current) setText(p.text);
+    else state.drafts[p.room] = p.text;
+  }
+  var refSeq = 0;
+  function sendTyped() {
+    var t = $('texto');
+    var raw = t.value.replace(/^\s+|\s+$/g, '');
+    var dm = isDm(state.current) && state.joined[state.current];
+    // En un privado no hay citas (el servidor no las resuelve ahí): va el texto tal cual.
+    var text = dm ? (raw && '/msg ' + (dm.peer.id ? '{@' + dm.peer.id + '}' : dm.peer.nick) + ' ' + raw) : encodeCites(raw);
+    if (!text || !state.current) return;
+    var ref = 'm' + (++refSeq);
+    if (!say(state.current, text, ref)) return;
+    state.pending[ref] = { room: state.current, text: raw };
+    recordSent(raw);
+    delete state.pending['m' + (refSeq - 20)];
+    state.prefix = null;
+    setText('');
+    showTools(false);
   }
 
   // ---------------------------------------------------------------- Eventos
@@ -774,21 +2586,32 @@
   });
   $('formDecir').addEventListener('submit', function (e) {
     e.preventDefault();
-    var t = $('texto');
-    var text = t.value.trim();
-    if (!text || !state.current) return;
-    if (say(state.current, text)) t.value = '';
+    if (suggest.open && suggest.pick()) return;
+    sendTyped();
   });
   // «‹ Salir» deja la sala: así quien se va deja de contar (el historial sigue en la sala).
   $('volver').addEventListener('click', function () {
-    if (state.current) send({ t: 'part', room: state.current });
+    // Se quitan de una vez las entradas propias del historial (sala, panel, visor).
+    var depth = (state.roomHist ? 1 : 0) + (state.panel ? 1 : 0) + (viewerOpen ? 1 : 0);
+    if (viewerOpen) closeViewer(true);
+    if (state.panel) openPanel(null, true);
+    state.roomHist = false;
+    if (depth) historyBack(depth);
+    leaveRoom();
+  });
+  function leaveRoom() {
+    saveDraft();
+    openPanel(null, true);
+    closePersonMenu();
+    if (state.current && !isDm(state.current)) send({ t: 'part', room: state.current });
     state.current = null;
     try { sessionStorage.removeItem(CURRENT_KEY); } catch (e) {}
     show('indice'); renderRooms();
-  });
-  $('verMiembros').addEventListener('click', function () { $('miembros').hidden = !$('miembros').hidden; });
+  }
+  $('tabPersonas').addEventListener('click', function () { setTab('people', true); });
+  $('buscarPersona').addEventListener('input', renderPeople);
   $('tabChat').addEventListener('click', function () { setTab('chat', true); });
-  $('tabArchivos').addEventListener('click', function () { setTab('files', true); });
+  $('tabArchivos').addEventListener('click', function () { state.filesOf = null; setTab('files', true); });
   $('abrirCrear').addEventListener('click', function () { $('crearFondo').hidden = false; $('nombreSala').focus(); });
   $('cancelarCrear').addEventListener('click', function () { $('crearFondo').hidden = true; });
   $('crearFondo').addEventListener('click', function (e) { if (e.target === this) this.hidden = true; });
@@ -859,6 +2682,8 @@
     box.className = $('listaSalas').className;
     var peers = directory.peers || [];
     peers.forEach(function (p) {
+      // Nunca el servidor en el que ya se está: se reconoce por su token, no por el nombre (v2).
+      if (String(p.link).indexOf('/s/' + TOKEN) >= 0) return;
       var href = carry(p.link);
       if (!href) return;
       var a = el('a', 'room peer');
@@ -930,8 +2755,6 @@
     });
   }
   renderColors('coloresRegistro', function () { return safeColor(get(COLOR_KEY)); }, function (c) { set(COLOR_KEY, c); });
-  $('vistaLista').addEventListener('click', function () { set(VIEW_KEY, 'lista'); renderRooms(); });
-  $('vistaCuadros').addEventListener('click', function () { set(VIEW_KEY, 'cuadros'); renderRooms(); });
 
   // Al cerrar o salir de la página se corta la conexión en el acto: nadie se queda contando.
   window.addEventListener('pagehide', function () {

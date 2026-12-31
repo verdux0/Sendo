@@ -5,6 +5,10 @@
     <!-- Abrir sockets locales para el servidor; la app no usa internet. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- v2: conectarse sola a la Wi-Fi de un QR (WifiNetworkSpecifier, Android 10+). -->
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+    <!-- v2: recibir las respuestas mDNS al buscar servidores (MulticastLock). -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
 
     <!-- Modo A: hotspot solo local creado por la app (startLocalOnlyHotspot). -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
@@ -23,6 +27,10 @@
 
     <!-- Fase 3: el envío sigue con la pantalla apagada, con notificación y «Detener». -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <!-- Bloqueo de Wi-Fi con el servidor en marcha y CPU despierta en modo estación (R7-09). -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Modo estación: pedir quedar fuera del ahorro de batería (el usuario decide). -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
@@ -83,7 +91,7 @@
             </intent-filter>
         </activity>
 
-        <!-- La cámara del sistema deja aquí la foto del QR para «Unirse con QR» (C5-05). -->
+        <!-- La cámara del sistema deja aquí la foto del QR (C5-05) y las fotos de «Cámara» del chat. -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.archivos"
@@ -96,6 +104,10 @@
 
         <service
             android:name=".TransferService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
+        <service
+            android:name=".SharingService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
     </application>
