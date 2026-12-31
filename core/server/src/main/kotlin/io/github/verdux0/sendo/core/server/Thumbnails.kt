@@ -62,7 +62,6 @@ object AndroidThumbnailer : Thumbnailer {
             // v2: la portada que trae la canción (ID3, MP4…), para la tarjeta de música.
             kind == MediaKind.AUDIO -> audioCover(file)
 
-
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && file is ContentUriFile -> file.systemThumbnail(PX)
 
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && file is UploadedFile && video ->
@@ -88,9 +87,11 @@ object AndroidThumbnailer : Thumbnailer {
         try {
             when (file) {
                 is UploadedFile -> retriever.setDataSource(file.file.path)
+
                 // Se puede cerrar en cuanto vuelve setDataSource (lo dice la documentación).
                 is ContentUriFile ->
                     file.openDescriptor()?.use { retriever.setDataSource(it.fileDescriptor) } ?: return null
+
                 else -> return null
             }
             val picture = retriever.embeddedPicture ?: return null
