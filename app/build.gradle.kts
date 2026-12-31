@@ -14,7 +14,7 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = 14
-        versionName = "2.0.0-dev"
+        versionName = "2.0.0"
     }
 
     // Clave de desarrollo compartida (keystore/README.md): permite instalar cada APK
